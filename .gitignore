@@ -118,3 +118,7 @@ brag-output-*/
 .icons/
 .iconset/
 packages/icons/REPORT.md
+
+# Rust
+/target/
+Cargo.lock.bak

@@ -1,7 +1,7 @@
-# Default reviewer for everything in the repo.
-*                              @raphaelsalaja
+# Default reviewer for everything in the repository.
+*                              @byJsoo
 
-# Workflow / release plumbing: tighter watch.
-/.github/                      @raphaelsalaja
-/apps/desktop/electron-builder.yml @raphaelsalaja
-/apps/desktop/scripts/         @raphaelsalaja
+# Workflow and release plumbing.
+/.github/                      @byJsoo
+/apps/desktop/electron-builder.yml @byJsoo
+/apps/desktop/scripts/         @byJsoo

@@ -1,0 +1,46 @@
+name: Rust
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    runs-on: macos-latest
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: dtolnay/rust-toolchain@1.100.1
+        with:
+          components: clippy, rustfmt
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Format
+        run: cargo fmt --all --check
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Tests
+        run: cargo test --workspace --locked
+
+      - name: Build native app
+        run: cargo build -p cove-app --locked
+
+      - name: Synthetic Library scan smoke
+        run: |
+          cargo run -p cove-harness --locked -- generate "$RUNNER_TEMP/cove-library" --count 1000
+          cargo run -p cove-harness --locked -- scan "$RUNNER_TEMP/cove-library"
+          cargo run -p cove-harness --locked -- bench "$RUNNER_TEMP/cove-library" --iterations 3

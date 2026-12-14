@@ -78,14 +78,14 @@ At the upstream baseline, approximate non-test TypeScript line counts are:
 
 | Area | Approximate lines | Notes |
 | --- | ---: | --- |
-| `apps/desktop/src/renderer/src` | 166,000 | React UI, viewers, editor, Canvas, inference client, media UI |
-| `apps/desktop/src/main` | 150,000 | SQLite, ingest, Sources, capture, updater, windows, protocol, Agent |
+| `apps/desktop/src/renderer/src` | 173,000 | React UI, viewers, editor, Canvas, inference client, media UI |
+| `apps/desktop/src/main` | 157,000 | SQLite, ingest, Sources, capture, updater, windows, protocol, Agent |
 | `apps/desktop/src/preload` | 1,600 | 10 preload surfaces |
-| `apps/desktop/src/shared` | 11,000 | Contracts and cross-process types |
-| `packages/schema/src` | 7,600 | Shared domain schemas and query/filter definitions |
-| `packages/ui/src` | 19,400 | Pond UI primitives |
+| `apps/desktop/src/shared` | 12,100 | Contracts and cross-process types |
+| `packages/schema/src` | 7,700 | Shared domain schemas and query/filter definitions |
+| `packages/ui/src` | 19,700 | Pond UI primitives |
 
-The typed query contract inventory contains about **401 operations across 42 top-level groups**. The largest groups are `saves` with 122, `folders` with 27, `agent` with 24, and `library` with 24. A full parity port is therefore a multi-month program, not a shell swap.
+The typed query/IPC contract inventory contains roughly **440 operations across roughly 45 top-level groups**, depending on whether secondary preload surfaces are counted with the main query interface. The largest groups are `saves` with about 131, `folders` with 27, `agent` with 24, and `library` with 24. A full parity port is therefore a multi-month program, not a shell swap.
 
 ### 4.2 Heavy subsystems
 
@@ -93,11 +93,12 @@ Approximate non-test line counts in main:
 
 | Subsystem | Approximate lines | Migration implication |
 | --- | ---: | --- |
-| `core/refresh` | 32,100 | Source harvest/sync logic. Browser-bound and network-bound. Do not port first. |
-| `core/pipeline` | 16,600 | Ingest orchestration. Correctness-critical. Defer writes. |
-| `core/agent` | 10,500 | TypeScript AI SDK ecosystem. Keep in TypeScript or a sidecar. |
+| `core/refresh` | 32,300 | Source harvest/sync logic. Browser-bound and network-bound. Do not port first. |
+| `core/pipeline` | 16,700 | Ingest orchestration. Correctness-critical. Defer writes. |
+| `core/agent` | 10,700 | TypeScript AI SDK ecosystem. Keep in TypeScript or a sidecar. |
 | `core/memory` | 3,400 | Fish memory indexing and retrieval. Later. |
-| `core/duplicates` | 2,100 | Pure, CPU-heavy, already proven suitable for Rust. |
+| `core/duplicates` | 2,200 | Pure, CPU-heavy, already proven suitable for Rust. |
+| `core/library-sync` | 1,400 | Encrypted Library sync client orchestration. New upstream surface. Defer. |
 | `core/capture` | 1,100 | Source-specific capture inputs. Browser-bound. |
 
 Upstream now also includes the encrypted Library sync engine, a hosted Pond Sync service, and a rapidly evolving native iOS app. Cove must pin a baseline and expect upstream drift. The desktop shell experiment is not the center of upstream's current product direction.
@@ -147,6 +148,19 @@ Tauri uses different web engines per platform:
 Tauri documents a broad floor of macOS 10.15+, Windows 7+, and Linux distributions with WebKitGTK 4.1. That floor is not a product-support commitment for Cove. Modern media, WebGPU, service-worker, and rendering behavior depends on the actual runtime version. Cove should inherit Pond's practical support matrix, use Ubuntu 22.04 or Debian 12 as the Linux build baseline, and decide the macOS floor only after feature probes rather than pretending every supported WebKit version is equivalent.
 
 Tauri's own AppImage documentation says bundling dependencies can move an AppImage from the small single-digit MB range to 70 MB or more. Audio/video playback needs `bundleMediaFramework`, which copies additional GStreamer files into the AppImage. Linux size and media claims therefore need separate evidence rather than extrapolation from macOS.
+
+### 4.6 Data compatibility constraints
+
+The database is not an implementation detail Cove can approximate:
+
+- [`packages/schema/src/db.ts`](../packages/schema/src/db.ts) is about 680 lines. The `saves` table carries source identity, file metadata, media/camera metadata, hashes, blurhashes, captions, OCR, transcripts, embeddings, aesthetic/sensitive metadata, edit state, color, Inbox state, and timestamps.
+- Filter compilation is split across `packages/schema/src/filters`, with `to-sql.ts` plus field modules. Query shape, ordering, null behavior, and cursor behavior are compatibility surfaces.
+- [`apps/desktop/src/main/database/migrations.ts`](../apps/desktop/src/main/database/migrations.ts) is about 595 lines, with another 409 lines of migration tests. [`lifecycle.ts`](../apps/desktop/src/main/database/lifecycle.ts) owns startup/shutdown behavior.
+- The Library database uses WAL, `synchronous=NORMAL`, foreign keys, memory temporary storage, a 256 MB mmap, a 5 second busy timeout, a 16 MiB Library page cache (2 MiB for the global database), WAL autocheckpointing, analysis limits, and SQLite `optimize` flags. Rusqlite's bundled SQLite does not automatically reproduce extension loading or every operational behavior.
+- `saves_fts` is FTS5 with `porter unicode61`, driven by triggers over both `saves` and `save_document_text`. Migrations detect older trigger layouts and rebuild the index. Exact trigger behavior affects search results.
+- Vector search uses sqlite-vec `vec0` tables plus `vec_meta`. Upstream also has a fast path that reads sqlite-vec 0.1 shadow tables directly, measured at about 236 ms against 5.7 s for 100,000 rows. That fast path is layout-dependent and must be treated as a versioned compatibility contract.
+
+This is why "open the SQLite file" is not enough. Cove's read path can start read-only, but write-capable work requires the full migration, trigger, transaction, recovery, and extension matrix.
 
 ## 5. Target architecture
 
@@ -267,13 +281,14 @@ Severity means damage to the migration thesis if unresolved. Probability means l
 | --- | --- | --- | --- | --- |
 | Linux WebKitGTK fragmentation | Critical | High | Tauri uses WebKitGTK on Linux; upstream Linux Electron baseline is already worst at 906 MB idle; Tauri maintainers openly warn about WebKitGTK for serious Linux apps | Dedicated Linux probe before any product slice. Test Ubuntu 22.04/24.04, Fedora, X11, Wayland, software GL. Stop or mark Linux unsupported if parity is impossible. |
 | Media over custom schemes on Linux | Critical | High | WebKitGTK/GStreamer rejects non-http(s) media schemes in some versions; Tauri 2.13 added a GStreamer plugin path but it depends on packaging and environment | Probe `asset://` and `pond://` with mp4/webm/range requests. Decide asset protocol, custom protocol, or loopback server before building the media plane. |
+| Pond's media URL grammar is not portable across Tauri platforms | Critical | High | Pond renders URLs such as `pond://<save-id>/<file>`. Tauri serves custom protocols as `{scheme}://localhost` on macOS/Linux but `http(s)://{scheme}.localhost` on Windows/Android, so merely registering a `pond` scheme does not prove the existing URLs work everywhere. | The first probe must test the exact Save-id-host URL shape, not only a static asset. Expect to introduce a platform-aware media URL builder in upstream-shaped renderer code. Validate MIME, range seeking, CSP, cache keys, canvas tainting, and cross-origin behavior. |
 | Service workers do not register on custom schemes in WKWebView | Critical for archives | High | Tauri issue `#13031` and WebKit bug `206741`; `serviceWorker.register()` requires HTTP/HTTPS | Keep archive replay out of the first slice. Later use an isolated loopback origin with a random port, tokenized URLs, strict CSP, and no remote IPC exposure, or keep a Chromium helper. |
 | AV1/VP9/WebM support differs by OS and chip | High | High | Safari AV1 depends on hardware decode; Chromium ships software decoders. Linux depends on GStreamer plugins. | Build a codec matrix from real sample files. Never alter original bytes. If playback is unsupported, use a derived proxy or native/ffmpeg-backed fallback while preserving the original. |
 | WebGPU is not uniformly available | High for inference | High | WKWebView and Linux WebKitGTK do not provide Chromium-equivalent WebGPU coverage | Do not base inference on renderer WebGPU. Move inference to native ONNX Runtime or keep it in an isolated worker with feature detection. |
 | `ImageDecoder` is absent from stable Safari | Medium | High | GIF loop editing uses `ImageDecoder`; current stable Safari support is absent or only emerging | Probe first. If absent, implement GIF frame decoding in Rust or accept a reduced feature in the slice, explicitly marked as not parity. |
 | File-drop interaction cannot be replicated directly | High | High | Tauri's native file-drop events expose absolute paths but suppress DOM drag events. Disabling native handling restores DOM drag events but loses filesystem paths. Pond needs both paths and polished drop feedback. | Prototype the adapter before import is in scope. Measure hover state, multi-file drops, folder drops, cancellation, and interaction with existing DOM dropzones. Do not accept a visibly degraded interaction. |
 | Rich clipboard parity is incomplete in the official plugin | High | Medium | Pond writes `text/uri-list` file references and PNG clipboard items and reads copied files/images. Official Tauri clipboard coverage is narrower than Electron's `ClipboardItem` behavior. | Spike custom platform clipboard code or a carefully audited plugin. Verify copy file, copy image, paste file, paste image, and paste URL behavior in Finder/Explorer/Nautilus and major target apps. |
-| Windows memory win may be modest | Medium | Medium | WebView2 is Chromium, so the renderer engine remains Chromium-shaped | Compare process-tree memory rather than claiming a webengine win. Windows success may come mostly from removing Node/Electron and moving the data plane to Rust. |
+| Windows memory win may be modest | Medium | Medium | WebView2 is Chromium, so the renderer engine remains Chromium-shaped | Compare process-tree memory rather than claiming a web engine win. Windows success may come mostly from removing Node/Electron and moving the data plane to Rust. |
 | Multiwebview is unstable | Medium | Medium | Tauri child webviews require the `unstable` cargo feature and do not match Electron `<webview>` | Do not depend on multiwebview for the first slice. Archive viewer is deferred. If needed later, evaluate iframe plus loopback origin first. |
 | Linux package size may not shrink enough | Medium | Medium | AppImages can grow to 70+ MB once WebKitGTK/GStreamer dependencies are bundled | Measure deb and AppImage separately. Do not use macOS dmg size as evidence for Linux. |
 | IPC serialization can erase the Rust win | High | Medium | Tauri invoke payloads are convenient but can copy and serialize large objects. Pond's current bottleneck is often transport rather than SQL. | Benchmark narrow pages, compact rows, binary channels, and protocol streaming in the first slice. Media bytes and large embeddings never cross JSON invoke. |
@@ -283,6 +298,7 @@ Severity means damage to the migration thesis if unresolved. Probability means l
 | ONNX Runtime prebuilts may not fit every supported machine | Medium | Medium | `ort` prebuilt x86-64 binaries generally expect x86-64-v3/Haswell-or-newer, Linux binaries carry libc++ constraints, and CoreML/DirectML packaging differs by OS | Test Intel Mac and Linux x64 explicitly. Use CPU feature detection, a compatible build, or a fallback worker. Never let inference crash the shell. |
 | Capture session behavior will not match Electron | Critical | High | Pond harvest depends on persistent per-account sessions, XHR/fetch hooks, request interception, cookies, and SPA behavior | Do not use the system webview for harvest. Validate `chromiumoxide` plus downloaded Chromium against one source fixture before committing. |
 | Chromium download cost undermines the small-app story | Medium | Medium | Capture still needs a browser engine. Downloading it on demand costs disk and first-sync bandwidth. | Count browser runtime disk use separately from installer size. Make it explicit in the UI/spec. Evaluate using an installed browser only when profile isolation and automation requirements allow it. |
+| Capture profiles hold sensitive session state | Critical for security | High | A Chromium `user_data_dir` can contain cookies and tokens for signed-in source accounts. Electron/Chromium platform storage behavior does not automatically carry over to a sidecar layout. | Threat-model before capture work. Use per-account directories with restrictive permissions, documented encryption-at-rest behavior, keychain-backed secrets where applicable, no cookie logging, and explicit sign-out/deletion semantics. |
 | Upstream is a moving target | High | Certain | iOS and Pond Sync landed immediately after v2.11.0 | Pin a baseline, sync upstream weekly or per milestone, and keep slices small. Never promise date-based parity. |
 | Write-path correctness | Critical | Medium until proven | SQLite migrations, executor journal, Undo, transactions, shutdown, and recovery are correctness-critical | No writes until fixture suites pass. One writer at a time. Backup and rollback required before any write-capable alpha. |
 | Loopback server security | High | Medium | Tauri localhost plugin documentation warns that unauthenticated localhost assets can be read by other local processes | Prefer custom protocols. If loopback is required, bind `127.0.0.1`, use a random port, per-session tokens, strict CSP, no IPC exposure, and no network interface binding. |
@@ -344,9 +360,9 @@ Minimum benchmark scenarios:
 | Original files | SHA-256 identical before and after every operation. Writes outside the designated Library index/cache are forbidden in read-only phases. |
 | SQLite results | Same IDs, ordering, counts, cursor behavior, revision behavior, and hydrated fields as upstream for the fixture query corpus. |
 | SQL compatibility | Migrations produce the same schema shape and important indexes/triggers. Data written by Cove must open in upstream Pond before any write-capable milestone is accepted. |
-| Images | Derived thumbnails match target dimensions, orientation, alpha behavior, frame count for animated inputs, and color behavior. Use SSIM or perceptual diff plus human review for edge cases. Byte equality is not required for derived images. |
+| Images | Derived thumbnails match target dimensions, orientation, alpha behavior, frame count and timing for animated inputs, ICC/color behavior, HDR or gain-map behavior where upstream supports it, and RAW/HEIC/AVIF behavior where those formats are in scope. Use SSIM or perceptual diff plus human review for edge cases. Byte equality is not required for derived images. |
 | Video | Playback start, pause, seek, poster, duration, audio sync, frame copy/save behavior, and quality match the upstream feature matrix. Unsupported codecs must have an explicit fallback rather than a black box. |
-| Search | Keyword, filters, Ask fallbacks, vector ranking, and FTS ordering match the upstream oracle within documented floating-point tolerance. |
+| Search | Keyword, filters, Ask fallbacks, vector ranking, and FTS ordering match the upstream oracle within documented floating-point tolerance. Embeddings carry a model/version/input-preprocessing fingerprint. If native inference changes vector values beyond tolerance, Cove must re-version or recompute the index rather than mixing incompatible vectors. |
 | Accessibility | Keyboard navigation, focus order, labels, and screen-reader semantics are not regressed in slices that reuse the DOM interface. Canvas-only experiments need an explicit accessibility plan. |
 | Security | Custom protocol handlers cannot escape the Library scope. Localhost servers are loopback-only and tokenized. No secrets appear in logs, URLs, or benchmark artifacts. |
 
@@ -406,6 +422,7 @@ Build a minimal Tauri probe app, not a Pond clone. It should test and record:
 
 - WebKit/WebView2/WebKitGTK version and user agent;
 - custom-protocol image/video/audio loading, range requests, and seek behavior;
+- the exact `pond://<save-id>/<file>` URL shape on macOS/Linux and the corresponding `http(s)://pond.localhost` form on Windows;
 - `asset://` versus custom `pond://` behavior on Linux;
 - service-worker registration on default scheme and loopback origin;
 - codec support through `canPlayType` and `MediaCapabilities.decodingInfo()`;
@@ -438,6 +455,15 @@ Scope:
 - Serve existing thumbnails/originals through a custom protocol with correct MIME types, caching headers, and range behavior.
 - Use narrow row payloads rather than full Save objects.
 - Match upstream visual treatment closely enough that performance results are meaningful.
+
+Implementation preference:
+
+1. First try the real upstream renderer bundle in the Tauri shell. A smaller hand-assembled grid would measure a different product and weaken the evidence.
+2. Inject a `window.pond` compatibility adapter before the renderer boots. The adapter records every operation the real UI requests. Writes return a deliberate unsupported-operation result rather than silently succeeding.
+3. The initial read contract should start with `library.info`, `settings.getPrefs`, `saves.sidebarCounts`, `saves.queryPage`, `saves.queryIds`, `saves.queryCount`, `saves.get`, `saves.getMany`, plus the folder/tag/view list operations required by the sidebar. Do not treat that list as final; the adapter inventory is the source of truth.
+4. Static preference reads may be fixture data. Preference writes can be in-memory only, because they do not mutate the Library, but every such adaptation must be visible in the slice report.
+5. Solve media URL generation before judging rendering performance. The existing `pond://<save-id>/<file>` grammar is not portable across Tauri platforms without a platform-aware builder or another deliberate replacement.
+6. If booting the real renderer requires an expanding compatibility shim before the first card, that is evidence. Record the cutoff. A faithful extraction is acceptable only after the real-bundle path is documented as impractical, and the report must name every omitted subsystem.
 
 Explicit non-goals:
 
@@ -641,7 +667,7 @@ What cannot honestly be done in day one:
 ## 12. Questions this experiment must answer for Raphaël
 
 1. Does WKWebView actually reduce process-tree memory for Pond's real React grid, or does the same image/compositor pressure simply reappear?
-2. Does removing Electron/Node and moving hot reads into Rust produce a large enough win to justify three webengine behavior matrices?
+2. Does removing Electron/Node and moving hot reads into Rust produce a large enough win to justify three web engine behavior matrices?
 3. Can Linux WebKitGTK support Pond's media and interface requirements reliably enough to remain a first-class platform?
 4. Can capture become a temporary Chromium helper without breaking Source behavior or making first sync feel like a browser installer?
 5. Can media quality and codec coverage remain equal when Chromium's bundled decoders are gone?
@@ -672,6 +698,8 @@ Tauri and webview evidence:
 - [Tauri localhost plugin security warning](https://v2.tauri.app/plugin/localhost/)
 - [Tauri drag-and-drop behavior with react-dropzone](https://react-dropzone.js.org/guide/tauri/)
 - [Tauri clipboard manager API](https://v2.tauri.app/reference/javascript/clipboard-manager/)
+- [Tauri custom-protocol origin behavior](https://github.com/tauri-apps/tauri/blob/tauri-v2.12.5/crates/tauri/src/protocol/mod.rs)
+- [Tauri streaming custom-protocol example](https://github.com/tauri-apps/tauri/blob/dev/examples/streaming/main.rs)
 - [Tauri issue #13031: service workers on custom schemes](https://github.com/tauri-apps/tauri/issues/13031)
 - [WebKit bug 206741: WKWebView service-worker limitations](https://bugs.webkit.org/show_bug.cgi?id=206741)
 - [Tauri issue #14963: bundled Chromium renderer discussion](https://github.com/tauri-apps/tauri/issues/14963)

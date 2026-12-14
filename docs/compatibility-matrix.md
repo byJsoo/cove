@@ -90,7 +90,7 @@ These measurements are for the almost empty compatibility probe, not Pond. They 
 | Measurement | Result | Caveat |
 | --- | ---: | --- |
 | Packaged macOS `.app` size | 5,616,335 bytes, about 5.36 MiB | Unsigned local release bundle measured by file sizes, with the synthetic fixtures included as bundled resources. The executable inside it is 5,534,496 bytes. |
-| macOS `.dmg` size | 1,881,419 bytes, about 1.79 MiB | Unsigned local compressed installer image. This is an empty-probe floor, not a Pond installer projection. |
+| macOS `.dmg` size | 1,881,443 bytes, about 1.79 MiB | Unsigned local compressed installer image. DMG compression output can vary slightly between otherwise unchanged local builds. This is an empty-probe floor, not a Pond installer projection. |
 | Idle physical footprint, main process | 40 MB | macOS `footprint`, visible diagnostic page loaded in the optimized raw executable. |
 | Idle physical footprint, WebKit GPU process | 12 MB | Associated process started with the probe. |
 | Idle physical footprint, WebContent process | 52 MB | Includes rendering the diagnostic page. |

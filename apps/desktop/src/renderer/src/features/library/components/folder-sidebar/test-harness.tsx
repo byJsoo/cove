@@ -10,7 +10,10 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 import { createLibraryTestRouter } from "@/app/test/library-router";
-import type { LibraryTestRouter } from "@/app/test/library-router";
+import type {
+  LibraryTestRouter,
+  LibraryTestRouterOptions,
+} from "@/app/test/library-router";
 import { folders } from "@/features/library/state/folders";
 import { libraryChrome } from "@/features/library/state/library-chrome";
 import { savedViews } from "@/features/library/state/saved-views";
@@ -68,6 +71,7 @@ function emptySidebarCounts(): LibrarySidebarCounts {
     recentlyAdded: 0,
     recentlyUsed: 0,
     splitPosts: 0,
+    notes: 0,
     inbox: 0,
     inboxSnoozed: 0,
     trash: 0,
@@ -147,6 +151,7 @@ function sidebarQueries(): QueryHandlers {
         failures: [],
       },
       missingVideos: [],
+      missingMedia: [],
     }),
     "settings.getPrefs": () => storedPrefs,
     "settings.setPrefs": (patch) => {
@@ -320,7 +325,11 @@ export function createFolderSidebarHarness() {
       }
       return node;
     },
-    async mount(path = "/"): Promise<LibraryTestRouter> {
+    /** `routes` adds pages beside the fish route, such as a Canvas route that is still loading. */
+    async mount(
+      path = "/",
+      { routes = () => [] }: Pick<LibraryTestRouterOptions, "routes"> = {},
+    ): Promise<LibraryTestRouter> {
       if (!root) throw new Error("Sidebar harness isn't set up");
       const next = createLibraryTestRouter(path, {
         component: RailAndSidebar,
@@ -330,6 +339,7 @@ export function createFolderSidebarHarness() {
             path: "fish/$fishId",
             staticData: { details: "fish" },
           }),
+          ...routes(library),
         ],
       });
       router = next;

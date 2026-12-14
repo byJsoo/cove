@@ -7,6 +7,7 @@ import type { NewSave, Save, SaveFile } from "@pond/schema/db";
 import { eq } from "drizzle-orm";
 import log from "electron-log/main.js";
 import { ulid } from "ulid";
+import { isLockedNote, withoutNoteText } from "../../../../shared/locked-note";
 import { isAuxiliaryKind } from "../../../../shared/save-file-names";
 import { userError } from "../../../../shared/user-error";
 import { getDb } from "../../../db";
@@ -14,6 +15,7 @@ import { isReservedSaveFileName } from "../../../lib/library-format";
 import { libraryWriteBlock } from "../../../lib/library-placement";
 import { withRawSlim } from "../../../lib/raw-slim";
 import { libraryRoot, saveDir } from "../../../paths";
+import { withEmbeddingInputCheck } from "../../embedding-input";
 import { broadcastSyncAction, withMutationScope } from "../../executor";
 import {
   copyLibraryMediaFile,
@@ -199,11 +201,17 @@ export async function applySavePatch(
           )
         : current.files;
 
-    const fullPatch: Partial<NewSave> = { ...patch };
+    let fullPatch: Partial<NewSave> = { ...patch };
     if (written.length > 0 || replaceKinds) fullPatch.files = nextFiles;
 
     if (fullPatch.title !== undefined && hasUserTitle(saveId)) {
       delete fullPatch.title;
+    }
+    fullPatch = withEmbeddingInputCheck(current, fullPatch);
+    if (isLockedNote({ files: fullPatch.files ?? current.files })) {
+      fullPatch = withoutNoteText(fullPatch);
+      /** Nothing left once the text is dropped: the write was only the Note's words. */
+      if (Object.keys(fullPatch).length === 0) return current;
     }
     db.update(saves)
       .set(withRawSlim(fullPatch))

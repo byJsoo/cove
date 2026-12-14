@@ -7,8 +7,11 @@ import {
   declaredWorkspaceDependencyErrors,
   dependencyCycles,
   featureEntryError,
+  rootRouteError,
   rendererOwnershipError,
   runtimeImports,
+  startupImportErrors,
+  windowSandboxError,
 } from "./check-architecture.mjs";
 
 void test("runtime graph distinguishes type-only imports and preserves lazy dependencies", () => {
@@ -24,6 +27,34 @@ void test("runtime graph distinguishes type-only imports and preserves lazy depe
     const load = () => import('./lazy');
   `),
     ["./runtime", "./startup", "./work", "./lazy"],
+  );
+});
+
+void test("the startup graph can leave out lazy imports", () => {
+  assert.deepEqual(
+    runtimeImports(
+      "import { a } from './eager'; const load = () => import('./lazy');",
+      "module.ts",
+      false,
+      false,
+    ),
+    ["./eager"],
+  );
+});
+
+void test("startup may not statically load what the first window does not need", () => {
+  const graph = new Map([
+    ["main/index.ts", ["main/window.ts", "electron"]],
+    ["main/window.ts", ["main/core/thumbnail.ts"]],
+    ["main/core/thumbnail.ts", ["sharp"]],
+    ["main/lazy.ts", ["main/background-services.ts"]],
+  ]);
+  assert.deepEqual(startupImportErrors(graph), [
+    "Startup loads sharp before the first window:\n  main/index.ts\n  -> main/window.ts\n  -> main/core/thumbnail.ts\n  -> sharp",
+  ]);
+  assert.deepEqual(
+    startupImportErrors(new Map([["main/index.ts", ["main/window.ts"]]])),
+    [],
   );
 });
 
@@ -118,4 +149,29 @@ void test("reports imports from undeclared workspace packages", () => {
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+void test("reports a root route replaced by the TanStack scaffold", () => {
+  assert.equal(
+    rootRouteError("createRootRoute({\n  component: RootShell,\n});"),
+    null,
+  );
+  assert.match(
+    rootRouteError(
+      'createRootRoute({ component: () => <div>Hello "__root__"!</div> });',
+    ),
+    /must only render RootShell/,
+  );
+});
+
+const openWindow = (options) =>
+  `new BrowserWindow({ webPreferences: { ${options} } })`;
+
+void test("reports a window that leaves the sandbox", () => {
+  assert.equal(windowSandboxError("a.ts", openWindow("sandbox: true")), null);
+  assert.match(
+    windowSandboxError("a.ts", openWindow("sandbox: false")),
+    /a\.ts/,
+  );
+  assert.match(windowSandboxError("a.ts", openWindow("")), /a\.ts/);
 });

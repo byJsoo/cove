@@ -1,6 +1,10 @@
 import { z } from "zod";
 import type { QueryName } from "../../../shared/query-contracts";
 import type { PondOperation } from "../../core/agent/operations";
+import {
+  AGENT_LOCKED_NOTE,
+  runAsAgent,
+} from "../../core/note-lock/agent-scope";
 import { queryOperationAccess } from "./agent-operation-access";
 import type { QueryHandlerMap } from "./params";
 
@@ -51,7 +55,7 @@ const descriptions = new Map<string, string>(
     "fish.update":
       "Change a fish's name, color, instructions, scope, or model. Routines change through createRoutine and updateRoutine.",
     "rules.list":
-      "List Rules: standing instructions that organize new Saves. Each has a trigger (a new Save arriving through Captures, Sync, Watches, or Imports, optionally from one Account or Watch; or a Save added to a folder), conditions in the same filter format as Smart Folders, and actions that only add (Add to Folder, Add Tags, Favorite, rate unrated Saves, send to or process in the Inbox). Includes run counts and last errors.",
+      "List Rules: standing instructions that organize new Saves. Each has a trigger (a new Save arriving through Captures, Sync, Watches, or Imports, optionally from one Account, Watch or watched folder; or a Save added to a folder), conditions in the same filter format as Smart Folders, and actions that only add (Add to Folder, Add Tags, Favorite, rate unrated Saves, send to or process in the Inbox). Includes run counts and last errors.",
     "rules.create":
       "Create a Rule from a trigger, filter conditions, and actions. Saving never applies it to existing Saves; use rules.preview, then rules.applyToExisting for that. Suggest creating it turned off unless the person asked to turn it on.",
     "rules.update":
@@ -104,6 +108,32 @@ type QueryHandler = NonNullable<QueryHandlerMap[QueryName]> & {
   inputSchema?: z.ZodType;
 };
 
+/**
+ * Operations that read or write a Note's words. An agent never gets a locked
+ * Note's, even while the person has it unlocked.
+ */
+const NOTE_TEXT_QUERIES: ReadonlySet<QueryName> = new Set<QueryName>([
+  "saves.readNote",
+  "saves.writeNote",
+  "saves.listNoteVersions",
+  "saves.readNoteVersion",
+  "saves.restoreNoteVersion",
+]);
+
+const LOCKED_NOTE = { ok: false, error: AGENT_LOCKED_NOTE } as const;
+
+const NoteIdArgs = z.object({ id: z.string() });
+
+async function touchesLockedNote(
+  name: QueryName,
+  id: string | undefined,
+): Promise<boolean> {
+  if (!NOTE_TEXT_QUERIES.has(name) || id === undefined) return false;
+  /** Loaded when asked: it reaches the database, which the plain Node MCP server loads only when a query needs it. */
+  const { isLockedNoteId } = await import("../../core/note-lock/locked-notes");
+  return isLockedNoteId(id);
+}
+
 function isQueryName(key: string): key is QueryName {
   return Object.hasOwn(queryOperationAccess, key);
 }
@@ -136,7 +166,16 @@ export function agentOperationsForQueries(
         access,
         inputSchema: handler.inputSchema ?? z.object({}),
         execute: async (args) => {
-          const result = await handler(args);
+          const note = NoteIdArgs.safeParse(args);
+          if (
+            await touchesLockedNote(
+              queryName,
+              note.success ? note.data.id : undefined,
+            )
+          ) {
+            return LOCKED_NOTE;
+          }
+          const result = await runAsAgent(async () => handler(args));
           if (queryName === "agent.keys") {
             return z
               .array(

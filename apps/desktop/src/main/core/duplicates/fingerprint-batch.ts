@@ -1,5 +1,5 @@
-import { stat } from "node:fs/promises";
 import type Database from "better-sqlite3";
+import { fileSize } from "../../lib/file-size";
 import { classifyPendingAssets } from "./asset-index";
 import type { FingerprintOutcome } from "./fingerprint-compute";
 import { nextFingerprintJobs, recordFingerprint } from "./fingerprints";
@@ -15,6 +15,8 @@ export interface FingerprintBatchDeps {
   ) => Promise<FingerprintOutcome>;
   /** Checked between files so a long batch yields as soon as the machine gets busy. */
   shouldStop?: () => boolean;
+  /** Quitting or switching Libraries ends the worker mid-file. That is not a failed attempt. */
+  closing?: () => boolean;
   now?: () => number;
 }
 
@@ -23,14 +25,6 @@ export type FingerprintBatchResult =
   | { state: "fingerprinted"; count: number }
   | { state: "stopped"; count: number }
   | { state: "idle" };
-
-async function fileSize(path: string): Promise<number | null> {
-  try {
-    return (await stat(path)).size;
-  } catch {
-    return null;
-  }
-}
 
 async function runJob(
   sqlite: Database.Database,
@@ -65,6 +59,7 @@ async function runJob(
   try {
     outcome = await deps.compute(job.algorithm, path);
   } catch (error) {
+    if (deps.closing?.()) return;
     outcome = {
       status: "failed",
       error: error instanceof Error ? error.message : String(error),

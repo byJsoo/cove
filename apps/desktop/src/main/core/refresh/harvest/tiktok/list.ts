@@ -3,7 +3,11 @@
 import type { MediaType } from "@pond/schema/db";
 import { buildScrollListExpression } from "../lib/expression";
 import type { inPageScrollCollect } from "../lib/scroll";
-import type { ListHarvestArgs, ListHarvestResult } from "../list-types";
+import type {
+  ListEntry,
+  ListHarvestArgs,
+  ListHarvestResult,
+} from "../list-types";
 import { inPageTiktokNormalize } from "./normalize";
 
 export function tiktokFavouritesUrl(handle: string): string {
@@ -21,6 +25,19 @@ export function buildTiktokListExpression(args: TiktokListArgs): string {
     inPageTiktokList,
     args,
   );
+}
+
+/** What `/api/collection/item_list/` answers. */
+interface CollectionItemsReply {
+  statusCode?: number;
+  itemList?: Array<{
+    id?: string;
+    author?: { uniqueId?: string };
+    /** Set on photo posts. */
+    imagePost?: object;
+  }>;
+  hasMore?: boolean;
+  cursor?: string | number;
 }
 
 async function inPageTiktokList(
@@ -77,7 +94,12 @@ async function inPageTiktokList(
     return true;
   }
 
-  function collectFn() {
+  /** The notifications panel links videos too, such as your reposts other people liked. */
+  const NOTIFICATIONS = '[data-e2e^="inbox"]';
+
+  const POST_LINK = 'a:is([href*="/video/"], [href*="/photo/"])';
+
+  function collectFn(root: ParentNode = document) {
     const out: Array<{
       sourceId: string;
       url: string;
@@ -89,10 +111,11 @@ async function inPageTiktokList(
     }> = [];
     const seen = new Set<string>();
     const links = Array.from(
-      document.querySelectorAll<HTMLAnchorElement>('a[href*="/video/"]'),
+      root.querySelectorAll<HTMLAnchorElement>(POST_LINK),
     );
     for (const a of links) {
-      const id = norm.extractVideoId(a.href);
+      if (a.closest(NOTIFICATIONS)) continue;
+      const id = norm.extractPostId(a.href);
       if (!id || seen.has(id)) continue;
       seen.add(id);
 
@@ -123,19 +146,88 @@ async function inPageTiktokList(
         title,
         author,
         mediaUrl,
-        mediaType: "video",
+        mediaType: pathname.includes("/photo/") ? "image" : "video",
       });
     }
     return out;
   }
 
+  const isItemsReply = (value: unknown): value is CollectionItemsReply =>
+    Object(value) === value;
+
+  /** Reads the collection by id from the endpoint its page uses; null when TikTok doesn't answer it. */
+  async function readCollection(
+    collectionId: string,
+  ): Promise<ListHarvestResult | null> {
+    const known = new Set(args.knownIds);
+    const entries = new Map<string, ListEntry>();
+    const done = (reachedEnd: boolean): ListHarvestResult => ({
+      ok: true,
+      entries: [...entries.values()],
+      reachedEnd,
+      seen: entries.size,
+    });
+    let cursor = "0";
+    for (;;) {
+      const params = new URLSearchParams({
+        aid: "1988",
+        app_name: "tiktok_web",
+        device_platform: "web_pc",
+        collectionId,
+        count: "30",
+        cursor,
+        sourceType: "113",
+      });
+      let reply: unknown;
+      try {
+        const res = await fetch(`/api/collection/item_list/?${params}`, {
+          credentials: "include",
+        });
+        if (res.status === 429) {
+          return entries.size > 0
+            ? done(false)
+            : { ok: false, reason: "rate_limited" };
+        }
+        if (!res.ok) return null;
+        reply = await res.json();
+      } catch {
+        return null;
+      }
+      if (!isItemsReply(reply) || reply.statusCode !== 0) return null;
+
+      const items = reply.itemList ?? [];
+      for (const { id, author, imagePost } of items) {
+        if (!id || !author?.uniqueId) continue;
+        const handle = `@${author.uniqueId}`;
+        entries.set(id, {
+          sourceId: id,
+          url: `https://www.tiktok.com/${handle}/${imagePost ? "photo" : "video"}/${id}`,
+          author: handle,
+          mediaType: imagePost ? "image" : "video",
+        });
+      }
+      const next = String(reply.cursor ?? "");
+      if (!reply.hasMore || !next || next === cursor) return done(true);
+      if (items.length > 0 && items.every(({ id }) => id && known.has(id))) {
+        return done(true);
+      }
+      cursor = next;
+    }
+  }
+
   if (args.collectionId) {
+    const read = await readCollection(args.collectionId);
+    if (read) return read;
     const walked = await scroll({
-      collectFn,
+      collectFn: () => {
+        const main = document.querySelector("main");
+        return main ? collectFn(main) : [];
+      },
       knownIds: args.knownIds,
-      hydrateSelector: 'a[href*="/video/"]',
+      hydrateSelector: `main ${POST_LINK}`,
     });
     if (!walked.ok) return walked;
+    if (walked.entries.length === 0) return { ok: false, reason: "no_match" };
     return { ok: true, entries: walked.entries, reachedEnd: walked.reachedEnd };
   }
 
@@ -178,7 +270,7 @@ async function inPageTiktokList(
     const favorites = await scroll({
       collectFn,
       knownIds: args.knownIds,
-      hydrateSelector: 'a[href*="/video/"]',
+      hydrateSelector: POST_LINK,
     });
     if (!favorites.ok) return favorites;
     favoriteEntries = withListKind(favorites.entries, "saved");
@@ -201,7 +293,7 @@ async function inPageTiktokList(
   const liked = await scroll({
     collectFn,
     knownIds: args.knownIds,
-    hydrateSelector: 'a[href*="/video/"]',
+    hydrateSelector: POST_LINK,
   });
   if (!liked.ok) {
     return kinds.includes("saved")

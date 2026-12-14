@@ -63,6 +63,7 @@ export function migratePond(sqlite: Database.Database): void {
 					blurhash TEXT,
 					embedding TEXT,
 					embedding_model TEXT,
+					embedding_input TEXT,
 					caption TEXT,
 					caption_model TEXT,
 					ocr_text TEXT,
@@ -93,6 +94,7 @@ export function migratePond(sqlite: Database.Database): void {
 					ingest_started_at INTEGER,
 					ingest_completed_at INTEGER,
 					deleted_at INTEGER,
+					edited_at INTEGER,
 					saved_at INTEGER NOT NULL DEFAULT (unixepoch() * 1000),
 					created_at INTEGER NOT NULL DEFAULT (unixepoch() * 1000),
 					UNIQUE(source, source_id)
@@ -187,7 +189,7 @@ export function migratePond(sqlite: Database.Database): void {
 					UNIQUE(save_id, op)
 				);
 				CREATE INDEX IF NOT EXISTS tasks_next_run_idx ON tasks(status, next_run_at);
-				CREATE INDEX IF NOT EXISTS tasks_save_idx ON tasks(save_id);
+				CREATE INDEX IF NOT EXISTS tasks_save_status_idx ON tasks(save_id, status);
 
 				CREATE TABLE IF NOT EXISTS tags (
 					id TEXT PRIMARY KEY,
@@ -338,6 +340,8 @@ export function migratePond(sqlite: Database.Database): void {
 					ON tasks(generation_id, status);
 				CREATE INDEX IF NOT EXISTS tasks_lease_recovery_idx
 					ON tasks(status, lease_expires_at);
+				-- tasks_save_status_idx covers save_id lookups and lets per-Save status checks seek instead of scan.
+				DROP INDEX IF EXISTS tasks_save_idx;
 				CREATE INDEX IF NOT EXISTS tasks_claim_idx
 					ON tasks(source, op, next_run_at, created_at)
 					WHERE status IN ('pending', 'deferred');
@@ -359,6 +363,8 @@ export function migratePond(sqlite: Database.Database): void {
   ensureLibraryScanFingerprint(sqlite);
   ensureFavorite(sqlite);
   ensureInboxColumns(sqlite);
+  ensureEditedAt(sqlite);
+  ensureEmbeddingInput(sqlite);
   ensureLiveSaveIndexes(sqlite);
   ensureSavesFts(sqlite);
 }
@@ -418,6 +424,17 @@ function ensureLibraryScanFingerprint(sqlite: Database.Database): void {
   })();
 }
 
+function ensureEditedAt(sqlite: Database.Database): void {
+  if (savesColumns(sqlite).includes("edited_at")) return;
+  sqlite.exec("ALTER TABLE saves ADD COLUMN edited_at INTEGER");
+}
+
+/** Older vectors have no recorded input, so each Save is embedded once more and its input recorded. */
+function ensureEmbeddingInput(sqlite: Database.Database): void {
+  if (savesColumns(sqlite).includes("embedding_input")) return;
+  sqlite.exec("ALTER TABLE saves ADD COLUMN embedding_input TEXT");
+}
+
 function ensureFavorite(sqlite: Database.Database): void {
   if (savesColumns(sqlite).includes("favorite")) return;
   sqlite.exec(
@@ -459,18 +476,28 @@ function ensureImportedFrom(sqlite: Database.Database): void {
 }
 
 const FTS_COLUMNS =
-  "id, title, description, author, tag_names, caption, ocr_text, transcript, notes, url";
-const ftsValues = (row: "new" | "") => {
-  const col = (name: string) => (row ? `${row}.${name}` : name);
+  "id, title, description, author, tag_names, caption, ocr_text, transcript, notes, url, document_text";
+const ftsValues = (row: "new" | "saves") => {
+  const col = (name: string) => `${row}.${name}`;
   return `${col("id")}, ${col("title")}, ${col("description")}, ${col("author")},
     COALESCE(replace(replace(replace(${col("tags")}, '[', ''), ']', ''), '"', ''), ''),
-    ${col("caption")}, ${col("ocr_text")}, ${col("transcript")}, ${col("notes")}, ${col("url")}`;
+    ${col("caption")}, ${col("ocr_text")}, ${col("transcript")}, ${col("notes")}, ${col("url")},
+    (SELECT body FROM save_document_text WHERE save_id = ${col("id")})`;
 };
+
+/** Rewrites one Save's search row from its current Save and document text. */
+const refreshFtsRow = (saveId: string) => `
+    DELETE FROM saves_fts WHERE rowid = (SELECT rowid FROM saves WHERE id = ${saveId});
+    INSERT INTO saves_fts(rowid, ${FTS_COLUMNS})
+      SELECT saves.rowid, ${ftsValues("saves")} FROM saves WHERE saves.id = ${saveId};`;
 
 /**
  * Each search row shares its Save's rowid. `id` is UNINDEXED, so deleting by it scanned every
  * search row on each text edit or delete; deleting by rowid is a single lookup. The `id`
  * check keeps a mismatched row from being removed if the two ever drift.
+ *
+ * Document text lives in its own table, so the Save rows the app reads stay small, and its
+ * triggers rewrite the Save's search row whenever text is extracted again or dropped.
  */
 const FTS_TRIGGERS = `
   CREATE TRIGGER saves_ai AFTER INSERT ON saves BEGIN
@@ -479,6 +506,7 @@ const FTS_TRIGGERS = `
 
   CREATE TRIGGER saves_ad AFTER DELETE ON saves BEGIN
     DELETE FROM saves_fts WHERE rowid = old.rowid AND id = old.id;
+    DELETE FROM save_document_text WHERE save_id = old.id;
   END;
 
   CREATE TRIGGER saves_au
@@ -487,26 +515,44 @@ const FTS_TRIGGERS = `
     DELETE FROM saves_fts WHERE rowid = old.rowid AND id = old.id;
     INSERT INTO saves_fts(rowid, ${FTS_COLUMNS}) VALUES (new.rowid, ${ftsValues("new")});
   END;
+
+  CREATE TRIGGER save_document_text_ai AFTER INSERT ON save_document_text BEGIN
+    ${refreshFtsRow("new.save_id")}
+  END;
+
+  CREATE TRIGGER save_document_text_au
+  AFTER UPDATE OF body ON save_document_text WHEN old.body IS NOT new.body BEGIN
+    ${refreshFtsRow("new.save_id")}
+  END;
+
+  CREATE TRIGGER save_document_text_ad AFTER DELETE ON save_document_text BEGIN
+    ${refreshFtsRow("old.save_id")}
+  END;
 `;
 
 const TriggerSqlSchema = z.object({ sql: z.string() });
 
-function ensureSavesFts(sqlite: Database.Database): void {
+/**
+ * Text extracted from a Save's documents (PDFs today). It is derived from the files in the
+ * Library, so a rebuilt index starts empty and the document text worker extracts it again.
+ */
+function ensureDocumentText(sqlite: Database.Database): void {
   sqlite.exec(`
-				CREATE VIRTUAL TABLE IF NOT EXISTS saves_fts USING fts5(
-					id UNINDEXED,
-					title,
-					description,
-					author,
-					tag_names,
-					caption,
-					ocr_text,
-					transcript,
-					notes,
-					url,
-					tokenize = 'porter unicode61'
-				);
-			`);
+    CREATE TABLE IF NOT EXISTS save_document_text (
+      save_id TEXT PRIMARY KEY,
+      source TEXT NOT NULL,
+      version INTEGER NOT NULL,
+      status TEXT NOT NULL,
+      body TEXT,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      error TEXT,
+      updated_at INTEGER NOT NULL
+    );
+  `);
+}
+
+function ensureSavesFts(sqlite: Database.Database): void {
+  ensureDocumentText(sqlite);
   const trigger = TriggerSqlSchema.optional().parse(
     sqlite
       .prepare(
@@ -514,15 +560,35 @@ function ensureSavesFts(sqlite: Database.Database): void {
       )
       .get(),
   );
-  if (trigger?.sql.includes("old.rowid")) return;
-  /** Older indexes gave search rows their own rowids, so they are rebuilt once to match. */
+  if (trigger?.sql.includes("save_document_text")) return;
+  /**
+   * Older indexes gave search rows their own rowids or had no document text column, so the
+   * search table is rebuilt once to match.
+   */
   sqlite.transaction(() => {
     sqlite.exec(`
       DROP TRIGGER IF EXISTS saves_ai;
       DROP TRIGGER IF EXISTS saves_ad;
       DROP TRIGGER IF EXISTS saves_au;
-      DELETE FROM saves_fts;
-      INSERT INTO saves_fts(rowid, ${FTS_COLUMNS}) SELECT rowid, ${ftsValues("")} FROM saves;
+      DROP TRIGGER IF EXISTS save_document_text_ai;
+      DROP TRIGGER IF EXISTS save_document_text_au;
+      DROP TRIGGER IF EXISTS save_document_text_ad;
+      DROP TABLE IF EXISTS saves_fts;
+      CREATE VIRTUAL TABLE saves_fts USING fts5(
+        id UNINDEXED,
+        title,
+        description,
+        author,
+        tag_names,
+        caption,
+        ocr_text,
+        transcript,
+        notes,
+        url,
+        document_text,
+        tokenize = 'porter unicode61'
+      );
+      INSERT INTO saves_fts(rowid, ${FTS_COLUMNS}) SELECT saves.rowid, ${ftsValues("saves")} FROM saves;
       ${FTS_TRIGGERS}
     `);
   })();

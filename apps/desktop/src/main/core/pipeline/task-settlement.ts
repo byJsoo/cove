@@ -1,8 +1,8 @@
-import { queueGenerations, saves, tasks } from "@pond/schema/db";
-import type { Source, Task } from "@pond/schema/db";
+import { OPS, queueGenerations, saves, tasks } from "@pond/schema/db";
+import type { Op, Source, Task } from "@pond/schema/db";
 import type { PipelineTaskEvent } from "@pond/schema/events";
 import { sourceLabel } from "@pond/schema/sources";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, exists, inArray, isNull, notExists, or } from "drizzle-orm";
 import log from "electron-log/main.js";
 import { getDb } from "../../db";
 import { commitSaveIngestEvent, toErrorInfo } from "../../lib/wide-event";
@@ -11,10 +11,13 @@ import { listAccountsForSource, patchAccountSync } from "../sync/accounts";
 import { emit } from "../sync/sync-status";
 import {
   AuthRequiredError,
+  ChallengedError,
   RateLimitedError,
   SaveTransientError,
+  SourceBusyError,
   TransientError,
 } from "./extractors/errors";
+import { retryKeepsSaveComplete } from "./queue-generations";
 import {
   noteTransientFailure,
   setSourceCooldown,
@@ -103,6 +106,9 @@ export async function markDone(task: Task): Promise<boolean> {
   return result.changes === 1;
 }
 
+/** Rate limits never use up an attempt, so a retry of a Save that was already complete stops waiting on them after this long. */
+const REOPENED_RATE_LIMIT_MS = 3 * 24 * 60 * 60_000;
+
 export interface FailureResult {
   outcome: "deferred" | "blocked" | "failed" | "dead";
   nextRunAt: number | null;
@@ -118,6 +124,7 @@ export interface FailureResult {
  */
 export function countsTowardSourceBreaker(cause: unknown): boolean {
   if (cause instanceof SaveTransientError) return false;
+  if (cause instanceof ChallengedError) return false;
   return (
     cause instanceof TransientError || cause instanceof WorkerWatchdogError
   );
@@ -200,11 +207,14 @@ export async function handleFailure(
           log.warn("[pond pipeline] sign-in status update failed", error);
         }
       }
-    } else if (cause instanceof RateLimitedError) {
+    } else if (
+      cause instanceof RateLimitedError &&
+      !(cause instanceof SourceBusyError)
+    ) {
       const ms = (cause.retryAfterSec ?? 60) * 1000;
       setSourceCooldown(source, ms);
     } else if (countsTowardSourceBreaker(cause)) {
-      noteTransientFailure(source);
+      noteTransientFailure(source, task.leaseToken);
     }
   }
 
@@ -212,6 +222,17 @@ export async function handleFailure(
     attempts: task.attempts,
     maxAttempts: task.maxAttempts,
   });
+  if (
+    cause instanceof RateLimitedError &&
+    (await retryKeepsSaveComplete(
+      task.saveId,
+      task.op,
+      Date.now() - REOPENED_RATE_LIMIT_MS,
+    ))
+  ) {
+    decision.status = "dead";
+    decision.deferredReason = null;
+  }
   if (decision.status === "blocked") metrics.tasksBlocked++;
   const db = await getDb();
 
@@ -313,27 +334,7 @@ export async function handleFailure(
       .where(eq(saves.id, task.saveId))
       .get();
     if (current?.status === "ingesting") {
-      await persistSave(
-        task.saveId,
-        { status: "failed" },
-        { actorReason: "pipeline:failed" },
-      );
-      db.update(tasks)
-        .set({
-          status: "dead",
-          lastError: `blocked by failed ${task.op}`,
-          failedAt: new Date(),
-          completedAt: new Date(),
-          updatedAt: new Date(),
-        })
-        .where(
-          and(
-            eq(tasks.saveId, task.saveId),
-            inArray(tasks.status, ["pending", "deferred"]),
-          ),
-        )
-        .run();
-      metrics.cascadeEvents += 1;
+      await failSave(task.saveId, task.op);
     }
     if (current?.status === "ingesting") {
       void commitSaveIngestEvent(task.saveId, {
@@ -354,6 +355,38 @@ export async function handleFailure(
     recordedAttempts,
     settled: true,
   };
+}
+
+async function failSave(saveId: string, failedOp: Op): Promise<void> {
+  const keepComplete = await retryKeepsSaveComplete(saveId, failedOp);
+  await persistSave(
+    saveId,
+    keepComplete
+      ? { status: "complete", ingestCompletedAt: new Date() }
+      : { status: "failed" },
+    {
+      actorReason: keepComplete
+        ? "pipeline:failed-keep-files"
+        : "pipeline:failed",
+    },
+  );
+  const db = await getDb();
+  db.update(tasks)
+    .set({
+      status: "dead",
+      lastError: `blocked by failed ${failedOp}`,
+      failedAt: new Date(),
+      completedAt: new Date(),
+      updatedAt: new Date(),
+    })
+    .where(
+      and(
+        eq(tasks.saveId, saveId),
+        inArray(tasks.status, ["pending", "deferred"]),
+      ),
+    )
+    .run();
+  metrics.cascadeEvents += 1;
 }
 
 async function markSignInNeeded(source: Source, saveId: string): Promise<void> {
@@ -399,4 +432,68 @@ export async function maybeFinalizeSave(saveId: string): Promise<void> {
     { status: "complete", ingestCompletedAt: new Date() },
     { actorReason: "pipeline:tasks-complete" },
   );
+}
+
+/**
+ * A task settles before its Save does, so a crash between the two leaves the Save ingesting with nothing left to run.
+ * This finishes the settlement: complete when every task is done, `failSave` when a dead task blocks the rest.
+ */
+export async function sweepSettledIngestingSaves(): Promise<void> {
+  const db = await getDb();
+  const tasksIn = (...statuses: Array<Task["status"]>) =>
+    db
+      .select({ id: tasks.id })
+      .from(tasks)
+      .where(and(eq(tasks.saveId, saves.id), inArray(tasks.status, statuses)));
+  const candidates = db
+    .select({ id: saves.id })
+    .from(saves)
+    .where(
+      and(
+        eq(saves.status, "ingesting"),
+        isNull(saves.deletedAt),
+        notExists(tasksIn("running")),
+        or(
+          exists(tasksIn("dead")),
+          and(
+            exists(tasksIn("done")),
+            notExists(tasksIn("pending", "deferred", "blocked", "cancelled")),
+          ),
+        ),
+      ),
+    )
+    .all();
+  for (const { id } of candidates) {
+    try {
+      const unfinished = db
+        .select({ op: tasks.op, status: tasks.status })
+        .from(tasks)
+        .where(
+          and(
+            eq(tasks.saveId, id),
+            inArray(tasks.status, [
+              "pending",
+              "deferred",
+              "running",
+              "blocked",
+              "dead",
+            ]),
+          ),
+        )
+        .all();
+      /** Tasks run in `OPS` order, so work ahead of a dead task can still run. */
+      const next = OPS.flatMap((op) =>
+        unfinished.filter((task) => task.op === op),
+      )[0];
+      if (!next) await maybeFinalizeSave(id);
+      else if (next.status === "dead") await failSave(id, next.op);
+      else continue;
+      log.info("[pond pipeline:reconciler] settled interrupted save", {
+        saveId: id,
+        failedOp: next?.op ?? null,
+      });
+    } catch (error) {
+      log.warn("[pond pipeline:reconciler] save settlement failed", id, error);
+    }
+  }
 }

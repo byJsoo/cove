@@ -1,0 +1,149 @@
+name: Pond
+options:
+  bundleIdPrefix: so.pond
+  deploymentTarget:
+    iOS: "18.0"
+  createIntermediateGroups: true
+packages:
+  PondSync:
+    path: PondSync
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    CODE_SIGN_STYLE: Automatic
+    # Pond's team. Contributors set their own here, or pass DEVELOPMENT_TEAM to xcodebuild.
+    DEVELOPMENT_TEAM: 7VFLYD5292
+targets:
+  Pond:
+    type: application
+    platform: iOS
+    sources:
+      - path: Pond
+      - path: Shared
+      - path: ../../packages/icons/brand/tints/aqua/icon.icon
+        type: file
+        buildPhase: resources
+    dependencies:
+      - package: PondSync
+      - target: PondShare
+      - target: PondWidget
+    # Declares App Groups for Xcode's automatic signing.
+    attributes:
+      SystemCapabilities:
+        com.apple.ApplicationGroups.iOS:
+          enabled: 1
+    entitlements:
+      path: Pond/Pond.entitlements
+      properties:
+        com.apple.security.application-groups: [group.so.pond.ios]
+    info:
+      path: Pond/Info.plist
+      properties:
+        CFBundleDisplayName: Pond
+        # Allo, the desktop app's typeface, under the SIL Open Font License in Pond/Fonts/OFL.txt.
+        UIAppFonts: [AlloVariable.ttf]
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations:
+          [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UISupportedInterfaceOrientations~ipad:
+          [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UIBackgroundModes: [fetch]
+        BGTaskSchedulerPermittedIdentifiers: [so.pond.ios.refresh]
+        # The code Pond on a computer shows in Settings → Sync is a pond://pair link, so the
+        # Camera app opens it here too.
+        CFBundleURLTypes:
+          - CFBundleURLName: so.pond.ios.pair
+            CFBundleURLSchemes: [pond]
+        NSCameraUsageDescription: Pond uses the camera to scan the code your computer shows, which opens your Library on this iPhone.
+        NSPhotoLibraryAddUsageDescription: Pond adds the images and videos you choose to save from your Library.
+        # A bucket on a computer on the same network, such as MinIO, may not have HTTPS.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        NSLocalNetworkUsageDescription: Pond connects to the bucket your Library syncs through when it's on a computer on this network.
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: so.pond.ios
+        ASSETCATALOG_COMPILER_APPICON_NAME: icon
+        TARGETED_DEVICE_FAMILY: "1,2"
+  PondShare:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Share
+      - path: Shared
+    dependencies:
+      - package: PondSync
+    # Declares App Groups for Xcode's automatic signing.
+    attributes:
+      SystemCapabilities:
+        com.apple.ApplicationGroups.iOS:
+          enabled: 1
+    entitlements:
+      path: Share/PondShare.entitlements
+      properties:
+        com.apple.security.application-groups: [group.so.pond.ios]
+    info:
+      path: Share/Info.plist
+      properties:
+        CFBundleDisplayName: Pond
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController
+          NSExtensionAttributes:
+            NSExtensionActivationRule:
+              NSExtensionActivationSupportsWebURLWithMaxCount: 1
+              NSExtensionActivationSupportsImageWithMaxCount: 20
+              NSExtensionActivationSupportsMovieWithMaxCount: 20
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        NSLocalNetworkUsageDescription: Pond connects to the bucket your Library syncs through when it's on a computer on this network.
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: so.pond.ios.share
+        TARGETED_DEVICE_FAMILY: "1,2"
+  PondWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Widget
+      - path: Shared/AppGroup.swift
+      - path: Shared/WidgetStore.swift
+    attributes:
+      SystemCapabilities:
+        com.apple.ApplicationGroups.iOS:
+          enabled: 1
+    entitlements:
+      path: Widget/PondWidget.entitlements
+      properties:
+        com.apple.security.application-groups: [group.so.pond.ios]
+    info:
+      path: Widget/Info.plist
+      properties:
+        CFBundleDisplayName: Pond
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: so.pond.ios.widget
+        TARGETED_DEVICE_FAMILY: "1,2"
+  PondTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [PondTests]
+    dependencies:
+      - target: Pond
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  Pond:
+    build:
+      targets:
+        Pond: all
+        PondTests: [test]
+    test:
+      targets: [PondTests]

@@ -31,8 +31,10 @@ export function AppIconRow({ binding }: { binding: Binding }) {
   });
   const appearance = appearanceQuery.data;
   const { refetch } = appearanceQuery;
-  // The icon style changes in System Settings, so read it again whenever
-  // Pond's window comes back to the front.
+  /**
+   * The icon style changes in System Settings, so read it again whenever
+   * Pond's window comes back to the front.
+   */
   useEffect(() => {
     const refresh = () => void refetch();
     window.addEventListener("focus", refresh);
@@ -40,7 +42,7 @@ export function AppIconRow({ binding }: { binding: Binding }) {
   }, [refetch]);
 
   return (
-    <fieldset className={styles.grid} aria-label="App icon">
+    <fieldset className={styles.grid} aria-label="App Icon">
       {ICONS.map((icon) => {
         const isSelected = icon.id === selected;
         const tint: TintStyle | undefined = icon.tint

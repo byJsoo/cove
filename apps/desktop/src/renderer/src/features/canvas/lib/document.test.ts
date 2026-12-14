@@ -20,6 +20,7 @@ import {
   isLocked,
   noteAt,
   pasteOf,
+  placeExcerpts,
   placeSaves,
   placeSavesBeside,
   reorder,
@@ -29,11 +30,13 @@ import {
   textAt,
   tidyFrames,
   toEdge,
+  toItem,
   toNode,
   withBox,
   withCap,
   withGroup,
   withLock,
+  withPromotedNotes,
 } from "./document";
 import type {
   Bounds,
@@ -364,6 +367,59 @@ describe("canvas document", () => {
     ).toEqual([]);
   });
 
+  it("keeps an Excerpt card on a board once, through duplicate and paste", () => {
+    const excerpt: CanvasItem = {
+      kind: "excerpt",
+      id: "quote",
+      excerptId: "01JD0000000000000000000000",
+      x: 0,
+      y: 0,
+      width: 280,
+      height: 200,
+    };
+    const note: CanvasItem = {
+      kind: "note",
+      id: "beside",
+      x: 320,
+      y: 0,
+      width: 192,
+      height: 192,
+      text: "Why it matters",
+      color: "yellow",
+    };
+    const snapshot = { items: [excerpt, note], connectors: [] };
+
+    expect(
+      duplicateOf(snapshot, new Set(["quote", "beside"])).items.map(
+        (item) => item.kind,
+      ),
+    ).toEqual(["note"]);
+    expect(
+      pasteOf(
+        snapshot,
+        { x: 0, y: 0 },
+        new Set(["excerpt:01JD0000000000000000000000"]),
+      ).items.map((item) => item.kind),
+    ).toEqual(["note"]);
+    expect(
+      pasteOf(snapshot, { x: 0, y: 0 }, new Set()).items.map(
+        (item) => item.kind,
+      ),
+    ).toEqual(["excerpt", "note"]);
+    expect(toItem(toNode(excerpt))).toEqual(excerpt);
+  });
+
+  it("places new Excerpt cards in a row centred on the point", () => {
+    const placed = placeExcerpts(
+      ["01JD0000000000000000000000", "01JD0000000000000000000001"],
+      { x: 0, y: 0 },
+    );
+    expect(placed.map((item) => [item.kind, item.x, item.y])).toEqual([
+      ["excerpt", -312, -96],
+      ["excerpt", 16, -96],
+    ]);
+  });
+
   it("sizes pasted text to its lines", () => {
     expect(textAt({ x: 0, y: 0 }, "one\ntwo\nthree")).toMatchObject({
       kind: "text",
@@ -633,5 +689,73 @@ describe("canvas document", () => {
     expect(top?.y).toBe(-36);
     expect(bottom?.y).toBe(36);
     expect(placed[0]?.y).toBe(0);
+  });
+});
+
+describe("promoting a sticky note to a Note Save", () => {
+  const note: CanvasItem = {
+    kind: "note",
+    id: "sticky",
+    x: 96,
+    y: 144,
+    width: 192,
+    height: 192,
+    text: "Call the printer",
+    color: "yellow",
+    group: "cluster",
+  };
+
+  it("puts the Save's card where the note was, under the note's id", () => {
+    const [card] = withPromotedNotes(
+      [toNode(note)],
+      new Map([["sticky", { text: "Call the printer", saveId: "note-save" }]]),
+    );
+    expect(card).toMatchObject({
+      id: "sticky",
+      type: "save",
+      position: { x: 96, y: 144 },
+      selected: true,
+      data: { saveId: "note-save", group: "cluster" },
+    });
+  });
+
+  it("keeps connectors to the note attached to its card", () => {
+    const other = noteAt({ x: 600, y: 240 }, "blue");
+    const nodes = withPromotedNotes(
+      [toNode(note), toNode(other)],
+      new Map([["sticky", { text: "Call the printer", saveId: "note-save" }]]),
+    );
+    const edge = toEdge({
+      ...CONNECTOR_STYLE,
+      id: "link",
+      from: "sticky",
+      to: other.id,
+      fromSide: "right",
+      toSide: "left",
+    });
+    expect(snapshotOf(nodes, [edge]).connectors).toHaveLength(1);
+  });
+
+  it("leaves a note whose text changed meanwhile, so no text is lost", () => {
+    const [kept] = withPromotedNotes(
+      [toNode({ ...note, text: "Call the printer at 9" })],
+      new Map([["sticky", { text: "Call the printer", saveId: "note-save" }]]),
+    );
+    expect(kept).toMatchObject({
+      type: "note",
+      data: { text: "Call the printer at 9" },
+    });
+  });
+
+  it("brings the sticky note back on undo", () => {
+    const history = createHistory();
+    const before = snapshotOf([toNode(note)], []);
+    history.record(before);
+    const after = withPromotedNotes(
+      [toNode(note)],
+      new Map([["sticky", { text: "Call the printer", saveId: "note-save" }]]),
+    );
+    const restored = history.undo(snapshotOf(after, []));
+    expect(restored?.items).toEqual([note]);
   });
 });

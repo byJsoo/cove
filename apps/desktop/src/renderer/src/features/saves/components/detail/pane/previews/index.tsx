@@ -3,6 +3,8 @@ import { Button } from "@pond/ui";
 import { typeLabelForPath } from "@shared/file-format";
 import { useCallback, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
+import { BlurHash } from "@/features/saves/components/card/media/blur-hash";
+import { NotePreview } from "@/features/saves/components/card/media/note-preview";
 import { useHeldStage } from "@/features/saves/hooks/use-held-stage";
 import type {
   StageEntry,
@@ -23,6 +25,11 @@ import {
 } from "@/features/saves/lib/media/units";
 import { shouldBlurSensitiveThumbnail } from "@/features/saves/lib/sensitive-content";
 import {
+  displayTitleForSave,
+  isNoteSave,
+  noteBodyForSave,
+} from "@/features/saves/lib/text";
+import {
   aspectDimsFor,
   aspectFor,
   clampRatio,
@@ -39,6 +46,10 @@ function inspectorFormat(save: Save): string {
     deriveTypeLabel(file, save) ??
     "File"
   );
+}
+
+function isNote(save: Save): boolean {
+  return save.mediaType?.toLowerCase() === "text" && isNoteSave(save);
 }
 
 function entries(saves: ReadonlyArray<Save>) {
@@ -76,6 +87,7 @@ function Preview({
   save,
   url,
   aspect,
+  hash = save.blurhash,
   slot,
   caption = true,
   viewable = false,
@@ -83,6 +95,8 @@ function Preview({
   save: Save;
   url: string | null;
   aspect?: number;
+  /** Null for a file the Save's blurhash wasn't made from. */
+  hash?: Save["blurhash"];
   slot?: number;
   caption?: boolean;
   viewable?: boolean;
@@ -106,6 +120,20 @@ function Preview({
         ? measured.aspect
         : (aspect ?? aspectFor(save)),
   };
+  if (isNote(save)) {
+    return (
+      <figure className={styles.preview} data-note="" style={style}>
+        <span className={styles.note}>
+          <NotePreview
+            title={displayTitleForSave(save)}
+            markdown={noteBodyForSave(save)}
+            savedAt={save.savedAt}
+          />
+        </span>
+        {caption ? <figcaption>{inspectorFormat(save)}</figcaption> : null}
+      </figure>
+    );
+  }
   const img =
     url && failed !== url ? (
       <img
@@ -129,6 +157,11 @@ function Preview({
       data-sensitive={sensitive || undefined}
       style={style}
     >
+      {img && hash ? (
+        <span className={styles.hash}>
+          <BlurHash hash={hash} covered={decoded} />
+        </span>
+      ) : null}
       {!img ? (
         <span className={styles.placeholder}>{save.title || "No preview"}</span>
       ) : viewable && cardThumbnailUrl(save) !== null ? (
@@ -199,6 +232,7 @@ function Layer({
                 save={value.save}
                 url={card.url}
                 aspect={card.aspect}
+                hash={card.url === value.url ? value.save.blurhash : null}
                 slot={slot}
                 caption={slot === 0}
               />
@@ -229,7 +263,7 @@ export function SavePreviews({
     (fileIndex === null ? null : (single?.files[fileIndex]?.path ?? null));
   const target = useMemo<StageEntry<Entry> | null>(() => {
     if (!single) return null;
-    const stack = stackCards(single);
+    const stack = isNote(single) ? [] : stackCards(single);
     return {
       key: `${single.id}:${url}:${stack.map((card) => card.url).join("\0")}`,
       holds: url !== null,

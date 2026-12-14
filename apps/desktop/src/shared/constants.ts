@@ -11,12 +11,22 @@ export const KEYCHAIN_SERVICE = "so.pond.desktop";
 
 export const KEYCHAIN_INGEST_TOKEN = "ingest-token";
 export const KEYCHAIN_API_TOKENS = "api-tokens";
+/** The address and token of the Pond server Connect to Server last reached. */
+export const KEYCHAIN_REMOTE_SERVER = "remote-server";
+
+/** Followed by `:<libraryId>`: the bucket, its keys and the unlocked Library key that Library sync uses. */
+export const KEYCHAIN_LIBRARY_SYNC_PREFIX = "library-sync";
+/** The Pond Sync account this computer is signed in to: its server, email and device token. */
+export const KEYCHAIN_POND_SYNC = "pond-sync";
 
 export const KEYCHAIN_AGENT_PREFIX = "agent";
 
 export const POND_PROTOCOL = "pond";
 
 export const RENDER_CARD_PAYLOAD_HOST = "_render-card";
+
+/** Serves the images an Excerpt's snapshot carries, from `excerpts/` in the open Library. */
+export const EXCERPT_FILES_HOST = "_excerpts";
 
 export const IPC = {
   tx: "pond:tx",
@@ -54,6 +64,7 @@ export const IPC = {
   syncStatus: "pond:sync-status",
   machinePace: "pond:machine-pace",
   machinePaceChanged: "pond:machine-pace-changed",
+  noteLockChanged: "pond:note-lock-changed",
   syncRunAll: "pond:sync-run-all",
   syncCancel: "pond:sync-cancel",
   governorSetPaused: "pond:governor-set-paused",
@@ -71,6 +82,8 @@ export const IPC = {
   haptic: "pond:haptic",
   menuOpenSave: "pond:menu-open-save",
   openFiles: "pond:open-files",
+  setDefaultMarkdownApp: "pond:set-default-markdown-app",
+  openExtensionSettings: "pond:open-extension-settings",
   archiveNavigate: "pond:archive-navigate",
   archiveBackfillStart: "pond:archive-backfill-start",
   archiveSite: "pond:archive-site",

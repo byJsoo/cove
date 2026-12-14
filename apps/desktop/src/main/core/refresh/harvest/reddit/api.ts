@@ -1,18 +1,24 @@
-import { setTimeout as sleep } from "node:timers/promises";
-import type { Capture, CaptureMedia, CaptureMetrics } from "@pond/schema/raw";
+import type { Capture } from "@pond/schema/raw";
 import { session } from "electron";
 import log from "electron-log/main.js";
 import type { z } from "zod";
+import {
+  governed,
+  governedSave,
+  unpaced,
+} from "../../../pipeline/request-pace";
+import type { RequestPace } from "../../../pipeline/request-pace";
 import { partitionForIngest } from "../../../sync/accounts";
 import {
   mergeEntryListKinds,
   stampListKind,
   unionById,
 } from "../../../sync/harvest-union";
-import { PARTITION } from "../../harvest-window/constants";
+import { sleep } from "../lib/sleep";
 import type { ListHarvestArgs, ListHarvestResult } from "../list-types";
 import {
   avatarFromMeJson,
+  captureFromEntry,
   entriesFromListing,
   handleFromMeJson,
   RedditAccountSchema,
@@ -32,6 +38,7 @@ type JsonResult<T> =
 
 async function fetchRedditJson<T>(
   partition: string,
+  pace: RequestPace,
   url: string,
   schema: z.ZodType<T>,
 ): Promise<JsonResult<T>> {
@@ -39,12 +46,14 @@ async function fetchRedditJson<T>(
   ses.setUserAgent(CHROME_UA);
   let res: Response;
   try {
-    res = await ses.fetch(url, {
-      headers: {
-        accept: "application/json",
-        "user-agent": CHROME_UA,
-      },
-    });
+    res = await pace(() =>
+      ses.fetch(url, {
+        headers: {
+          accept: "application/json",
+          "user-agent": CHROME_UA,
+        },
+      }),
+    );
   } catch (error) {
     log.warn("[pond reddit-api] fetch threw", url, error);
     return { ok: false, status: 0, html: false };
@@ -63,13 +72,19 @@ async function fetchRedditJson<T>(
 }
 
 export async function probeRedditHandle(
-  partition: string = PARTITION,
+  partition: string,
+  pace: RequestPace,
 ): Promise<string | null> {
   for (const url of [
     "https://www.reddit.com/api/me.json?raw_json=1",
     "https://old.reddit.com/api/me.json?raw_json=1",
   ]) {
-    const result = await fetchRedditJson(partition, url, RedditAccountSchema);
+    const result = await fetchRedditJson(
+      partition,
+      pace,
+      url,
+      RedditAccountSchema,
+    );
     if (!result.ok) continue;
     const handle = handleFromMeJson(result.json);
     if (handle) {
@@ -86,6 +101,7 @@ export async function fetchRedditAvatar(
 ): Promise<string | null> {
   const me = await fetchRedditJson(
     partition,
+    unpaced,
     "https://www.reddit.com/api/me.json?raw_json=1",
     RedditAccountSchema,
   );
@@ -95,6 +111,7 @@ export async function fetchRedditAvatar(
   }
   const about = await fetchRedditJson(
     partition,
+    unpaced,
     `https://www.reddit.com/user/${encodeURIComponent(name)}/about.json?raw_json=1`,
     RedditAccountSchema,
   );
@@ -108,6 +125,7 @@ async function harvestRedditListingJson(
   partition?: string,
 ): Promise<ListHarvestResult> {
   const jar = partition ?? (await partitionForIngest("reddit"));
+  const pace = governed("reddit");
   const handle = args.accountKey?.replace(/^u\//, "").trim() || "me";
   const known = new Set(args.knownIds.map(String));
   const earlyStopEnabled = args.earlyStop !== false && known.size > 0;
@@ -117,7 +135,7 @@ async function harvestRedditListingJson(
 
   for (let page = 0; page < 200; page++) {
     const url = redditListingUrl(handle, kind, after);
-    const result = await fetchRedditJson(jar, url, RedditListingSchema);
+    const result = await fetchRedditJson(jar, pace, url, RedditListingSchema);
     if (!result.ok) {
       if (result.status === 401 || result.status === 403 || result.html) {
         return { ok: false, reason: "auth_required" };
@@ -177,7 +195,12 @@ export async function harvestRedditLists(
   }
   const upvoted = await harvestRedditListingJson(args, "upvoted", partition);
   if (!upvoted.ok) {
-    return saved ? { ...saved, entries: savedEntries } : upvoted;
+    if (!saved) return upvoted;
+    return {
+      ...saved,
+      entries: savedEntries,
+      reachedEnd: saved.reachedEnd && upvoted.reason !== "rate_limited",
+    };
   }
   const entries = unionById(
     savedEntries,
@@ -193,52 +216,17 @@ export async function harvestRedditLists(
   };
 }
 
-type RedditCaptureExtras = { subreddit?: string };
-
 export async function fetchRedditPostCapture(
   postId: string,
-  partition?: string,
+  partition: string,
+  signal?: AbortSignal,
 ): Promise<Capture | null> {
-  const jar = partition ?? (await partitionForIngest("reddit"));
   const url = `https://www.reddit.com/comments/${encodeURIComponent(postId)}.json?raw_json=1`;
-  const result = await fetchRedditJson(jar, url, RedditPostResponseSchema);
+  const result = await governedSave("reddit", signal, (pace) =>
+    fetchRedditJson(partition, pace, url, RedditPostResponseSchema),
+  );
   if (!result.ok) return null;
   const listing = Array.isArray(result.json) ? result.json[0] : result.json;
-  const { entries } = entriesFromListing(listing ?? {});
-  const entry = entries[0];
-  if (!entry) {
-    return null;
-  }
-  const media: Array<CaptureMedia> = [];
-  for (const m of entry.mediaUrls ?? []) {
-    const item: CaptureMedia = {
-      url: m.url,
-      type: m.type === "video" ? "video" : "image",
-    };
-    if (m.poster) item.posterUrl = m.poster;
-    media.push(item);
-  }
-  const metrics: CaptureMetrics = {};
-  if (entry.likes !== undefined) metrics.likes = entry.likes;
-  if (entry.comments !== undefined) metrics.comments = entry.comments;
-  const extras: RedditCaptureExtras = {};
-  if (entry.subreddit) extras.subreddit = entry.subreddit;
-  const capture: Capture = {
-    id: postId,
-    source: "reddit",
-    url: entry.url,
-    title: entry.title,
-    description: entry.description,
-    media,
-  };
-  if (entry.author) {
-    capture.author = {
-      handle: entry.author,
-      profileUrl: `https://www.reddit.com/user/${entry.author}/`,
-    };
-  }
-  if (entry.publishedAt) capture.publishedAt = entry.publishedAt;
-  if (Object.keys(metrics).length > 0) capture.metrics = metrics;
-  if (Object.keys(extras).length > 0) capture.extras = extras;
-  return capture;
+  const entry = entriesFromListing(listing ?? {}).entries[0];
+  return entry ? captureFromEntry(entry, postId) : null;
 }

@@ -13,7 +13,17 @@ import {
 import type { SyncAction } from "@pond/schema/db";
 import { NOTIFICATION_TARGET_SAVES_MAX } from "@shared/notification-contracts";
 import { isAuxiliaryKind } from "@shared/save-file-names";
-import { and, eq, inArray, isNotNull, isNull, like, or } from "drizzle-orm";
+import {
+  and,
+  eq,
+  getTableColumns,
+  inArray,
+  isNotNull,
+  isNull,
+  like,
+  notInArray,
+  or,
+} from "drizzle-orm";
 import log from "electron-log/main.js";
 import { z } from "zod";
 import { getDb } from "../db";
@@ -38,14 +48,18 @@ import {
 } from "../lib/library";
 import type { SaveRecordStat } from "../lib/library";
 import { INFO_FILE, inboxFromInfo } from "../lib/library-format";
+import { labelWork } from "../lib/main-thread-work";
 import { withRawSlim } from "../lib/raw-slim";
 import { libraryRoot, saveDirIn, trashSaveDirIn } from "../paths";
 import { syncDeletedSources } from "./deleted-sources-bundle";
+import { withEmbeddingInputCheck } from "./embedding-input";
 import { readEnrichmentSidecar } from "./enrichment-sidecar";
+import { reconcileLibraryExcerpts } from "./excerpts/active-excerpts";
 import { broadcastSyncAction, withMutationScope } from "./executor";
 import { runLibraryTransfer } from "./library-transfers";
 import { startLibraryWatch } from "./library-watch";
 import type { LibraryChanges } from "./library-watch";
+import { reconcileLibraryMemory } from "./memory/library-memory";
 import { reloadOrganizationBundle } from "./organization-bundle";
 import { libraryMediaMetadata } from "./storage/library-media-storage";
 
@@ -59,30 +73,63 @@ export async function reconcileLibrary(): Promise<{
   total: number;
   missingFiles: Array<MissingOriginal>;
 }> {
-  return runLibraryTransfer(async () => {
-    const db = await getDb();
-    const root = libraryRoot();
-    syncDeletedSources(db, root);
-    return reconcileLibraryIndex({
-      db,
-      root,
-      mutate: withMutationScope,
-      changed: broadcastSyncAction,
-      duplicates: notifyDuplicateCopies,
-    });
-  });
+  return labelWork("library:scan", () =>
+    runLibraryTransfer(async () => {
+      const db = await getDb();
+      const root = libraryRoot();
+      syncDeletedSources(db, root);
+      /** Memory is a few small files, so it's back before the Saves scan, which can take minutes on a fresh index. */
+      await reconcileMemoryQuietly(db, root);
+      await reconcileExcerptsQuietly(db, root);
+      return reconcileLibraryIndex({
+        db,
+        root,
+        mutate: withMutationScope,
+        changed: broadcastSyncAction,
+        duplicates: notifyDuplicateCopies,
+      });
+    }),
+  );
+}
+
+/** Memory has its own index; a file Pond can't read there never stops the Saves scan. */
+async function reconcileMemoryQuietly(db: Db, root: string): Promise<void> {
+  await reconcileLibraryMemory(db, root).catch((cause: unknown) =>
+    log.warn("[pond memory] reconcile failed", cause),
+  );
+}
+
+/** Excerpts have their own index; a file Pond can't read there never stops the Saves scan. */
+async function reconcileExcerptsQuietly(db: Db, root: string): Promise<void> {
+  await reconcileLibraryExcerpts(db, root).catch((cause: unknown) =>
+    log.warn("[pond excerpts] reconcile failed", cause),
+  );
 }
 
 /** Rules skip Folder changes with this reason: the Mac that filed a Save already ran its Rules. */
 const SCAN_REASON = "library-scan";
 
-/** Follows the open Library for records and Folders that change while Pond runs. */
-export function watchLibraryChanges(root: string): () => void {
+/**
+ * Follows the open Library for records and Folders that change while Pond runs.
+ * `onRequests` runs when `requests/` changes, or on each walk where nothing watches.
+ */
+export function watchLibraryChanges(
+  root: string,
+  onRequests: () => void,
+): () => void {
   return startLibraryWatch({
     root,
     platform: process.platform,
-    apply: (changes) => reconcileLibraryChanges(root, changes),
-    poll: () => reconcileChangedRecords(root),
+    apply: (changes) => {
+      if (changes.requests) onRequests();
+      return labelWork("library:changes", () =>
+        reconcileLibraryChanges(root, changes),
+      );
+    },
+    poll: () => {
+      onRequests();
+      return labelWork("library:poll", () => reconcileChangedRecords(root));
+    },
   });
 }
 
@@ -92,17 +139,16 @@ async function reconcileLibraryChanges(
   changes: LibraryChanges,
 ): Promise<void> {
   if (libraryRoot() !== root) return;
-  await runLibraryTransfer(async () =>
-    applyLibraryChanges(
-      {
-        db: await getDb(),
-        root,
-        mutate: withMutationScope,
-        changed: broadcastSyncAction,
-      },
+  await runLibraryTransfer(async () => {
+    const db = await getDb();
+    if (changes.memory) await reconcileMemoryQuietly(db, root);
+    if (changes.excerpts) await reconcileExcerptsQuietly(db, root);
+    if (changes.saves.size === 0 && !changes.organization) return;
+    await applyLibraryChanges(
+      { db, root, mutate: withMutationScope, changed: broadcastSyncAction },
       changes,
-    ),
-  );
+    );
+  });
 }
 
 /** Walks every record without the originals check a full scan makes, for platforms that can't watch the Library. */
@@ -120,6 +166,7 @@ async function reconcileChangedRecords(root: string): Promise<void> {
       await reconcileSaveRecord(runtime, entry, copies);
     }
     await settleDuplicateCopies(runtime, copies.found);
+    await reconcileMemoryQuietly(runtime.db, root);
   });
 }
 
@@ -187,6 +234,7 @@ export async function reconcileLibraryIndex(
   }
 
   updated += await dropSavesWithoutRecords(runtime);
+  await dropStampsWithoutSaves(runtime);
   const retired = await markRowsWithMissingOriginals(runtime);
   updated += retired.updated;
   await settleDuplicateCopies(runtime, copies.found);
@@ -209,18 +257,13 @@ export async function indexUnseenLibraryItems(
   } catch {
     return 0;
   }
-  const known = new Set([
-    ...runtime.db
+  const known = new Set(
+    runtime.db
       .select({ id: saves.id })
       .from(saves)
       .all()
       .map((row) => row.id),
-    ...runtime.db
-      .select({ id: libraryScan.itemId })
-      .from(libraryScan)
-      .all()
-      .map((row) => row.id),
-  ]);
+  );
   const unseen = ids.filter((id) => !known.has(id));
   if (unseen.length === 0) return 0;
   let updated = 0;
@@ -337,9 +380,11 @@ async function reconcileSaveRecord(
   const { id } = entry;
   const path = infoPath(root, id);
   return runtime.mutate(async () => {
+    /** A stamp outlives a purged Save, so it only counts while the index still holds that Save. */
     const stamp = db
-      .select()
+      .select(getTableColumns(libraryScan))
       .from(libraryScan)
+      .innerJoin(saves, eq(saves.id, libraryScan.itemId))
       .where(eq(libraryScan.itemId, id))
       .get();
     if (stamp && sameRecord(stamp, entry)) {
@@ -476,10 +521,13 @@ async function reconcileSaveRecord(
         deletedAt:
           metadata.deletedAt !== null ? new Date(metadata.deletedAt) : null,
       };
-      const scanned = restoreCompleteStatus(
+      const restored = restoreCompleteStatus(
         updateSet,
         prior?.status === "failed" && present && !hasUnfinishedTasks(db, id),
       );
+      const scanned = prior
+        ? withEmbeddingInputCheck(prior, restored)
+        : restored;
 
       const known = new Set(
         metadata.folders.length === 0
@@ -648,6 +696,19 @@ async function dropSavesWithoutRecords(
   }
   if (dropped > 0) log.info(`[pond scan] dropped ${dropped} purged saves`);
   return dropped;
+}
+
+async function dropStampsWithoutSaves(
+  runtime: LibraryScanRuntime,
+): Promise<void> {
+  const { db } = runtime;
+  await runtime.mutate(async () => {
+    db.delete(libraryScan)
+      .where(
+        notInArray(libraryScan.itemId, db.select({ id: saves.id }).from(saves)),
+      )
+      .run();
+  });
 }
 
 const MissingSchema = z.object({ code: z.enum(["ENOENT", "ENOTDIR"]) });

@@ -550,7 +550,7 @@ export const assistantChange = z.intersection(
     }),
     z.object({
       field: z.literal("action"),
-      action: assistantLibraryAction.or(z.literal("runOperation")),
+      action: assistantLibraryAction.or(z.enum(["runOperation", "remember"])),
       before: z.string().nullable(),
       after: z.string(),
       payload: z.record(z.string(), z.json()).optional(),
@@ -577,6 +577,8 @@ export const assistantMetadata = z.object({
   /** Set on the message a routine sends in your place, so the chat can show it as an event. */
   routine: assistantRoutine.optional(),
   routineEvents: z.array(assistantRoutineEvent).optional(),
+  /** Set on the opening message of a Set Up Memory chat; keeps the setup directive on for the whole chat. */
+  memorySetup: z.literal(true).optional(),
   results: z.array(assistantResultSet).optional(),
   steps: z.array(assistantToolStep).optional(),
   /** A reply sent as separate chat messages, in order; absent when the reply is one message. */

@@ -26,6 +26,7 @@ const openTagCreation = vi.fn<NewActionServices["openTagCreation"]>();
 const openSavedViewEditor = vi.fn<NewActionServices["openSavedViewEditor"]>();
 const openSource = vi.fn<NewActionServices["openSource"]>();
 const selectSave = vi.fn<NewActionServices["selectSave"]>();
+const openSave = vi.fn<NewActionServices["openSave"]>();
 const showSaves = vi.fn<NewActionServices["showSaves"]>();
 const unsubscribeEagleImportProgress = vi.fn();
 const services: NewActionServices = {
@@ -37,6 +38,7 @@ const services: NewActionServices = {
   openSavedViewEditor,
   openSource,
   selectSave,
+  openSave,
   showSaves,
   currentFolderId: () => folderId,
   onEagleImportProgress: (callback) => {
@@ -51,6 +53,7 @@ const {
   createBlankDocument,
   findDuplicates,
   reviewOrganization,
+  importBookmarks,
   importClipboard,
   importDataExport,
   importEagle,
@@ -151,6 +154,27 @@ describe("new menu actions", () => {
     expect(showSaves).toHaveBeenCalledExactlyOnceWith(["pasted"]);
   });
 
+  it("clipboard imports for a folder land in that folder", async () => {
+    bridge.use({
+      query: {
+        "saves.stageClipboard": () => ({
+          ok: true,
+          paths: ["/tmp/pond-clip/a.png"],
+        }),
+        "saves.reviewImportDuplicates": () => ({ candidates: [] }),
+        "saves.importFiles": () => ({ ok: true, ids: ["pasted"] }),
+      },
+    });
+    await importClipboard("posters");
+    expect(window.pond.query).toHaveBeenLastCalledWith("saves.importFiles", {
+      paths: ["/tmp/pond-clip/a.png"],
+      folderIds: ["posters"],
+      origin: "clipboard",
+    });
+    clickShowInLibrary();
+    expect(showSaves).toHaveBeenCalledExactlyOnceWith(["pasted"], "posters");
+  });
+
   it("files picked for a folder land in that folder", async () => {
     bridge.use({
       query: {
@@ -218,6 +242,32 @@ describe("new menu actions", () => {
     expect(window.pond.query).not.toHaveBeenCalled();
   });
 
+  it("imports bookmarks for a folder into that folder", async () => {
+    bridge.use({
+      query: {
+        "saves.importBookmarks": () => ({ ok: true, imported: 1, skipped: 0 }),
+      },
+    });
+    await importBookmarks("posters");
+    expect(window.pond.query).toHaveBeenCalledExactlyOnceWith(
+      "saves.importBookmarks",
+      { folderId: "posters" },
+    );
+  });
+
+  it("files links for a folder into that folder", async () => {
+    bridge.use({
+      query: { "saves.quickAdd": () => ({ ok: true, id: "one" }) },
+    });
+    await expect(importLinks("https://one.test", "posters")).resolves.toEqual(
+      [],
+    );
+    expect(window.pond.query).toHaveBeenCalledExactlyOnceWith(
+      "saves.quickAdd",
+      { url: "https://one.test", folderId: "posters" },
+    );
+  });
+
   it("keeps only failed links for retry, including rejected queries", async () => {
     bridge.use({
       query: {
@@ -274,7 +324,7 @@ describe("new menu actions", () => {
     );
   });
 
-  it("creates an untitled note in the library without opening it", async () => {
+  it("creates an untitled note, selects it and opens it in the editor", async () => {
     bridge.use({
       query: { "saves.createManual": () => ({ ok: true, id: "note-id" }) },
     });
@@ -285,6 +335,10 @@ describe("new menu actions", () => {
       mediaType: "text",
     });
     expect(selectSave).toHaveBeenCalledWith("note-id");
+    expect(openSave).toHaveBeenCalledExactlyOnceWith("note-id");
+    expect(selectSave.mock.invocationCallOrder[0]).toBeLessThan(
+      openSave.mock.invocationCallOrder[0] ?? 0,
+    );
     expect(notify).not.toHaveBeenCalled();
   });
 

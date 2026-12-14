@@ -171,7 +171,7 @@ export async function startCheck(qc: QueryClient): Promise<void> {
   } catch (error) {
     notify({
       id: "library-health",
-      title: "Couldn't check your library",
+      title: "Couldn't Check Your Library",
       description: errorCopy(error, "Try again."),
     });
   }
@@ -203,7 +203,7 @@ export async function recheckSaves(
   } catch (error) {
     notify({
       id: "library-health",
-      title: "Couldn't recheck these Saves",
+      title: "Couldn't Recheck These Saves",
       description: errorCopy(error, "Try again."),
     });
   }
@@ -230,12 +230,45 @@ export async function downloadVideos(
   } catch (error) {
     notify({
       id: "library-health",
-      title: "Couldn't download video",
+      title: "Couldn't Download Video",
       description: errorCopy(error, "Try again."),
     });
     return;
   }
   await qc.invalidateQueries({ queryKey: OVERVIEW_KEY });
+}
+
+export async function refreshSaves(
+  qc: QueryClient,
+  saveIds: ReadonlyArray<string>,
+): Promise<void> {
+  let failed = 0;
+  for (const id of saveIds) {
+    const result = await window.pond.refreshSave(id);
+    if (!result.ok) failed += 1;
+  }
+  if (failed > 0) {
+    notify({
+      id: "library-health",
+      title: `Couldn't Refresh ${formatPlural(failed, SAVES)}`,
+      description: "Try again.",
+    });
+  }
+  await qc.invalidateQueries({ queryKey: OVERVIEW_KEY });
+}
+
+/** These repairs move whole Saves to Trash rather than fixing files in place. */
+const TRASH_CONFIRM = {
+  "invalid-content": (count: number) =>
+    `${formatPlural(count, { one: "Save with missing or damaged files moves", other: "Saves with missing or damaged files move" })} to Trash. Restore the files from a backup first to keep them.`,
+  "eagle-previews": (count: number) =>
+    `${formatPlural(count, { one: "Save holding only an Eagle preview moves", other: "Saves holding only an Eagle preview move" })} to Trash. The Saves they duplicate stay in your library.`,
+} satisfies Partial<Record<LibraryRepairKind, (count: number) => string>>;
+
+function movesToTrash(
+  kind: LibraryRepairKind,
+): kind is keyof typeof TRASH_CONFIRM {
+  return kind in TRASH_CONFIRM;
 }
 
 export function repairSaves(
@@ -247,11 +280,12 @@ export function repairSaves(
   const unique = [...new Set(saveIds)];
   const start = () =>
     inBackground(category, () => repairInBackground(qc, kind, unique));
-  if (kind !== "invalid-content") return start();
+  if (!movesToTrash(kind)) return start();
+  const saves = formatPlural(unique.length, SAVES);
   Dialog.confirm({
-    title: "Move Saves to Trash",
-    description: `${formatPlural(unique.length, SAVES)} with missing or damaged files move to Trash. Restore the files from a backup first to keep them.`,
-    confirmLabel: "Move to Trash",
+    title: `Move ${saves} to Trash`,
+    description: TRASH_CONFIRM[kind](unique.length),
+    confirmLabel: `Move ${saves} to Trash`,
     onConfirm: () => {
       void start();
     },
@@ -296,7 +330,7 @@ async function repairInBackground(
   saveIds: ReadonlyArray<string>,
 ): Promise<void> {
   const noun = REPAIR_NOUNS[kind];
-  const trash = kind === "invalid-content";
+  const trash = movesToTrash(kind);
   const title = trash ? "Moving Saves to Trash" : `Repairing ${noun}`;
   const id = notify({
     id: `library-health-repair-${kind}`,
@@ -353,7 +387,7 @@ async function repairInBackground(
   } catch (error) {
     updateNotification({
       id,
-      title: trash ? "Couldn't move Saves to Trash" : `Couldn't repair ${noun}`,
+      title: trash ? "Couldn't Move Saves to Trash" : `Couldn't Repair ${noun}`,
       description: errorCopy(error, "Try again."),
       timeout: 5000,
     });
@@ -369,7 +403,7 @@ export function retryPosters(
   Dialog.confirm({
     title: "Retry Posters",
     description: `Pond makes new posters for ${formatPlural(unique.length, { one: "Save", other: "Saves" })} now and writes them next to each video. Your videos don't change.`,
-    confirmLabel: "Retry",
+    confirmLabel: "Retry Posters",
     onConfirm: async () => {
       try {
         await window.pond.query("libraryHealth.retryPosters", {
@@ -381,7 +415,7 @@ export function retryPosters(
       } catch (error) {
         notify({
           id: "library-health",
-          title: "Couldn't retry posters",
+          title: "Couldn't Retry Posters",
           description: errorCopy(error, "Try again."),
         });
       }
@@ -404,5 +438,5 @@ export async function retryDownloads(
 
 export async function retryProcessing(): Promise<void> {
   const { runEnrichment } = await import("@/features/enrichment");
-  runEnrichment();
+  await runEnrichment();
 }

@@ -17,15 +17,25 @@ import {
 import type { SQL } from "drizzle-orm";
 import log from "electron-log/main.js";
 import { z } from "zod";
+import { saveEmbeddingText } from "../../../shared/embeddings";
 import { LibraryQueryRequestSchema as LibraryQueryParams } from "../../../shared/library-query";
 import {
   queryActiveLibraryIds,
   queryActiveLibraryPage,
 } from "../../core/active-library-query";
+import {
+  DOCUMENT_EXCERPT_CHARS,
+  documentTextExcerpt,
+} from "../../core/document-text/document-text";
+import {
+  embeddingInputFingerprint,
+  readEmbeddingInputSave,
+} from "../../core/embedding-input";
 import { compileKeywordWhere } from "../../core/keyword-query";
 import { librarySortColumn } from "../../core/library-query";
 import { libraryRetrievalInput } from "../../core/library-retrieval";
 import { getPrefs } from "../../core/prefs";
+import { pickOlderSave } from "../../core/rediscover";
 import { querySidebarCounts } from "../../core/sidebar-counts";
 import { querySplitPosts } from "../../core/split-posts";
 import type { Db } from "../../db";
@@ -305,6 +315,23 @@ export const savesReadQueries = {
     },
   ),
 
+  "saves.mentionedBy": query(z.object({ id: StringParam }), async ({ id }) => {
+    const { notesMentioning } = await import("../../core/note-links");
+    return { ids: notesMentioning(await getDb(), id) };
+  }),
+
+  "saves.rediscover": query(
+    z.object({ recentIds: z.array(z.string()).max(1000) }),
+    async ({ recentIds }) => {
+      const { ai } = await getPrefs();
+      const hideSensitive =
+        ai.enableSensitiveContent && ai.blurSensitiveThumbnails;
+      return {
+        id: pickOlderSave(await getDb(), { recentIds, hideSensitive }),
+      };
+    },
+  ),
+
   "saves.semanticClusters": query(
     z.object({
       saveIds: z.array(z.string().trim().min(1)).max(2000).optional(),
@@ -441,6 +468,26 @@ export const savesReadQueries = {
       id: row.id,
       embedding: row.embedding ?? null,
       embeddingModel: row.embeddingModel ?? null,
+    };
+  }),
+
+  /** The text a Save's vector is built from, read here because the renderer never holds its transcript or document text. */
+  "saves.embeddingInput": query(IdParams, async (params) => {
+    const db = await getDb();
+    const save = readEmbeddingInputSave(db, params.id);
+    if (!save) return { id: params.id, title: null, text: "", input: null };
+    return {
+      id: params.id,
+      title: save.title,
+      text: saveEmbeddingText({
+        ...save,
+        documentText: documentTextExcerpt(
+          db.$raw,
+          params.id,
+          DOCUMENT_EXCERPT_CHARS,
+        ),
+      }),
+      input: embeddingInputFingerprint(save),
     };
   }),
 

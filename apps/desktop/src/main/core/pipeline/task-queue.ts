@@ -1,18 +1,21 @@
 import { OPS, queueGenerations, SOURCES, saves, tasks } from "@pond/schema/db";
-import type { NewTask } from "@pond/schema/db";
+import type { NewTask, Source } from "@pond/schema/db";
 import type Database from "better-sqlite3";
-import { and, eq, inArray, isNull, ne, notExists, or } from "drizzle-orm";
+import { and, eq, inArray, isNull, lte, ne, notExists, or } from "drizzle-orm";
 import log from "electron-log/main.js";
 import { ulid } from "ulid";
 import { z } from "zod";
 import { getDb } from "../../db";
 import { persistSave } from "../persist-save";
 import { isInteractiveTask, TaskPayloadSchema } from "./priority";
-import { POLL_INTERVAL_MS } from "./reconciler-config";
+import { completeQueueGenerationIfSettled } from "./queue-generations";
+import { POLL_INTERVAL_MS, TaskLeaseExpiredError } from "./reconciler-config";
 import type { DueTask } from "./reconciler-config";
 import { claimSourceProbe, inspectSourceAdmission } from "./source-admission";
+import type { SourceAdmission } from "./source-admission";
 import { isSourceTask } from "./source-tasks";
 import { maxAttemptsFor, planOps } from "./specs";
+import { handleFailure } from "./task-settlement";
 import { createWebHostSlots, webHostFor } from "./web-host-slots";
 import type { WebHostTask } from "./web-host-slots";
 
@@ -35,6 +38,8 @@ const RunningHostTaskSchema = z.object({
 });
 
 const CLAIM_CANDIDATE_LIMIT = 500;
+/** The most candidates one source and op may hold in a claim window. */
+const CLAIM_LANE_LIMIT = 64;
 export const TASK_LEASE_MS = 20 * 60_000;
 
 export interface ClaimDueTasksOptions {
@@ -43,6 +48,8 @@ export interface ClaimDueTasksOptions {
   availableByOp: Readonly<Partial<Record<DueTask["op"], number>>>;
   availableInteractive: number;
   availableBackground: number;
+  /** Saves that still have a worker, so none of their tasks is claimed yet. */
+  busySaveIds?: ReadonlyArray<string>;
 }
 
 export async function claimDueTasks(
@@ -53,11 +60,11 @@ export async function claimDueTasks(
   const leaseExpiresAt = at + TASK_LEASE_MS;
   const claimedIds = db.$raw
     .transaction(() => {
-      recoverExpiredLeasesSync(db.$raw, at);
       const candidates = z.array(ClaimCandidateSchema).parse(
         db.$raw
           .prepare(
-            `SELECT
+            `SELECT * FROM (
+            SELECT
               tasks.id,
               tasks.save_id AS saveId,
               tasks.source,
@@ -66,7 +73,28 @@ export async function claimDueTasks(
               tasks.cancellation_fence AS cancellationFence,
               tasks.generation_id AS generationId,
               saves.source AS saveSource,
-              saves.url AS url
+              saves.url AS url,
+              tasks.attempts,
+              tasks.next_run_at AS nextRunAt,
+              tasks.created_at AS createdAt,
+              CASE json_extract(tasks.payload, '$.priority')
+                WHEN 'interactive' THEN 0
+                ELSE 1
+              END AS priorityRank,
+              /* Never-attempted work first: retry backoff would otherwise let a
+                 few repeatedly failing tasks win every claim and starve the
+                 rest of the queue. */
+              ROW_NUMBER() OVER (
+                PARTITION BY tasks.source, tasks.op
+                ORDER BY
+                  CASE json_extract(tasks.payload, '$.priority')
+                    WHEN 'interactive' THEN 0
+                    ELSE 1
+                  END,
+                  tasks.attempts ASC,
+                  tasks.next_run_at ASC,
+                  tasks.created_at ASC
+              ) AS laneRank
             FROM tasks
             INNER JOIN saves ON saves.id = tasks.save_id
             LEFT JOIN queue_generations
@@ -83,6 +111,7 @@ export async function claimDueTasks(
                 )
               )
               AND saves.deleted_at IS NULL
+              AND tasks.save_id NOT IN (SELECT value FROM json_each(?))
               AND (
                 tasks.generation_id IS NULL
                 OR queue_generations.status = 'active'
@@ -113,24 +142,38 @@ export async function claimDueTasks(
                     WHEN 'finalize' THEN 8
                   END
               )
-            ORDER BY
-              CASE json_extract(tasks.payload, '$.priority')
-                WHEN 'interactive' THEN 0
-                ELSE 1
-              END,
-              /* Never-attempted work first: retry backoff would otherwise let a
-                 few repeatedly failing tasks win every claim and starve the
-                 rest of the queue. */
-              tasks.attempts ASC,
-              tasks.next_run_at ASC,
-              tasks.created_at ASC
+            )
+            /* A source that can't send yet would otherwise fill the whole
+               window with its backlog, and sources with budget left would
+               wait behind it. */
+            WHERE laneRank <= ?
+            ORDER BY priorityRank, attempts ASC, nextRunAt ASC, createdAt ASC
             LIMIT ?`,
           )
-          .all(at, CLAIM_CANDIDATE_LIMIT),
+          .all(
+            at,
+            JSON.stringify(options.busySaveIds ?? []),
+            CLAIM_LANE_LIMIT,
+            CLAIM_CANDIDATE_LIMIT,
+          ),
       );
       const ordered = fairCandidates(candidates);
       const hostSlots = createWebHostSlots(runningWebHostTasks(db.$raw));
       const available = { ...options.availableByOp };
+      /* Nothing in this pass writes the request ledger, so one read per source
+         answers for every candidate until a recovery probe changes the gate. */
+      const admissions = new Map<Source, SourceAdmission>();
+      const admissionFor = (source: Source): SourceAdmission => {
+        const known = admissions.get(source);
+        if (known) return known;
+        const admission = inspectSourceAdmission(db.$raw, source, at);
+        admissions.set(source, admission);
+        return admission;
+      };
+      /* A Source with one request left would otherwise take a harvest slot per
+         candidate, and every claim past its budget waits out its pace before
+         deferring while other Sources' work sits idle. */
+      const sourceClaims = new Map<Source, number>();
       const claimed: Array<string> = [];
       let claimedInteractive = 0;
       let claimedBackground = 0;
@@ -165,11 +208,7 @@ export async function claimDueTasks(
         }
         const leaseToken = ulid();
         if (isSourceTask(op)) {
-          const admission = inspectSourceAdmission(
-            db.$raw,
-            candidate.source,
-            at,
-          );
+          const admission = admissionFor(candidate.source);
           if (!admission.admitted) {
             db.$raw
               .prepare(
@@ -182,6 +221,9 @@ export async function claimDueTasks(
                 WHERE id = ? AND status IN ('pending', 'deferred')`,
               )
               .run(admission.reason, admission.nextRunAt, at, candidate.id);
+            continue;
+          }
+          if ((sourceClaims.get(candidate.source) ?? 0) >= admission.permits) {
             continue;
           }
         }
@@ -216,11 +258,8 @@ export async function claimDueTasks(
           );
         if (result.changes !== 1) continue;
         if (isSourceTask(op)) {
-          const admission = inspectSourceAdmission(
-            db.$raw,
-            candidate.source,
-            at,
-          );
+          const admission = admissionFor(candidate.source);
+          if (admission.needsProbe) admissions.delete(candidate.source);
           if (
             admission.needsProbe &&
             !claimSourceProbe(
@@ -249,6 +288,12 @@ export async function claimDueTasks(
               .run(leaseExpiresAt, at, candidate.id, leaseToken);
             continue;
           }
+        }
+        if (isSourceTask(op)) {
+          sourceClaims.set(
+            candidate.source,
+            (sourceClaims.get(candidate.source) ?? 0) + 1,
+          );
         }
         available[op] = room - 1;
         hostSlots.occupy(candidate);
@@ -401,8 +446,44 @@ function isCandidateInteractive(candidate: ClaimCandidate): boolean {
   }
 }
 
-export function recoverExpiredLeasesSync(
+/**
+ * A lease only expires when the process holding it died, so the lost run counts as a failed attempt.
+ * Without that, a task that crashes Pond would be requeued and crash it again forever.
+ */
+export async function recoverExpiredLeases(at = new Date()): Promise<number> {
+  const db = await getDb();
+  const expired = db
+    .select()
+    .from(tasks)
+    .where(and(eq(tasks.status, "running"), lte(tasks.leaseExpiresAt, at)))
+    .all();
+  let recovered = 0;
+  for (const task of expired) {
+    try {
+      const result = await handleFailure(task, new TaskLeaseExpiredError());
+      if (!result.settled) continue;
+      recovered += 1;
+      await completeQueueGenerationIfSettled(task.generationId);
+    } catch (error) {
+      /* One bad row must not stop the rest, or keep the queue from starting. */
+      log.warn("[pond pipeline:reconciler] lease recovery failed", {
+        taskId: task.id,
+        error,
+      });
+    }
+  }
+  if (recovered > 0) {
+    log.info("[pond pipeline:reconciler] recovered expired leases", {
+      count: recovered,
+    });
+  }
+  return recovered;
+}
+
+/** Requeues an owner's running tasks without spending an attempt, so quitting Pond never looks like a crash. */
+export function releaseOwnedLeasesSync(
   sqlite: Database.Database,
+  owner: string,
   at: number,
 ): number {
   return sqlite
@@ -417,27 +498,10 @@ export function recoverExpiredLeasesSync(
         heartbeat_at = NULL,
         started_at = NULL,
         next_run_at = ?,
-        last_error = 'recovered: task lease expired',
         updated_at = ?
-      WHERE
-        status = 'running'
-        AND lease_expires_at IS NOT NULL
-        AND lease_expires_at <= ?`,
+      WHERE status = 'running' AND lease_owner = ?`,
     )
-    .run(at, at, at).changes;
-}
-
-export async function recoverExpiredLeases(): Promise<number> {
-  const db = await getDb();
-  const recovered = db.$raw
-    .transaction(() => recoverExpiredLeasesSync(db.$raw, Date.now()))
-    .immediate();
-  if (recovered > 0) {
-    log.info("[pond pipeline:reconciler] recovered expired leases", {
-      count: recovered,
-    });
-  }
-  return recovered;
+    .run(at, at, owner).changes;
 }
 
 export function extendOwnedLeasesSync(

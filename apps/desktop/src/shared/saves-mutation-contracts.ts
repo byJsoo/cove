@@ -5,6 +5,11 @@ import type {
   DuplicateScan,
 } from "./duplicate-contracts";
 import type {
+  NoteLockStatus,
+  NoteLockTouchId,
+  TouchIdResult,
+} from "./locked-note";
+import type {
   BatchRenameInput,
   CancellableResult,
   EmptyInput,
@@ -23,6 +28,60 @@ export interface SplitAllProgress {
   failed: number;
 }
 
+/** A Note's Markdown as the editor shows it, with the file's frontmatter held apart. */
+export interface NoteContent {
+  markdown: string;
+  frontmatter: string;
+  path: string | null;
+  /** The file's hash as it was read, or nothing when the Note has no readable file yet. */
+  revision: string | null;
+}
+
+/** The file revision an edit was made from, so a changed file can merge instead of losing words. */
+export interface NoteBase {
+  /** sha256 of note.md the text was read from or written as; null when the Note has no file yet. */
+  revision: string | null;
+  markdown: string;
+}
+
+/** The editor's body, or the whole file when it is edited as source. */
+export type NoteWriteInput =
+  | { markdown: string; base?: NoteBase }
+  | { source: string };
+
+/** A file now stored in a Note's folder, linked from the Note by its relative path. */
+export interface NoteFileLink {
+  path: string;
+  name: string;
+  image: boolean;
+}
+
+/** Files on disk, the image on the clipboard, or a screenshot the user takes now. */
+export type NoteFilesInput =
+  | { paths: Array<string> }
+  | { clipboard: true }
+  | { screenshot: true };
+
+/**
+ * A note-relative file the extracted Markdown links to. `token` stands in for
+ * the link in `markdown` until the file has its path in the new Note's folder.
+ */
+export interface NoteExtractAsset {
+  token: string;
+  href: string;
+  path: string;
+}
+
+/** Blocks moved out of a Note into a new one, as Markdown and the files it links to. */
+export interface NoteExtractInput {
+  sourceId: string;
+  markdown: string;
+  assets: Array<NoteExtractAsset>;
+}
+
+/** Blocks added to an existing Note, as Markdown and the files it links to. */
+export type NoteAppendInput = NoteExtractInput & { targetId: string };
+
 export interface SavesMutationQueryInputs {
   "saves.emptyTrash": EmptyInput;
   "saves.restoreAll": EmptyInput;
@@ -33,6 +92,7 @@ export interface SavesMutationQueryInputs {
     id: string;
     embedding: Array<number> | null;
     embeddingModel: string | null;
+    embeddingInput: string | null;
   };
   "saves.patchDerived": { id: string; patch: SavesDerivedPatch };
   "saves.ensureTextCover": { id: string; force?: boolean };
@@ -67,6 +127,24 @@ export interface SavesMutationQueryInputs {
   "saves.setPrimaryColor": { id: string; color: string | null };
   "saves.convertTextEncoding": SavesIdInput & { fileIndex: number };
   "saves.exportDotLottie": SavesIdInput & { fileIndex: number };
+  "saves.readNote": SavesIdInput;
+  "saves.writeNote": SavesIdInput & NoteWriteInput;
+  "saves.retitleNote": SavesIdInput & { previous: string | null };
+  "saves.addNoteFiles": SavesIdInput & NoteFilesInput;
+  "saves.extractNote": NoteExtractInput;
+  "saves.appendNote": NoteAppendInput;
+  "saves.listNoteVersions": SavesIdInput;
+  "saves.readNoteVersion": SavesIdInput & { name: string };
+  "saves.restoreNoteVersion": SavesIdInput & { name: string };
+  "saves.noteLockStatus": EmptyInput;
+  "saves.createLockPassword": { password: string };
+  "saves.unlockNotes": { password: string };
+  "saves.noteLockTouchId": EmptyInput;
+  "saves.unlockNotesWithTouchId": EmptyInput;
+  "saves.setNoteLockTouchId": { enabled: boolean };
+  "saves.lockNotesNow": EmptyInput;
+  "saves.lockNote": SavesIdInput;
+  "saves.removeNoteLock": SavesIdInput;
   "saves.regeneratePoster": SavesIdInput;
   "saves.downloadVideo": { ids: Array<string> };
   "saves.removeVideo": { ids: Array<string> };
@@ -84,7 +162,7 @@ export interface SavesMutationQueryResults {
   "saves.retryFailed": OkResult<{ requeued: number }>;
   "saves.skipIngest": OkResult<{ skipped: number }>;
   "saves.setPhash": OkResult;
-  "saves.setEmbedding": OkResult;
+  "saves.setEmbedding": OkResult<{ embeddingInput: string | null }>;
   "saves.patchDerived": OkResult;
   "saves.ensureTextCover": OkResult<{ captured: number }>;
   "saves.mergeDuplicates": OkResult<{ trashed: number }>;
@@ -115,6 +193,26 @@ export interface SavesMutationQueryResults {
   "saves.setPrimaryColor": OkResult;
   "saves.convertTextEncoding": OkResult<{ updated: boolean }>;
   "saves.exportDotLottie": CancellableResult;
+  "saves.readNote": OkResult<NoteContent>;
+  "saves.writeNote": OkResult<{ revision: string | null; merged?: string }>;
+  "saves.retitleNote": OkResult;
+  "saves.addNoteFiles": OkResult<{ files: Array<NoteFileLink> }>;
+  "saves.extractNote": OkResult<{ id: string }>;
+  "saves.appendNote": OkResult<{ revision: string | null }>;
+  "saves.listNoteVersions": OkResult<{
+    versions: Array<{ name: string; createdAt: number; sizeBytes: number }>;
+  }>;
+  "saves.readNoteVersion": OkResult<{ source: string }>;
+  "saves.restoreNoteVersion": OkResult;
+  "saves.noteLockStatus": NoteLockStatus;
+  "saves.createLockPassword": OkResult;
+  "saves.unlockNotes": OkResult;
+  "saves.noteLockTouchId": NoteLockTouchId;
+  "saves.unlockNotesWithTouchId": TouchIdResult;
+  "saves.setNoteLockTouchId": TouchIdResult;
+  "saves.lockNotesNow": OkResult;
+  "saves.lockNote": OkResult;
+  "saves.removeNoteLock": OkResult;
   "saves.regeneratePoster": OkResult;
   "saves.downloadVideo": OkResult<{ queued: number }>;
   "saves.removeVideo": OkResult<{ removed: number }>;

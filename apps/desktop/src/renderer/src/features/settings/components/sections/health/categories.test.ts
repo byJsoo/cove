@@ -151,6 +151,16 @@ function input(overrides: Partial<HealthInput> = {}): HealthInput {
   };
 }
 
+function overview(check: LibraryHealthCheck): LibraryHealthOverview {
+  return {
+    check,
+    job: null,
+    media: MEDIA,
+    missingVideos: [],
+    missingMedia: [],
+  };
+}
+
 function category(
   categories: ReadonlyArray<HealthCategory>,
   id: HealthCategoryId,
@@ -184,6 +194,7 @@ describe("Library Health categories", () => {
       job: null,
       media: MEDIA,
       missingVideos: [],
+      missingMedia: [],
     };
     const categories = buildHealthCategories(input({ overview }));
     const originals = category(categories, "originals");
@@ -231,6 +242,7 @@ describe("Library Health categories", () => {
         ],
       },
       missingVideos: [],
+      missingMedia: [],
     };
     const posters = category(
       buildHealthCategories(input({ overview })),
@@ -321,6 +333,7 @@ describe("Library Health categories", () => {
             job: null,
             media: MEDIA,
             missingVideos: MISSING_VIDEOS,
+            missingMedia: [],
           },
         }),
       ),
@@ -342,6 +355,32 @@ describe("Library Health categories", () => {
     });
   });
 
+  it("lists a partly downloaded post as refreshable", () => {
+    const downloads = category(
+      buildHealthCategories(
+        input({
+          overview: {
+            check: CHECK,
+            job: null,
+            media: MEDIA,
+            missingVideos: [],
+            missingMedia: [
+              { saveId: "partial", title: "Album", expected: 4, found: 3 },
+            ],
+          },
+        }),
+      ),
+      "downloads",
+    );
+    expect(downloads.entries).toHaveLength(1);
+    expect(downloads.entries[0]).toMatchObject({
+      saveId: "partial",
+      status: "terminal",
+      resolution: "refresh",
+      found: "3 of 4 files.",
+    });
+  });
+
   it("doesn't duplicate a stopped video once its download is live again", () => {
     const downloads = category(
       buildHealthCategories(
@@ -351,6 +390,7 @@ describe("Library Health categories", () => {
             job: null,
             media: MEDIA,
             missingVideos: MISSING_VIDEOS,
+            missingMedia: [],
           },
           downloads: [
             download("failed", { saveId: "video-stopped", id: "video-live" }),
@@ -441,5 +481,53 @@ describe("Library Health categories", () => {
       ),
     );
     expect(totals).toEqual({ attention: 1, progress: 1 });
+  });
+
+  it("counts a missing Save folder once, under Original Files where it can be trashed", () => {
+    const check: LibraryHealthCheck = {
+      ...CHECK,
+      index: {
+        orphans: [],
+        missing: ["gone", "text-only"],
+        unreadable: [],
+        backupError: null,
+      },
+    };
+    const categories = buildHealthCategories(
+      input({ overview: overview(check), title: (id) => `Title ${id}` }),
+    );
+    const index = category(categories, "index");
+    expect(index.entries.map((entry) => entry.saveId)).toEqual(["text-only"]);
+    expect(index).toMatchObject({ total: 1, attention: 1 });
+    expect(index.entries[0]).toMatchObject({
+      title: "Title text-only",
+      originals: "unusable",
+      reason: null,
+      nextStep:
+        "Restore the folder from a backup, or open the Save and move it to Trash.",
+    });
+    expect(
+      category(categories, "originals").entries.map((entry) => entry.saveId),
+    ).toContain("gone");
+  });
+
+  it("names folders outside the index by the folder Finder shows", () => {
+    const check: LibraryHealthCheck = {
+      ...CHECK,
+      index: {
+        orphans: ["stray"],
+        missing: [],
+        unreadable: ["broken"],
+        backupError: null,
+      },
+    };
+    const index = category(
+      buildHealthCategories(input({ overview: overview(check) })),
+      "index",
+    );
+    expect(index.entries.map((entry) => [entry.title, entry.summary])).toEqual([
+      ["broken.info", "Stored record can't be read"],
+      ["stray.info", "Folder isn't in the library index"],
+    ]);
   });
 });

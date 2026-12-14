@@ -7,33 +7,40 @@ export async function readQueueSummary(): Promise<QueueSummary> {
   return queryQueueSummary((await getDb()).$raw);
 }
 
+const QUICK_RETRY = "('retry_backoff', 'worker_capacity')";
+const ACTIVE = "('pending', 'deferred', 'running', 'blocked', 'dead')";
+
+/**
+ * The sidebar polls this every 2 s on the main process. Count active tasks before joining Saves;
+ * CROSS JOIN keeps SQLite from reordering that lookup back into a Save scan.
+ */
 export function queryQueueSummary(sqlite: Database.Database): QueueSummary {
   return QueueSummarySchema.parse(
     sqlite
       .prepare(
         `SELECT
-          COALESCE(SUM(status = 'running'), 0) AS running,
-          COALESCE(SUM(
-            status = 'pending'
-            OR status = 'deferred'
-              AND deferred_reason IN ('retry_backoff', 'worker_capacity')
-          ), 0) AS waiting,
-          COALESCE(SUM(
-            status = 'deferred'
-            AND deferred_reason NOT IN ('retry_backoff', 'worker_capacity')
-          ), 0) AS parked,
-          COALESCE(SUM(status = 'blocked'), 0) AS failed,
-          COALESCE(SUM(status = 'cancelled'), 0) AS cancelled,
-          COALESCE(SUM(status = 'dead'), 0) AS dead,
+          (SELECT COUNT(*) FROM tasks WHERE status = 'running') AS running,
+          (SELECT COUNT(*) FROM tasks WHERE status = 'pending')
+            + (SELECT COUNT(*) FROM tasks
+              WHERE status = 'deferred' AND deferred_reason IN ${QUICK_RETRY})
+            AS waiting,
+          (SELECT COUNT(*) FROM tasks
+            WHERE status = 'deferred' AND deferred_reason NOT IN ${QUICK_RETRY})
+            AS parked,
+          (SELECT COUNT(*) FROM tasks WHERE status = 'blocked') AS failed,
+          (SELECT COUNT(*) FROM tasks WHERE status = 'cancelled') AS cancelled,
+          (SELECT COUNT(*) FROM tasks WHERE status = 'dead') AS dead,
           (
-            SELECT COUNT(DISTINCT t.save_id)
-            FROM tasks t
-            JOIN saves s ON s.id = t.save_id
-            WHERE t.status IN ('pending', 'deferred', 'running', 'blocked', 'dead')
-              AND s.status != 'complete'
+            SELECT COUNT(*)
+            FROM (
+              SELECT DISTINCT save_id
+              FROM tasks
+              WHERE status IN ${ACTIVE}
+            ) active_saves
+            CROSS JOIN saves s ON s.id = active_saves.save_id
+            WHERE s.status != 'complete'
               AND s.deleted_at IS NULL
-          ) AS actionable
-        FROM tasks`,
+          ) AS actionable`,
       )
       .get(),
   );

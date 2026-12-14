@@ -15,6 +15,7 @@ function statLabel(value: number, singular: string, plural: string): string {
   return value === 1 ? singular : plural;
 }
 
+/** Order sets degradation priority: following is the weakest signal, so it is the segment the wrap clip drops first. */
 function stats(data: ProfileCardData): Array<string> {
   const out: Array<string> = [];
   if (data.followers !== undefined) {
@@ -22,13 +23,13 @@ function stats(data: ProfileCardData): Array<string> {
       `${compactCount(data.followers)} ${statLabel(data.followers, "Follower", "Followers")}`,
     );
   }
-  if (data.following !== undefined) {
-    out.push(`${compactCount(data.following)} Following`);
-  }
   if (data.posts !== undefined) {
     out.push(
       `${compactCount(data.posts)} ${statLabel(data.posts, "Post", "Posts")}`,
     );
+  }
+  if (data.following !== undefined) {
+    out.push(`${compactCount(data.following)} Following`);
   }
   return out;
 }
@@ -60,8 +61,7 @@ export function ProfileCard({
         {platformIcon
           ? createElement(platformIcon, {
               className: styles.icon,
-              width: 28,
-              height: 28,
+              size: 28,
               "aria-hidden": true,
             })
           : null}
@@ -90,7 +90,13 @@ export function ProfileCard({
             <p className={styles.handle}>@{data.handle}</p>
           ) : null}
           {counts.length > 0 ? (
-            <p className={styles.stats}>{counts.join(" · ")}</p>
+            <p className={styles.stats}>
+              {counts.map((count) => (
+                <span key={count} className={styles.stat}>
+                  {count}
+                </span>
+              ))}
+            </p>
           ) : null}
         </div>
       </div>

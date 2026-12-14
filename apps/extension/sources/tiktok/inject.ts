@@ -1,7 +1,9 @@
-import { capture, installInterceptor } from "@/utils/intercept";
+import { captureWithSeed, installInterceptor } from "@/utils/intercept";
 import type { RequestLens } from "@/utils/intercept";
 import { asNumber, asText, isRecord, parseJsonValue } from "@/utils/json";
 import type { JsonValue } from "@/utils/json";
+import { createPostCache } from "@/utils/post-cache";
+import { rememberTiktokPosts, seedFromPagePayloads } from "./posts";
 
 /** Match the favorite/collect verb at the end of any /api/ path so prefix reshuffles keep matching. */
 const FAVORITE_RE = /\/api\/(?:[a-z_]+\/)*(?:favorite|collect)\/?(?:\?|$)/i;
@@ -66,26 +68,27 @@ function isFavoriteType(url: string): boolean {
   }
 }
 
-function usernameFromLocation(): string | null {
+function postPathFromLocation(id: string): string | null {
   try {
     const m = location.pathname.match(/^\/@([^/]+)/);
-    return m?.[1] ?? null;
+    if (!m?.[1]) return null;
+    const photo = location.pathname.endsWith(`/photo/${id}`);
+    return postPath(m[1], photo, id);
   } catch {
     return null;
   }
 }
 
 /** FYP and related surfaces keep `/@handle/video/{id}` links even when the location bar does not. */
-function usernameFromDom(id: string): string | null {
+function postPathFromDom(id: string): string | null {
   try {
-    const needle = `/video/${id}`;
     const anchors = document.querySelectorAll<HTMLAnchorElement>(
-      `a[href*="${needle}"]`,
+      `a[href*="/video/${id}"], a[href*="/photo/${id}"]`,
     );
     for (const a of anchors) {
       const href = a.getAttribute("href") ?? a.href;
-      const m = href.match(/\/@([^/]+)\/video\/\d+/);
-      if (m?.[1]) return m[1];
+      const m = href.match(/\/@([^/]+)\/(video|photo)\/\d+/);
+      if (m?.[1]) return postPath(m[1], m[2] === "photo", id);
     }
     return null;
   } catch {
@@ -93,9 +96,44 @@ function usernameFromDom(id: string): string | null {
   }
 }
 
+function postPath(username: string, photo: boolean, id: string): string {
+  return `@${username}/${photo ? "photo" : "video"}/${id}`;
+}
+
+/** Reads a post in a feed payload, where only photo posts carry their images. */
+export function postFromNode(
+  node: JsonValue,
+): { id: string; path: string } | null {
+  if (!isRecord(node) || !isRecord(node.author)) return null;
+  const { author } = node;
+  const rawId = node.aweme_id ?? node.awemeId ?? node.id;
+  const handle = asText(author.unique_id ?? author.uniqueId ?? author.handle);
+  if (!rawId || !handle) return null;
+  const id = String(rawId);
+  const photo = isRecord(node.imagePost ?? node.image_post_info);
+  return { id, path: postPath(handle, photo, id) };
+}
+
+/** The hydration a post page is rendered with, which holds the post opened directly. */
+function pagePayloads(): Iterable<string> {
+  return Array.from(
+    document.querySelectorAll(
+      "script#__UNIVERSAL_DATA_FOR_REHYDRATION__, script#SIGI_STATE",
+    ),
+    (script) => script.textContent ?? "",
+  );
+}
+
 export function inject(): void {
-  const usernameByAwemeId = new Map<string, string>();
+  const pathByAwemeId = new Map<string, string>();
   const emitted = new Set<string>();
+  const posts = createPostCache("tiktok");
+
+  /** Reads a response once for both the post addresses and the posts themselves. */
+  function remember(body: string | null): void {
+    walkForAweme(parseJsonValue(body));
+    rememberTiktokPosts(body, posts);
+  }
 
   function walkForAweme(node: JsonValue): void {
     if (Array.isArray(node)) {
@@ -103,28 +141,27 @@ export function inject(): void {
       return;
     }
     if (!isRecord(node)) return;
-    const id = node.aweme_id ?? node.awemeId ?? node.id;
-    const author = node.author;
-    if (id && isRecord(author)) {
-      const handle = asText(
-        author.unique_id ?? author.uniqueId ?? author.handle,
-      );
-      if (handle) usernameByAwemeId.set(String(id), handle);
-    }
+    const post = postFromNode(node);
+    if (post) pathByAwemeId.set(post.id, post.path);
     for (const child of Object.values(node)) walkForAweme(child);
   }
 
-  function emitVideo(id: string, trigger: string): void {
+  function emitPost(id: string, trigger: string): void {
     if (!id || emitted.has(id)) return;
     emitted.add(id);
-    const fromCache = usernameByAwemeId.get(id) ?? null;
-    const fromDom = fromCache ? null : usernameFromDom(id);
-    const fromLocation = fromCache || fromDom ? null : usernameFromLocation();
-    const username = fromCache ?? fromDom ?? fromLocation;
-    const url = username
-      ? `https://www.tiktok.com/@${username}/video/${id}`
-      : `https://www.tiktok.com/video/${id}`;
-    capture(url, trigger);
+    const path =
+      pathByAwemeId.get(id) ??
+      postPathFromDom(id) ??
+      postPathFromLocation(id) ??
+      `video/${id}`;
+    const seed =
+      posts.seedFor(id) ??
+      seedFromPagePayloads(
+        pagePayloads(),
+        id,
+        Math.round(performance.timeOrigin),
+      );
+    captureWithSeed(`https://www.tiktok.com/${path}`, trigger, seed);
   }
 
   installInterceptor({
@@ -138,21 +175,21 @@ export function inject(): void {
       if (DIGG_RE.test(req.url) && isFavoriteType(req.url)) {
         const id = awemeIdFromUrl(req.url) ?? (await awemeIdFromBody(req));
         if (id) {
-          walkForAweme(parseJsonValue(await res.readText()));
-          emitVideo(id, "tiktok:like");
+          remember(await res.readText());
+          emitPost(id, "tiktok:like");
         }
         return;
       }
       if (FAVORITE_RE.test(req.url) && isFavoriteType(req.url)) {
         const id = awemeIdFromUrl(req.url) ?? (await awemeIdFromBody(req));
         if (id) {
-          walkForAweme(parseJsonValue(await res.readText()));
-          emitVideo(id, "tiktok:favorite");
+          remember(await res.readText());
+          emitPost(id, "tiktok:favorite");
         }
         return;
       }
       if (FEED_RE.test(req.url)) {
-        walkForAweme(parseJsonValue(await res.readText()));
+        remember(await res.readText());
       }
     },
   });

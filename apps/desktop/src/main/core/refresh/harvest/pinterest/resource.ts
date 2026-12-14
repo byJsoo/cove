@@ -3,7 +3,12 @@ import { session } from "electron";
 import log from "electron-log/main.js";
 import type { z } from "zod";
 import { acquire, report } from "../../../pipeline/rate-governor";
-import type { ListHarvestArgs, ListHarvestResult } from "../list-types";
+import { refusedTurn } from "../../../pipeline/request-pace";
+import type {
+  ListEntry,
+  ListHarvestArgs,
+  ListHarvestResult,
+} from "../list-types";
 import {
   BoardFeedResponseSchema,
   BoardsResponseSchema,
@@ -12,10 +17,11 @@ import {
   boardsPage,
   boardsUrl,
   collectBoards,
+  findBoard,
   resourceFailure,
   walkBoards,
 } from "./boards";
-import type { BoardListResult, ResourceFailure } from "./boards";
+import type { BoardListResult, BoardLookup, ResourceFailure } from "./boards";
 
 const CHROME_UA =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/537.36 " +
@@ -32,6 +38,7 @@ type ResourceResult<T> =
 export function listPinterestBoards(
   partition: string,
   username: string,
+  signal?: AbortSignal,
 ): Promise<BoardListResult> {
   return collectBoards(async (bookmark) => {
     const result = await fetchResource(
@@ -39,15 +46,93 @@ export function listPinterestBoards(
       boardsUrl(username, bookmark),
       BOARDS_HANDLER,
       BoardsResponseSchema,
+      signal,
     );
     return result.ok ? { ok: true, page: boardsPage(result.json) } : result;
   });
+}
+
+/** Looks up someone's board by its `user/slug` handle, as the signed-in Account sees it. */
+export function findPinterestBoard(
+  partition: string,
+  handle: string,
+  signal: AbortSignal,
+): Promise<BoardLookup> {
+  const username = handle.split("/")[0] ?? handle;
+  return findBoard(handle, async (bookmark) => {
+    const result = await fetchResource(
+      partition,
+      boardsUrl(username, bookmark),
+      BOARDS_HANDLER,
+      BoardsResponseSchema,
+      signal,
+    );
+    return result.ok ? { ok: true, page: boardsPage(result.json) } : result;
+  });
+}
+
+/** Reads a board's newest pins, one page like its public feed. */
+export async function latestPinterestPins(
+  partition: string,
+  handle: string,
+  signal: AbortSignal,
+): Promise<
+  { ok: true; entries: Array<ListEntry> } | Extract<BoardLookup, { ok: false }>
+> {
+  const found = await findPinterestBoard(partition, handle, signal);
+  if (!found.ok) return found;
+  const result = await fetchResource(
+    partition,
+    boardFeedUrl(found.board.id, null),
+    BOARD_FEED_HANDLER,
+    BoardFeedResponseSchema,
+    signal,
+  );
+  return result.ok
+    ? { ok: true, entries: boardPinsPage(result.json).items }
+    : result;
+}
+
+/** Reads every pin on a board, or on all of a person's boards, for a Watch fetching older pins. */
+export async function allPinterestPins(
+  partition: string,
+  handle: string,
+  board: boolean,
+  signal: AbortSignal,
+): Promise<
+  { ok: true; entries: Array<ListEntry> } | Extract<BoardLookup, { ok: false }>
+> {
+  let boards: Array<ImportCollection>;
+  if (board) {
+    const found = await findPinterestBoard(partition, handle, signal);
+    if (!found.ok) return found;
+    boards = [found.board];
+  } else {
+    const listed = await listPinterestBoards(partition, handle, signal);
+    if (!listed.ok) return listed;
+    boards = listed.boards;
+  }
+  const walk = await harvestPinterestBoards(
+    { knownIds: [], earlyStop: false },
+    boards,
+    partition,
+    signal,
+  );
+  if (walk.ok) return { ok: true, entries: walk.entries };
+  return {
+    ok: false,
+    reason:
+      walk.reason === "auth_required" || walk.reason === "rate_limited"
+        ? walk.reason
+        : "unknown",
+  };
 }
 
 export function harvestPinterestBoards(
   args: ListHarvestArgs,
   boards: ReadonlyArray<ImportCollection>,
   partition: string,
+  signal?: AbortSignal,
 ): Promise<ListHarvestResult> {
   return walkBoards(boards, args, async (boardId, bookmark) => {
     const result = await fetchResource(
@@ -55,6 +140,7 @@ export function harvestPinterestBoards(
       boardFeedUrl(boardId, bookmark),
       BOARD_FEED_HANDLER,
       BoardFeedResponseSchema,
+      signal,
     );
     return result.ok ? { ok: true, page: boardPinsPage(result.json) } : result;
   });
@@ -72,8 +158,15 @@ async function fetchResource<
   url: string,
   handler: string,
   schema: z.ZodType<T>,
+  signal?: AbortSignal,
 ): Promise<ResourceResult<T>> {
-  await acquire("pinterest");
+  /** A Watch has a deadline, so a refused turn answers it instead of waiting the pause out. */
+  if (signal) {
+    const refused = await refusedTurn("pinterest", signal);
+    if (refused) return { ok: false, reason: refused };
+  } else {
+    await acquire("pinterest");
+  }
   const ses = session.fromPartition(partition);
   const csrf = await csrfToken(partition);
   const headers = new Headers({
@@ -87,7 +180,7 @@ async function fetchResource<
   if (csrf) headers.set("x-csrftoken", csrf);
   let res: Response;
   try {
-    res = await ses.fetch(url, { headers });
+    res = await ses.fetch(url, { headers, signal: signal ?? null });
   } catch (error) {
     log.warn("[pond pinterest-resource] fetch threw", error);
     return { ok: false, reason: "unknown" };

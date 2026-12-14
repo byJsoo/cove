@@ -11,13 +11,14 @@ import { openOrganizationReview } from "@/features/library/state/organization-re
 import { savedViews } from "@/features/library/state/saved-views";
 import {
   asUrlList,
+  createNoteSave,
   importClipboardWithDuplicateReview,
   importFilesWithDuplicateReview,
   libraryViewContext,
   selectOnlySave,
   showImportedAction,
 } from "@/features/saves";
-import { selection } from "@/features/saves/navigation";
+import { openSave, selection } from "@/features/saves/navigation";
 import { openSources } from "@/features/sources";
 import { tagCreation } from "@/features/tags";
 import { getAppHistory } from "@/shared/lib/app-router";
@@ -65,6 +66,7 @@ export interface NewActionServices {
   openSavedViewEditor: (kind: "smart_folder" | "group") => void;
   openSource: (kind: "connect" | "watch", source: Source) => void;
   selectSave: (id: string) => void;
+  openSave: (id: string) => void;
   showSaves: (ids: ReadonlyArray<string>, folderId?: string) => void;
   currentFolderId: () => string | null;
   onEagleImportProgress: (
@@ -81,6 +83,7 @@ export function createNewActions({
   openSavedViewEditor,
   openSource,
   selectSave,
+  openSave,
   showSaves,
   currentFolderId,
   onEagleImportProgress,
@@ -190,9 +193,11 @@ export function createNewActions({
     reportSaved(result.ids);
   }
 
-  async function importClipboard(): Promise<void> {
+  async function importClipboard(folderId?: string): Promise<void> {
     const result = SaveResultSchema.parse(
-      await importClipboardWithDuplicateReview({}),
+      await importClipboardWithDuplicateReview(
+        folderId ? { folderIds: [folderId] } : {},
+      ),
     );
     if (result.reason === "cancelled") return;
     if (!result.ok || !result.ids?.length) {
@@ -200,11 +205,14 @@ export function createNewActions({
         "Copy an image or files first. Use Import from Links for URLs.",
       );
     }
-    reportSaved(result.ids);
+    reportSaved(result.ids, folderId);
   }
 
-  async function importBookmarks(): Promise<void> {
-    const result = await window.pond.query("saves.importBookmarks", {});
+  async function importBookmarks(folderId?: string): Promise<void> {
+    const result = await window.pond.query(
+      "saves.importBookmarks",
+      folderId ? { folderId } : {},
+    );
     if (!result.ok) {
       if (result.reason === "cancelled") return;
       throw new Error(result.error);
@@ -426,17 +434,9 @@ export function createNewActions({
   }
 
   async function createNote(): Promise<void> {
-    const result = SaveResultSchema.parse(
-      await window.pond.query("saves.createManual", {
-        title: null,
-        note: null,
-        mediaType: "text",
-      }),
-    );
-    if (!result.ok || !result.id) {
-      throw new Error("Couldn't save the note. Try again.");
-    }
-    await placeCreatedSave(result.id);
+    const id = await createNoteSave();
+    await placeCreatedSave(id);
+    openSave(id);
   }
 
   async function createBlankDocument(kind: BlankDocumentKind): Promise<void> {
@@ -584,14 +584,20 @@ export function createNewActions({
     }
   }
 
-  async function importLinks(text: string): Promise<Array<string>> {
+  async function importLinks(
+    text: string,
+    folderId?: string,
+  ): Promise<Array<string>> {
     const urls = parseImportLinks(text);
     const failed: Array<string> = [];
     const added: Array<string> = [];
     for (const url of urls) {
       try {
         const result = SaveResultSchema.parse(
-          await window.pond.query("saves.quickAdd", { url }),
+          await window.pond.query(
+            "saves.quickAdd",
+            folderId ? { url, folderId } : { url },
+          ),
         );
         if (!result.ok) failed.push(url);
         else if (result.id) added.push(result.id);
@@ -672,6 +678,7 @@ export const {
   openSavedViewEditor: (kind) => savedViews.openEditor({ kind }),
   openSource: (kind, source) => openSources({ type: kind, source }),
   selectSave: selectOnlySave,
+  openSave,
   showSaves: (ids, folderId) => showSavesInLibrary(ids, folderId),
   currentFolderId: () => {
     const nav = getLibraryNav();

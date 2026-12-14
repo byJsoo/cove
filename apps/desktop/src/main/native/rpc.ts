@@ -11,6 +11,13 @@ import type {
   SessionRefreshResponse,
 } from "@pond/schema/session";
 import log from "electron-log/main.js";
+import { AppNavigationSchema } from "../../shared/app-navigation";
+import type { AppNavigation } from "../../shared/app-navigation";
+import { RememberInputSchema } from "../core/memory/memory-writer";
+import type {
+  RememberInput,
+  RememberResult,
+} from "../core/memory/memory-writer";
 import { UnsupportedError } from "../core/pipeline/extractors/errors";
 import type { LibraryInfo } from "../ops/library";
 
@@ -71,12 +78,22 @@ export interface NativePorts {
     browser?: BrowserAgent,
   ) => Promise<SessionRefreshResponse>;
   importSharedFiles?: (paths: Array<string>) => Promise<{ ids: Array<string> }>;
+  navigate?: (target: AppNavigation) => Promise<void>;
+  /** Writes memory for a `Pond --mcp` server, checking the person's setting first. */
+  rememberMemory?: (input: RememberInput) => Promise<RememberResult>;
   appVersion: () => string;
 }
 
 let lastContactAt: number | null = null;
 
-/** When any browser extension last reached Pond, so Connect can tell a silent extension from a slow sign-in. */
+/** The MCP server navigates and writes memory, and the share extension imports files, over this socket too; neither is a browser extension. */
+const NOT_THE_EXTENSION: ReadonlySet<string> = new Set([
+  "app.navigate",
+  "memory.remember",
+  "files.import",
+]);
+
+/** When any browser extension last reached Pond, so Connect can tell a silent extension from a slow sign-in and Settings can say whether it is connected. */
 export function lastNativeContactAt(): number | null {
   return lastContactAt;
 }
@@ -85,8 +102,10 @@ export async function dispatchNative(
   raw: JsonValue,
   ports: NativePorts,
 ): Promise<NativeResponse> {
-  lastContactAt = Date.now();
   const parsed = nativeRequestSchema.safeParse(raw);
+  if (!NOT_THE_EXTENSION.has(parsed.data?.type ?? "")) {
+    lastContactAt = Date.now();
+  }
   if (!parsed.success) {
     return { ok: false, error: "invalid" };
   }
@@ -158,6 +177,30 @@ export async function dispatchNative(
           req.browser,
         );
         return { ok: true, data };
+      }
+      case "app.navigate": {
+        if (!ports.navigate) {
+          return { ok: false, error: "navigate_unavailable" };
+        }
+        const target = AppNavigationSchema.safeParse(req.target);
+        if (!target.success) {
+          return { ok: false, error: "invalid" };
+        }
+        await ports.navigate(target.data);
+        return { ok: true, data: null };
+      }
+      case "memory.remember": {
+        if (!ports.rememberMemory) {
+          return { ok: false, error: "memory_unavailable" };
+        }
+        const input = RememberInputSchema.safeParse(req.input);
+        /** A bad write is the writer's answer, not a malformed request, so the MCP server doesn't retry it on disk. */
+        if (!input.success) {
+          const error =
+            input.error.issues[0]?.message ?? "That memory isn't valid.";
+          return { ok: true, data: { ok: false, error } };
+        }
+        return { ok: true, data: await ports.rememberMemory(input.data) };
       }
       case "files.import": {
         if (!ports.importSharedFiles) {

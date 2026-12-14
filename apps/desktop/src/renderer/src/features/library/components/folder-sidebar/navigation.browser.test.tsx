@@ -3,6 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { currentLocation } from "@/app/test/library-router";
 import { folders } from "@/features/library/state/folders";
 import { getLibraryNav } from "@/features/library/state/library-chrome";
+import {
+  currentSort,
+  getViewState,
+  setSort,
+} from "@/features/library/state/view-store";
 import { createFolderSidebarHarness, folder } from "./test-harness";
 
 describe("folder sidebar navigation", () => {
@@ -14,6 +19,60 @@ describe("folder sidebar navigation", () => {
   function current(): Array<Element> {
     return [...harness.host.querySelectorAll('[aria-current="page"]')];
   }
+
+  it("separates the library switcher from rail navigation with a divider", async () => {
+    await harness.mount();
+    const switcher = await vi.waitFor(() => harness.iconButton("My Pond"));
+    const divider = harness.host.querySelector("nav hr");
+    const library = harness.button("Library");
+    if (!divider) throw new Error("Expected rail divider");
+    expect(
+      switcher.compareDocumentPosition(divider) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      divider.compareDocumentPosition(library) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    await act(async () => switcher.click());
+    await vi.waitFor(() => {
+      expect(document.body.textContent).toContain("Library Settings");
+    });
+  });
+
+  it("shuffles Random without rewriting the sort other destinations share", async () => {
+    setSort({ key: "editedAt", dir: "desc" });
+    const router = await harness.mount();
+    const seed = getViewState().randomSeed;
+
+    await act(async () => harness.button("Random").click());
+
+    expect(router.state.location.pathname).toBe("/random");
+    expect(getViewState().randomSeed).not.toBe(seed);
+    expect(currentSort()).toEqual({ key: "editedAt", dir: "desc" });
+
+    await act(async () => harness.button("Notes").click());
+
+    expect(currentSort()).toEqual({ key: "editedAt", dir: "desc" });
+  });
+
+  it("renders the Fish rail icon monochrome until Fish is active", async () => {
+    await harness.mount();
+    const fishButton = harness.button("Fish");
+    const mark = fishButton.querySelector("span > span");
+    if (!mark) throw new Error("Expected Fish mark element");
+    expect(
+      getComputedStyle(mark).getPropertyValue("--avatar-body").trim(),
+    ).toBe("currentColor");
+
+    await act(async () => fishButton.click());
+    await vi.waitFor(() => {
+      expect(
+        getComputedStyle(mark).getPropertyValue("--avatar-body").trim(),
+      ).not.toBe("currentColor");
+    });
+  });
 
   it("opens a fish from the Fish group", async () => {
     harness.set({

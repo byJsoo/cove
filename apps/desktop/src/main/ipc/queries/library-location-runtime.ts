@@ -20,6 +20,7 @@ import {
   resumeLibraryTransfers,
   stopLibraryTransfers,
 } from "../../core/library-transfers";
+import { lockNotesNow } from "../../core/note-lock/session";
 import { downloadActivity } from "../../core/pipeline/download-activity";
 import { createLibraryWorkCoordinator } from "../../core/pipeline/library-work-coordinator";
 import type { LibraryWorkSuspension } from "../../core/pipeline/library-work-coordinator";
@@ -54,7 +55,8 @@ import {
   watchLibraryFolder,
 } from "../../library-services";
 import { invalidatePaths, resolvePaths } from "../../paths";
-import { getMainWindow, queueTrayRefresh } from "../../window";
+import { queueTrayRefresh } from "../../tray";
+import { getMainWindow } from "../../window";
 
 /** Bounds how long a cancelled sync or agent reply may take to settle before its Library closes. */
 const SETTLE_MS = 5000;
@@ -107,6 +109,8 @@ export async function librarySwitchTarget(
 }
 
 export function announceLibrarySwitch(event: LibrarySwitchEvent): void {
+  /** A Library Lock Key opens only its own Library's Notes. */
+  lockNotesNow();
   broadcast(IPC.librarySwitch, event);
 }
 
@@ -123,7 +127,7 @@ let cloudDownload: AbortController | null = null;
 
 /**
  * Waits for iCloud Drive to download the files a Library's index is built from, showing progress on the switch cover.
- * @returns false when the switch was cancelled.
+ * Returns false when the switch was cancelled.
  */
 export async function downloadSwitchTarget(
   root: string,

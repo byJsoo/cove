@@ -1,13 +1,16 @@
 import { DEFAULT_SOURCE_SYNC_PREFS } from "@pond/schema/db";
 import type { Source } from "@pond/schema/db";
 import { Tooltip } from "@pond/ui";
+import type { MenuItemSpec } from "@pond/ui";
 import { isHTMLTag } from "@pond/ui/dom";
 import type { QueryResult } from "@shared/query-contracts";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act } from "react";
+import { act, Activity, useLayoutEffect } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useCommandContexts } from "@/features/library/state/command-context";
+import type { CommandContext } from "@/features/library/state/command-context";
 import { refetchAccounts } from "@/features/sources/hooks/use-accounts";
 import { sourceFlow } from "@/features/sources/state/source-flow";
 import { sourcesColumnsLayout } from "@/features/sources/state/sources-columns";
@@ -44,13 +47,8 @@ function sourceQueries(rows: Array<AccountRow>): QueryHandlers {
   return {
     "accounts.list": () => ({ accounts: rows }),
     "watches.list": () => ({ watches: [] }),
-    "autoImport.status": () => ({
-      enabled: false,
-      path: "",
-      mode: "copy",
-      history: [],
-    }),
-    "sources.overview": () => ({ saves: 0, bytes: 0, recent: [] }),
+    "autoImport.status": () => ({ folders: [] }),
+    "sources.recent": () => [],
   };
 }
 
@@ -102,6 +100,37 @@ async function press(key: string, init?: KeyboardEventInit) {
   });
 }
 
+let contexts: ReadonlyArray<CommandContext> = [];
+
+function CommandContexts() {
+  const current = useCommandContexts();
+  useLayoutEffect(() => {
+    contexts = current;
+  }, [current]);
+  return null;
+}
+
+function selectedSourcesItems(): Array<MenuItemSpec> | null {
+  return (
+    contexts.find((context) => context.group === "Selected Sources")?.items() ??
+    null
+  );
+}
+
+function actions(items: ReadonlyArray<MenuItemSpec>): Array<MenuItemSpec> {
+  return items.flatMap((item) =>
+    item.type === "group" || item.type === "submenu"
+      ? actions(item.items)
+      : [item],
+  );
+}
+
+function labels(items: ReadonlyArray<MenuItemSpec> | null): Array<string> {
+  return actions(items ?? []).flatMap((item) =>
+    "label" in item ? [String(item.label)] : [],
+  );
+}
+
 describe("Sources page selection", () => {
   let host: HTMLDivElement;
   let root: Root;
@@ -139,12 +168,27 @@ describe("Sources page selection", () => {
     host.remove();
   });
 
+  function show(mode: "visible" | "hidden") {
+    return act(async () => {
+      root.render(
+        <QueryClientProvider client={client}>
+          <Tooltip.Provider>
+            <Activity mode={mode}>
+              <SourcesPage />
+            </Activity>
+          </Tooltip.Provider>
+        </QueryClientProvider>,
+      );
+    });
+  }
+
   async function render(expectedRows = 3) {
     await act(async () => {
       root.render(
         <QueryClientProvider client={client}>
           <Tooltip.Provider>
             <SourcesPage />
+            <CommandContexts />
           </Tooltip.Provider>
         </QueryClientProvider>,
       );
@@ -162,6 +206,28 @@ describe("Sources page selection", () => {
       '[role="toolbar"][aria-label="Selected Sources"]',
     );
   }
+
+  it("keeps the account avatars mounted while the page is hidden", async () => {
+    bridge.use({
+      query: sourceQueries(
+        accounts.map((row) => ({
+          ...row,
+          avatarUrl:
+            "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7",
+        })),
+      ),
+    });
+    await show("visible");
+    await vi.waitFor(() => {
+      expect(host.querySelectorAll("img[referrerpolicy]")).toHaveLength(3);
+    });
+    const before = [...host.querySelectorAll("img[referrerpolicy]")];
+
+    await show("hidden");
+    await show("visible");
+    const after = [...host.querySelectorAll("img[referrerpolicy]")];
+    expect(after.map((image) => before.indexOf(image))).toEqual([0, 1, 2]);
+  });
 
   it("selects a source on click and replaces the selection on the next click", async () => {
     await render();
@@ -216,7 +282,11 @@ describe("Sources page selection", () => {
         rowWith(handle).querySelector<HTMLElement>('[role="checkbox"]');
       await act(async () => checkbox?.click());
     }
-    expect(toolbar()?.textContent).toContain("2 selected");
+    expect(
+      [...host.querySelectorAll('[aria-live="polite"]')]
+        .map((node) => node.textContent ?? "")
+        .find((text) => text.endsWith(" Selected")),
+    ).toBe("2 Selected");
 
     const fetch = toolbar()?.querySelector<HTMLButtonElement>(
       'button[aria-label="Fetch New Saves"]',
@@ -251,6 +321,45 @@ describe("Sources page selection", () => {
 
     await act(async () => run.resolve({ ok: true }));
     expect(fetch.disabled).toBe(false);
+  });
+
+  it("offers the selected sources' actions in the command menu", async () => {
+    const fetched: Array<string> = [];
+    bridge.use({
+      syncRunNow: async (id) => {
+        fetched.push(id);
+        return { ok: true };
+      },
+    });
+    await render();
+    expect(selectedSourcesItems()).toBeNull();
+
+    await click(rowWith("@oluwa.rafa"));
+    expect(labels(selectedSourcesItems())).toEqual(
+      expect.arrayContaining([
+        "Open Instagram Profile",
+        "Fetch New Saves",
+        "Copy Connection ID",
+      ]),
+    );
+
+    await click(rowWith("@pond"), { metaKey: true });
+    const batch = actions(selectedSourcesItems() ?? []);
+    expect(labels(batch)).toEqual(["Show Saved Items", "Fetch New Saves"]);
+    const fetch = batch.find(
+      (item) => "label" in item && item.label === "Fetch New Saves",
+    );
+    if (!fetch || !("onClick" in fetch)) {
+      throw new Error("Missing Fetch New Saves");
+    }
+    await act(async () => fetch.onClick?.());
+    expect(fetched.toSorted()).toEqual(["ig", "yt"]);
+
+    const clear = toolbar()?.querySelector<HTMLButtonElement>(
+      'button[aria-label="Clear Selection"]',
+    );
+    await act(async () => clear?.click());
+    expect(selectedSourcesItems()).toBeNull();
   });
 
   it("extends and toggles with Shift and Cmd click", async () => {
@@ -305,6 +414,39 @@ describe("Sources page selection", () => {
     await press("Escape");
     expect(selectedIds()).toEqual(["ig"]);
     expect(selectedRows()).toHaveLength(1);
+  });
+
+  it("skips a source waiting for its import choice in the selection bar", async () => {
+    const fetched: Array<string> = [];
+    bridge.use({
+      query: sourceQueries(
+        accounts.map((row) =>
+          row.id === "ig"
+            ? { ...row, sync: { ...row.sync, importPending: true } }
+            : row,
+        ),
+      ),
+      syncRunNow: async (id) => {
+        fetched.push(id);
+        return { ok: true };
+      },
+    });
+    await render();
+
+    const pending =
+      rowWith("@oluwa.rafa").querySelector<HTMLElement>('[role="checkbox"]');
+    await act(async () => pending?.click());
+    const fetch = toolbar()?.querySelector<HTMLButtonElement>(
+      'button[aria-label="Fetch New Saves"]',
+    );
+    expect(fetch?.getAttribute("aria-disabled")).toBe("true");
+
+    const ready =
+      rowWith("@pond").querySelector<HTMLElement>('[role="checkbox"]');
+    await act(async () => ready?.click());
+    expect(fetch?.getAttribute("aria-disabled")).not.toBe("true");
+    await act(async () => fetch?.click());
+    expect(fetched).toEqual(["yt"]);
   });
 
   it("keeps the selection when clicking a column header", async () => {
@@ -375,10 +517,18 @@ describe("Sources page selection", () => {
     bridge.use({
       query: {
         "autoImport.status": () => ({
-          enabled: false,
-          path: "/Users/raphael/Inbox",
-          mode: "copy",
-          history: [{ at: Date.now(), name: "a.jpg", mode: "copy", ok: true }],
+          folders: [
+            {
+              id: "folder-inbox",
+              enabled: false,
+              path: "/Users/raphael/Inbox",
+              mode: "copy",
+              label: null,
+              history: [
+                { at: Date.now(), name: "a.jpg", mode: "copy", ok: true },
+              ],
+            },
+          ],
         }),
       },
     });
@@ -388,6 +538,39 @@ describe("Sources page selection", () => {
     expect(folder.textContent).toContain("Paused");
 
     await click(folder);
-    expect(selectedIds()).toEqual(["folder:/Users/raphael/Inbox"]);
+    expect(selectedIds()).toEqual(["folder:folder-inbox"]);
+    expect(labels(selectedSourcesItems())).toEqual(
+      expect.arrayContaining(["Change Folder", "Resume Watching"]),
+    );
+  });
+
+  it("lists each watched folder as its own row", async () => {
+    bridge.use({
+      query: {
+        "autoImport.status": () => ({
+          folders: [
+            {
+              id: "folder-inspiration",
+              enabled: true,
+              path: "/Users/raphael/Desktop/Inspiration",
+              mode: "copy",
+              label: null,
+              history: [],
+            },
+            {
+              id: "folder-screenshots",
+              enabled: true,
+              path: "/Users/raphael/Desktop/Screenshots",
+              mode: "move",
+              label: null,
+              history: [],
+            },
+          ],
+        }),
+      },
+    });
+    await render(5);
+    expect(rowWith("Inspiration").textContent).toContain("Active");
+    expect(rowWith("Screenshots").textContent).toContain("Active");
   });
 });

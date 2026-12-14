@@ -7,6 +7,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import log from "electron-log/main.js";
 import { z } from "zod";
 import { getDb } from "../../db";
+import { labelWork } from "../../lib/main-thread-work";
 import { commitEvent, startTaskEvent, toErrorInfo } from "../../lib/wide-event";
 import { registerTrashIngestHandler } from "../executor";
 import { persistSave } from "../persist-save";
@@ -15,6 +16,8 @@ import { canDispatchTask, isInteractiveTask } from "./priority";
 import {
   cancelQueueGeneration,
   completeQueueGenerationIfSettled,
+  retryStrandedCompleteSaves,
+  sweepSettledQueueGenerations,
 } from "./queue-generations";
 import { noteSuccess } from "./rate-governor";
 import {
@@ -34,9 +37,11 @@ import type { DueTask } from "./reconciler-config";
 import {
   abortAllRunningIngest,
   abortRunningIngest,
+  savesWithRunningIngest,
   trackRunningIngest,
   untrackRunningIngest,
 } from "./running-ingest";
+import { runAsSaveWorker } from "./save-writer";
 import { withSourceTaskLease } from "./source-admission";
 import { isSourceTask } from "./source-tasks";
 import {
@@ -45,6 +50,7 @@ import {
   heartbeatTaskLease,
   ingestLeaseStillRunnable,
   recoverExpiredLeases,
+  releaseOwnedLeasesSync,
   releaseWebHostWaiter,
   sweepOrphanTasks,
   sweepTasklessIngestingSaves,
@@ -57,6 +63,7 @@ import {
   isLibrarySwitchInterrupt,
   markDone,
   maybeFinalizeSave,
+  sweepSettledIngestingSaves,
 } from "./task-settlement";
 import {
   releaseTrashedIngestSync,
@@ -89,7 +96,6 @@ const inflightByOp = {
 };
 let inflightGlobal = 0;
 let inflightInteractive = 0;
-const runningTaskIds = new Set<string>();
 const pendingWork = new Set<Promise<unknown>>();
 function track<T>(work: Promise<T>): Promise<T> {
   const settled = work.then(
@@ -150,7 +156,7 @@ export async function interruptAndDrainReconciler(
 /** Runs the startup lease and orphan recovery again after the open Library changes. */
 export async function reinitializeReconciler(): Promise<void> {
   if (!started) return;
-  await track(initializeReconciler());
+  await track(labelWork("pipeline:recovery", initializeReconciler));
 }
 
 export function isReconcilerPaused(): boolean {
@@ -196,6 +202,14 @@ export async function resumeReconcilerAfterSuspend(): Promise<void> {
   const at = Date.now();
   extendOwnedLeasesSync(db.$raw, LEASE_OWNER, at, true);
   if (!pausedBeforeSuspend) resumeReconciler();
+}
+
+/** Hands running tasks back to the queue before Pond quits. Their leases are gone, so late results are ignored. */
+export async function releaseReconcilerForQuit(): Promise<void> {
+  if (!started) return;
+  pauseReconciler();
+  const db = await getDb();
+  releaseOwnedLeasesSync(db.$raw, LEASE_OWNER, Date.now());
 }
 
 export async function cancelSaveIngest(saveId: string): Promise<boolean> {
@@ -331,8 +345,9 @@ export function startReconciler(): void {
   if (started) return;
   started = true;
   log.info("[pond pipeline:reconciler] starting");
-  void track(initializeReconciler()).catch((cause: unknown) =>
-    log.error("[pond pipeline:reconciler] initialization failed", cause),
+  void track(labelWork("pipeline:recovery", initializeReconciler)).catch(
+    (cause: unknown) =>
+      log.error("[pond pipeline:reconciler] initialization failed", cause),
   );
 }
 
@@ -342,7 +357,7 @@ export function kickReconciler(): void {
   kickPending = true;
   setImmediate(() => {
     kickPending = false;
-    void track(tick());
+    void track(labelWork("pipeline:queue", tick));
   });
 }
 
@@ -350,17 +365,38 @@ async function initializeReconciler(): Promise<void> {
   await recoverExpiredLeases();
   await releaseIngestForTrashedSaves(null);
   await sweepOrphanTasks();
+  await sweepSettledIngestingSaves();
+  /** Runs before the taskless sweep, which would harvest half-made slides again. */
+  await finishInterruptedSplits();
   await sweepTasklessIngestingSaves();
+  await sweepSettledQueueGenerations();
+  const retried = await retryStrandedCompleteSaves();
+  if (retried > 0) {
+    log.info("[pond pipeline:reconciler] retried stranded complete saves", {
+      count: retried,
+    });
+  }
   nextOrphanSweepAt = Date.now() + ORPHAN_SWEEP_INTERVAL_MS;
   schedulePoll(POLL_INTERVAL_MS);
   await tick();
+}
+
+async function finishInterruptedSplits(): Promise<void> {
+  try {
+    const splits = await import("../split-save");
+    await splits.finishInterruptedSplits();
+  } catch (error) {
+    log.warn("[pond pipeline:reconciler] split recovery failed", error);
+  }
 }
 
 function schedulePoll(ms: number): void {
   if (pollTimer) clearTimeout(pollTimer);
   pollTimer = setTimeout(() => {
     if (!started) return;
-    void track(tick()).finally(() => schedulePoll(POLL_INTERVAL_MS));
+    void track(labelWork("pipeline:queue", tick)).finally(() =>
+      schedulePoll(POLL_INTERVAL_MS),
+    );
   }, ms);
 }
 
@@ -402,8 +438,20 @@ async function claimAndDispatch(): Promise<void> {
         cause,
       ),
     );
+    void track(sweepSettledIngestingSaves()).catch((cause: unknown) =>
+      log.warn(
+        "[pond pipeline:reconciler] periodic settlement sweep failed",
+        cause,
+      ),
+    );
     void track(releaseIngestForTrashedSaves(null)).catch((cause: unknown) =>
       log.warn("[pond pipeline:reconciler] periodic trash sweep failed", cause),
+    );
+    void track(sweepSettledQueueGenerations()).catch((cause: unknown) =>
+      log.warn(
+        "[pond pipeline:reconciler] periodic generation sweep failed",
+        cause,
+      ),
     );
   }
   const globalRoom = MAX_GLOBAL_INFLIGHT - inflightGlobal;
@@ -430,10 +478,10 @@ async function claimAndDispatch(): Promise<void> {
       MAX_BACKGROUND_INFLIGHT - (inflightGlobal - inflightInteractive),
     ),
     availableByOp,
+    busySaveIds: savesWithRunningIngest(),
   });
   if (due.length === 0) return;
   for (const task of due) {
-    if (runningTaskIds.has(task.id)) continue;
     if (
       !canDispatchTask({
         interactive: isInteractiveTask(task),
@@ -448,7 +496,7 @@ async function claimAndDispatch(): Promise<void> {
     ) {
       continue;
     }
-    void track(dispatchTask(task));
+    void track(labelWork(`pipeline:${task.op}`, () => dispatchTask(task)));
   }
 }
 
@@ -456,13 +504,12 @@ async function dispatchTask(task: DueTask): Promise<void> {
   const leaseToken = task.leaseToken;
   if (!leaseToken) return;
   const interactive = isInteractiveTask(task);
-  runningTaskIds.add(task.id);
   inflightByOp[task.op]++;
   inflightGlobal++;
   if (interactive) inflightInteractive++;
   metrics.tasksDispatched++;
   const controller = new AbortController();
-  trackRunningIngest(task.id, controller);
+  trackRunningIngest(task, controller);
   const ev: PipelineTaskEvent = startTaskEvent({
     saveId: task.saveId,
     source: task.source,
@@ -531,14 +578,16 @@ async function dispatchTask(task: DueTask): Promise<void> {
       await Promise.race([
         track(
           withSourceTaskLease(leaseToken, () =>
-            WORKERS[task.op](task.saveId, payload, {
-              signal: controller.signal,
-              reportActivity: activity.report,
-              leaseToken,
-              cancellationFence: task.cancellationFence,
-              attempt: task.attempts + 1,
-              maxAttempts: task.maxAttempts,
-            }),
+            runAsSaveWorker(task, () =>
+              WORKERS[task.op](task.saveId, payload, {
+                signal: controller.signal,
+                reportActivity: activity.report,
+                leaseToken,
+                cancellationFence: task.cancellationFence,
+                attempt: task.attempts + 1,
+                maxAttempts: task.maxAttempts,
+              }),
+            ),
           ),
         ),
         watchdog,
@@ -553,7 +602,7 @@ async function dispatchTask(task: DueTask): Promise<void> {
       return;
     }
     metrics.tasksCompleted++;
-    if (isSourceTask(task.op)) noteSuccess(task.source);
+    if (isSourceTask(task.op)) noteSuccess(task.source, leaseToken);
     await maybeFinalizeSave(task.saveId);
     await completeQueueGenerationIfSettled(task.generationId);
     activity.finish("completed");
@@ -575,7 +624,6 @@ async function dispatchTask(task: DueTask): Promise<void> {
   } finally {
     clearInterval(heartbeat);
     controller.signal.removeEventListener("abort", stopActivity);
-    runningTaskIds.delete(task.id);
     untrackRunningIngest(task.id);
     inflightByOp[task.op]--;
     inflightGlobal--;

@@ -35,6 +35,11 @@ import type {
   DownloaderQueryInputs,
   DownloaderQueryResults,
 } from "./downloader-contracts";
+import type {
+  ExcerptQueryInputs,
+  ExcerptQueryResults,
+} from "./excerpt-contracts";
+import type { ExploreQueryInputs, ExploreQueryResults } from "./explore-layout";
 import type { FeedbackEvent } from "./feedback";
 import type { FishQueryInputs, FishQueryResults } from "./fish-contracts";
 import type {
@@ -56,6 +61,10 @@ import type {
   LibraryRepairQueryInputs,
   LibraryRepairQueryResults,
 } from "./library-repair-contracts";
+import type {
+  LibrarySyncQueryInputs,
+  LibrarySyncQueryResults,
+} from "./library-sync-contracts";
 import type { LogoCrop, LogoSource } from "./logo-crop";
 import type { McpHostId, McpInstallHost } from "./mcp-hosts";
 import type {
@@ -63,9 +72,17 @@ import type {
   MediaProcessingQueryResults,
 } from "./media-processing-contracts";
 import type {
+  MemoryViewQueryInputs,
+  MemoryViewQueryResults,
+} from "./memory-view";
+import type {
   NotificationQueryInputs,
   NotificationQueryResults,
 } from "./notification-contracts";
+import type {
+  PondSyncQueryInputs,
+  PondSyncQueryResults,
+} from "./pond-sync-contracts";
 import type {
   BatchRenameInput,
   CancellableResult,
@@ -164,12 +181,17 @@ export type { OkResult } from "./query-contracts-shared";
 export interface QueryInputs
   extends
     AccountQueryInputs,
+    LibrarySyncQueryInputs,
+    PondSyncQueryInputs,
     SafariExtensionQueryInputs,
     TransferQueryInputs,
     BulkQueryInputs,
     FolderQueryInputs,
     InspectQueryInputs,
     CanvasQueryInputs,
+    ExcerptQueryInputs,
+    ExploreQueryInputs,
+    MemoryViewQueryInputs,
     FishQueryInputs,
     RuleQueryInputs,
     FishMcpQueryInputs,
@@ -288,10 +310,15 @@ export interface QueryInputs
   "video.setThumbnail": FrameInput & { saveId: string };
   "video.copyFilePath": { saveId: string };
   "autoImport.set": {
+    id: string;
     enabled?: boolean;
-    path?: string;
     mode?: "copy" | "move";
+    /** The folder's nickname; null or blank clears it. */
+    label?: string | null;
   };
+  "autoImport.remove": { id: string };
+  "autoImport.pickFolder": { id?: string };
+  "autoImport.reveal": { id: string };
   "library.createAt": { path: string; name: string };
   "library.identity.update": {
     name?: string;
@@ -370,6 +397,7 @@ export interface QueryInputs
   "agent.listAvailableModels": EmptyInput;
   "agent.chats": { fishId?: string };
   "agent.newChat": { fishId?: string };
+  "agent.startMemorySetup": { fishId?: string };
   "agent.mcpSnippet": { host?: McpHostId };
   "agent.mcpClients": EmptyInput;
   "agent.openMcpInstall": { id: McpInstallHost };
@@ -405,8 +433,10 @@ export interface QueryInputs
   "storage.applyGuardPrefs": EmptyInput;
   "storage.guardState": EmptyInput;
   "api.restart": EmptyInput;
+  "api.status": EmptyInput;
   "updates.applyPrefs": EmptyInput;
   "updates.currentNotice": EmptyInput;
+  "updates.lastInstall": EmptyInput;
   "updates.checkNow": EmptyInput;
   "updates.download": EmptyInput;
   "updates.install": EmptyInput;
@@ -414,8 +444,6 @@ export interface QueryInputs
   "window.applyPrefs": EmptyInput;
   "system.applyPrefs": EmptyInput;
   "autoImport.status": EmptyInput;
-  "autoImport.pickFolder": EmptyInput;
-  "autoImport.reveal": EmptyInput;
   "pipeline.status": EmptyInput;
   "pipeline.inflight": EmptyInput;
   "savedViews.list": EmptyInput;
@@ -429,6 +457,8 @@ export interface QueryInputs
 export interface QueryResults
   extends
     AccountQueryResults,
+    LibrarySyncQueryResults,
+    PondSyncQueryResults,
     SafariExtensionQueryResults,
     TransferQueryResults,
     BulkQueryResults,
@@ -437,6 +467,9 @@ export interface QueryResults
     FolderQueryResults,
     InspectQueryResults,
     CanvasQueryResults,
+    ExcerptQueryResults,
+    ExploreQueryResults,
+    MemoryViewQueryResults,
     FishQueryResults,
     RuleQueryResults,
     FishMcpQueryResults,

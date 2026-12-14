@@ -146,6 +146,132 @@ function exitClone(id: string): HTMLElement | null {
   );
 }
 
+/** The vertical span a folder row or exit snapshot paints, after its clip. */
+function paintedSpan(element: HTMLElement) {
+  const rect = element.getBoundingClientRect();
+  const clip = getComputedStyle(element).clipPath;
+  const bottom = /100% (-?[\d.]+)%, 0%/u.exec(clip)?.[1];
+  if (clip !== "none" && bottom === undefined) {
+    throw new Error(`Unexpected folder row clip: ${clip}`);
+  }
+  const shown = Math.min(1, Number(bottom ?? 100) / 100);
+  return {
+    bottom: rect.top + rect.height * shown,
+    id:
+      element.dataset.folderSortable ??
+      `${element.dataset.folderExitClone} (exiting)`,
+    top: rect.top,
+  };
+}
+
+/** Pairs of folder rows that draw over each other right now. */
+function overlappingRows(): Array<string> {
+  const spans = [
+    ...document.querySelectorAll<HTMLElement>(
+      "[data-folder-sortable], [data-folder-exit-clone]",
+    ),
+  ]
+    .flatMap((element) => {
+      const span = paintedSpan(element);
+      return span.bottom - span.top > 0.5 ? [span] : [];
+    })
+    .toSorted((a, b) => a.top - b.top);
+  return spans.flatMap((span, index) => {
+    const next = spans[index + 1];
+    return next && span.bottom - next.top > 0.5
+      ? [`${span.id} over ${next.id}`]
+      : [];
+  });
+}
+
+function expectNoOverlapThroughMotion(): void {
+  for (const time of [0, 15, 40, 75, 110, 145]) {
+    advanceFolderMotion(time);
+    expect(overlappingRows(), `at ${time}ms`).toEqual([]);
+  }
+}
+
+/** Resolves once the next frame has painted, so scroll events and resize observers have run. */
+async function framePainted(): Promise<void> {
+  await new Promise<void>((resolve) => {
+    requestAnimationFrame(() => setTimeout(resolve));
+  });
+}
+
+function folderScroller(): HTMLElement {
+  const scroller = document
+    .querySelector('[role="tree"][aria-label="Folders"]')
+    ?.closest<HTMLElement>("[data-scroll-fade]");
+  if (!scroller) throw new Error("Missing folder scroller");
+  return scroller;
+}
+
+function rowTop(id: string): number {
+  const element = liveSortableRow(id);
+  if (!element) throw new Error(`Missing folder row: ${id}`);
+  return element.getBoundingClientRect().top;
+}
+
+function pauseFolderMotion(): void {
+  for (const animation of document.getAnimations()) {
+    if (animation.id.startsWith("pond-folder-row-")) animation.pause();
+  }
+}
+
+/**
+ * Stops the page's animation clock, so an animation a toggle starts holds its first frame until the test steps it.
+ * @remarks Pausing once `act` returns is too late on a slow machine: the rows have already moved, and a list that shrinks past a whole pixel clamps the scroll by 1px.
+ */
+async function holdAnimationClock(): Promise<void> {
+  await cdp().send("Animation.enable");
+  await cdp().send("Animation.setPlaybackRate", { playbackRate: 0 });
+}
+
+async function releaseAnimationClock(): Promise<void> {
+  await cdp().send("Animation.setPlaybackRate", { playbackRate: 1 });
+  await cdp().send("Animation.disable");
+}
+
+/** Long enough that a slow machine never finishes an animation before the test steps it. */
+const HELD_DURATION_MS = 60_000;
+
+/** Row positions at each painted frame of a toggle, from where the rows stood before it until they settle. */
+async function traceToggle(
+  ids: ReadonlyArray<string>,
+  toggle: () => void,
+): Promise<Array<Array<number>>> {
+  const frames = [ids.map(rowTop)];
+  await act(async () => toggle());
+  pauseFolderMotion();
+  for (const progress of [0, 0.15, 0.3, 0.5, 0.7, 0.85, 0.99]) {
+    advanceFolderMotion(progress * HELD_DURATION_MS);
+    await framePainted();
+    frames.push(ids.map(rowTop));
+  }
+  for (const animation of document.getAnimations()) {
+    if (animation.id.startsWith("pond-folder-row-")) animation.finish();
+  }
+  /** Outlasts the eased scroll clamp, which would show up here if it ran after the rows. */
+  for (const end = performance.now() + 300; performance.now() < end;) {
+    await framePainted();
+    frames.push(ids.map(rowTop));
+  }
+  return frames;
+}
+
+function expectOneWay(
+  frames: ReadonlyArray<ReadonlyArray<number>>,
+  column: number,
+  direction: 1 | -1,
+): void {
+  const tops = frames.map((frame) => frame[column] ?? Number.NaN);
+  const backwards = tops.filter(
+    (top, index) =>
+      index > 0 && (top - (tops[index - 1] ?? Number.NaN)) * direction < -1,
+  );
+  expect(backwards, `row ${column}: ${tops.join(", ")}`).toEqual([]);
+}
+
 async function settleSidebarLayout(harness: {
   button: (label: string) => HTMLElement;
 }): Promise<void> {
@@ -157,12 +283,55 @@ async function settleSidebarLayout(harness: {
   });
 }
 
+async function mountOverflowing(
+  harness: ReturnType<typeof createFolderSidebarHarness>,
+  above: number,
+  fromBottom: number,
+  below = 6,
+): Promise<HTMLElement> {
+  harness.set({
+    folders: [
+      ...Array.from({ length: above }, (_, index) => folder(`Above ${index}`)),
+      folder("Travel"),
+      folder("Europe", "Travel"),
+      ...Array.from({ length: 4 }, (_, index) =>
+        folder(`City ${index}`, "Europe"),
+      ),
+      folder("Tickets", "Travel"),
+      folder("Work"),
+      ...Array.from({ length: 3 }, (_, index) =>
+        folder(`Job ${index}`, "Work"),
+      ),
+      ...Array.from({ length: below }, (_, index) => folder(`Below ${index}`)),
+    ],
+  });
+  await folders.refresh();
+  harness.host.style.display = "flex";
+  harness.host.style.height = "560px";
+  harness.host.style.overflow = "hidden";
+  document.documentElement.style.setProperty(
+    "--ds-duration-snap",
+    `${HELD_DURATION_MS}ms`,
+  );
+  await harness.mount();
+  await settleSidebarLayout(harness);
+  const scroller = folderScroller();
+  scroller.scrollTop =
+    scroller.scrollHeight - scroller.clientHeight - fromBottom;
+  await framePainted();
+  await framePainted();
+  expect(scroller.scrollTop).toBeGreaterThan(0);
+  return scroller;
+}
+
 describe("folder sidebar tree", () => {
   const harness = createFolderSidebarHarness();
 
   beforeEach(() => harness.setup());
   afterEach(() => {
     document.documentElement.removeAttribute("data-reduce-motion");
+    document.documentElement.style.removeProperty("--ds-duration-snap");
+    document.documentElement.style.removeProperty("--ds-duration-medium");
     return harness.cleanup();
   });
 
@@ -342,6 +511,7 @@ describe("folder sidebar tree", () => {
       "recentlyUsed",
       "random",
       "splitPosts",
+      "notes",
       "trash",
     ]);
   });
@@ -399,6 +569,7 @@ describe("folder sidebar tree", () => {
       "recentlyUsed",
       "random",
       "splitPosts",
+      "notes",
       "trash",
     ]);
     // Chromium serializes dnd-kit's "transform 0ms linear" without the zero duration.
@@ -643,7 +814,7 @@ describe("folder sidebar tree", () => {
     await settleSidebarLayout(harness);
     const parent = sortableRow(harness.button("Travel"));
     const zulu = sortableRow(harness.button("Zulu"));
-    const parentBefore = parent.getBoundingClientRect().top;
+    const parentBottom = parent.getBoundingClientRect().bottom;
     const zuluBefore = zulu.getBoundingClientRect().top;
 
     await act(async () => harness.iconButton("Expand Travel").click());
@@ -655,7 +826,7 @@ describe("folder sidebar tree", () => {
     folderAnimation(zuluAfter, "pond-folder-row-move");
     const tickets = sortableRow(harness.button("Tickets"));
     expect(
-      Math.abs(tickets.getBoundingClientRect().top - parentBefore),
+      Math.abs(tickets.getBoundingClientRect().top - parentBottom),
     ).toBeLessThan(1);
     folderAnimation(tickets, "pond-folder-row-enter");
 
@@ -779,7 +950,7 @@ describe("folder sidebar tree", () => {
       folders: [
         folder("Travel"),
         folder("Europe", "Travel"),
-        folder("Notes", "Europe"),
+        folder("Journal", "Europe"),
         folder("Zulu"),
       ],
     });
@@ -795,7 +966,7 @@ describe("folder sidebar tree", () => {
       "pond-folder-row-enter",
     );
     folderAnimation(
-      sortableRow(harness.button("Notes")),
+      sortableRow(harness.button("Journal")),
       "pond-folder-row-enter",
     );
     folderAnimation(
@@ -836,6 +1007,10 @@ describe("folder sidebar tree", () => {
     if (!clone) throw new Error("Missing Tickets exit snapshot");
     expect(clone.getAttribute("aria-hidden")).toBe("true");
     expect(clone.hasAttribute("inert")).toBe(true);
+    // The app's reset positions every element, so an unstyled layer would sit below the list.
+    const layer = clone.parentElement;
+    if (!layer) throw new Error("Missing exit layer");
+    expect(getComputedStyle(layer).position).toBe("absolute");
     expect(
       Math.abs(clone.getBoundingClientRect().top - ticketsBefore),
     ).toBeLessThan(1);
@@ -850,6 +1025,96 @@ describe("folder sidebar tree", () => {
         ),
       ).toBeLessThan(1);
     });
+  });
+
+  it.each([
+    { position: "above another folder", after: [folder("Zulu")] },
+    { position: "at the end of the list", after: [] },
+  ])(
+    "never draws rows over each other while toggling a folder $position",
+    async ({ after }) => {
+      harness.set({
+        folders: [
+          folder("Travel"),
+          ...Array.from({ length: 7 }, (_, index) =>
+            folder(`Ticket ${index}`, "Travel"),
+          ),
+          ...after,
+        ],
+      });
+      localStorage.setItem(
+        "pond:collapsed-folders",
+        JSON.stringify(["Travel"]),
+      );
+      await folders.refresh();
+      await harness.mount();
+      await settleSidebarLayout(harness);
+
+      await act(async () => harness.iconButton("Expand Travel").click());
+      for (let index = 0; index < 7; index++) {
+        folderAnimation(
+          sortableRow(harness.button(`Ticket ${index}`)),
+          "pond-folder-row-enter",
+        );
+      }
+      expect(document.querySelectorAll("[data-folder-pushed]")).toHaveLength(0);
+      expectNoOverlapThroughMotion();
+      advanceFolderMotion(60);
+      await act(async () => harness.iconButton("Collapse Travel").click());
+      expectNoOverlapThroughMotion();
+      advanceFolderMotion(60);
+      await act(async () => harness.iconButton("Expand Travel").click());
+      expectNoOverlapThroughMotion();
+    },
+  );
+
+  it("never draws rows over each other when a second folder is toggled mid-animation", async () => {
+    harness.set({
+      folders: [
+        folder("Alpha"),
+        folder("Alpha One", "Alpha"),
+        folder("Alpha Two", "Alpha"),
+        folder("Travel"),
+        folder("Tickets", "Travel"),
+        folder("Receipts", "Travel"),
+        folder("Zulu"),
+      ],
+    });
+    localStorage.setItem(
+      "pond:collapsed-folders",
+      JSON.stringify(["Alpha", "Travel"]),
+    );
+    await folders.refresh();
+    await harness.mount();
+    await settleSidebarLayout(harness);
+
+    await act(async () => harness.iconButton("Expand Travel").click());
+    advanceFolderMotion(60);
+    await act(async () => harness.iconButton("Expand Alpha").click());
+    expectNoOverlapThroughMotion();
+    advanceFolderMotion(60);
+    await act(async () => harness.iconButton("Collapse Travel").click());
+    expectNoOverlapThroughMotion();
+    advanceFolderMotion(60);
+    await act(async () => harness.iconButton("Collapse Alpha").click());
+    expectNoOverlapThroughMotion();
+  });
+
+  it("runs at full length when the duration token is minified to seconds", async () => {
+    document.documentElement.style.setProperty("--ds-duration-snap", ".15s");
+    harness.set({ folders: [folder("Travel"), folder("Tickets", "Travel")] });
+    localStorage.setItem("pond:collapsed-folders", JSON.stringify(["Travel"]));
+    await folders.refresh();
+    await harness.mount();
+    await settleSidebarLayout(harness);
+
+    await act(async () => harness.iconButton("Expand Travel").click());
+
+    const enter = folderAnimation(
+      sortableRow(harness.button("Tickets")),
+      "pond-folder-row-enter",
+    );
+    expect(enter.effect?.getTiming().duration).toBe(150);
   });
 
   it("redirects expansion and collapse when toggled mid-animation", async () => {
@@ -889,6 +1154,117 @@ describe("folder sidebar tree", () => {
     });
   });
 
+  describe("while the list overflows", () => {
+    it.each([
+      { position: "the bottom", above: 20, fromBottom: 0, name: "Travel" },
+      {
+        position: "near the bottom",
+        above: 20,
+        fromBottom: 60,
+        name: "Travel",
+      },
+      { position: "near the top", above: 2, fromBottom: 0, name: "Travel" },
+      { position: "a nested folder", above: 20, fromBottom: 0, name: "Europe" },
+      {
+        position: "the end of the list",
+        above: 20,
+        fromBottom: 0,
+        name: "Travel",
+        below: 0,
+      },
+    ])(
+      "moves every row one way when a folder toggles at $position",
+      async ({ above, fromBottom, name, below }) => {
+        const scroller = await mountOverflowing(
+          harness,
+          above,
+          fromBottom,
+          below,
+        );
+        const ids = [name, "Work"];
+
+        const collapse = await traceToggle(ids, () =>
+          harness.iconButton(`Collapse ${name}`).click(),
+        );
+        expectOneWay(collapse, 0, 1);
+        expectOneWay(collapse, 1, -1);
+
+        const scrollTop = scroller.scrollTop;
+        const expand = await traceToggle(ids, () =>
+          harness.iconButton(`Expand ${name}`).click(),
+        );
+        expect(scroller.scrollTop).toBe(scrollTop);
+        expectOneWay(expand, 0, 1);
+        expectOneWay(expand, 0, -1);
+        expectOneWay(expand, 1, 1);
+      },
+    );
+
+    it("continues from the painted rows when toggled again mid-animation", async () => {
+      await mountOverflowing(harness, 20, 0);
+      const ids = ["Above 19", "Travel", "Work", "Below 5"];
+      await holdAnimationClock();
+      try {
+        for (const label of [
+          "Collapse Travel",
+          "Collapse Work",
+          "Expand Travel",
+          "Expand Work",
+        ]) {
+          const before = ids.map(rowTop);
+          await act(async () => harness.iconButton(label).click());
+          pauseFolderMotion();
+          await framePainted();
+          for (const [index, id] of ids.entries()) {
+            expect(
+              Math.abs(rowTop(id) - (before[index] ?? Number.NaN)),
+              `${id} after ${label}`,
+            ).toBeLessThan(1);
+          }
+          advanceFolderMotion(0.4 * HELD_DURATION_MS);
+          await framePainted();
+        }
+      } finally {
+        await releaseAnimationClock();
+      }
+    });
+
+    it("settles at once when reduced motion is set", async () => {
+      const scroller = await mountOverflowing(harness, 20, 0);
+      document.documentElement.dataset.reduceMotion = "true";
+      await act(async () => harness.iconButton("Collapse Travel").click());
+      const settled = [rowTop("Travel"), rowTop("Work"), scroller.scrollTop];
+      for (let frame = 0; frame < 20; frame++) {
+        await framePainted();
+        expect([rowTop("Travel"), rowTop("Work"), scroller.scrollTop]).toEqual(
+          settled,
+        );
+      }
+    });
+
+    it("still eases the scroll when a folder collapses from the keyboard", async () => {
+      const scroller = await mountOverflowing(harness, 20, 0);
+      document.documentElement.style.setProperty(
+        "--ds-duration-medium",
+        `${HELD_DURATION_MS}ms`,
+      );
+      const before = scroller.scrollTop;
+      const travel = harness.button("Travel");
+      await act(async () => travel.focus({ preventScroll: true }));
+      scroller.scrollTop = before;
+      await framePainted();
+      await act(async () => userEvent.keyboard("{ArrowLeft}"));
+      expect(liveSortableRow("Europe")).toBeNull();
+      await framePainted();
+      const settled = before - 6 * FOLDER_ROW_SLOT;
+      expect(scroller.scrollTop).toBeGreaterThan(settled);
+      for (const animation of scroller.getAnimations({ subtree: true })) {
+        animation.finish();
+      }
+      await vi.waitFor(() => expect(scroller.scrollTop).toBe(settled));
+    });
+  });
+
   it("uses opacity without positional movement when reduced motion is set", async () => {
     harness.set({
       folders: [
@@ -922,6 +1298,10 @@ describe("folder sidebar tree", () => {
     ).toBe(false);
     const tickets = sortableRow(harness.button("Tickets"));
     folderAnimation(tickets, "pond-folder-row-enter");
+    expect(getComputedStyle(tickets).clipPath).toBe("none");
+
+    await act(async () => harness.iconButton("Collapse Travel").click());
+    expect(exitClone("Tickets")).toBeNull();
   });
 
   it("keeps keyboard-driven expansion instant", async () => {
@@ -1197,7 +1577,7 @@ describe("folder sidebar tree", () => {
       folders: [
         folder("Travel"),
         folder("Europe", "Travel"),
-        folder("Notes", "Europe"),
+        folder("Journal", "Europe"),
       ],
     });
     localStorage.setItem(
@@ -1209,17 +1589,17 @@ describe("folder sidebar tree", () => {
     expect(() => harness.button("Europe")).toThrow(
       "Missing sidebar button: Europe",
     );
-    expect(() => harness.button("Notes")).toThrow(
-      "Missing sidebar button: Notes",
+    expect(() => harness.button("Journal")).toThrow(
+      "Missing sidebar button: Journal",
     );
 
-    await act(async () => folders.startEditing("Notes"));
+    await act(async () => folders.startEditing("Journal"));
 
     await vi.waitFor(() => {
       const input = harness.host.querySelector<HTMLInputElement>(
         'input[aria-label="Folder name"]',
       );
-      expect(input?.value).toBe("Notes");
+      expect(input?.value).toBe("Journal");
       expect(document.activeElement).toBe(input);
     });
     expect(
@@ -1265,6 +1645,7 @@ describe("folder sidebar tree", () => {
         recentlyAdded: 0,
         recentlyUsed: 0,
         splitPosts: 0,
+        notes: 0,
         trash: 0,
         inbox: 0,
         inboxSnoozed: 0,
@@ -1315,6 +1696,7 @@ describe("folder sidebar tree", () => {
         recentlyAdded: 0,
         recentlyUsed: 0,
         splitPosts: 0,
+        notes: 0,
         trash: 0,
         inbox: 0,
         inboxSnoozed: 0,

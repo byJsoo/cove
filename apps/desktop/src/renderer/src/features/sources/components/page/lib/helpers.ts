@@ -6,7 +6,7 @@ import {
 import { cardModel } from "@/features/sources/components/sync-monitor/lib/helpers";
 import type { CardModel } from "@/features/sources/components/sync-monitor/lib/helpers";
 import type { AccountRow } from "@/features/sources/hooks/use-accounts";
-import { watchedFolderName } from "@/features/sources/hooks/use-watched-folder";
+import { watchedFolderTitle } from "@/features/sources/hooks/use-watched-folder";
 import type { WatchedFolderStatus } from "@/features/sources/hooks/use-watched-folder";
 import type { WatchRow } from "@/features/sources/hooks/use-watches";
 import { getSourceDef } from "@/features/sources/lib/registry";
@@ -51,18 +51,15 @@ function typeLabel(entry: RemoteSourceEntry): string {
   return kind.charAt(0).toUpperCase() + kind.slice(1);
 }
 
-export function toFolderTableRow(
-  status: WatchedFolderStatus,
-): SourceTableRow | null {
-  if (!status.path) return null;
+export function toFolderTableRow(status: WatchedFolderStatus): SourceTableRow {
   const imported = status.history.filter((item) => item.ok);
   const lastMs = imported[0]?.at ?? status.history[0]?.at ?? null;
   const statusId: SourceStatusId = status.enabled ? "active" : "paused";
   return {
-    id: `folder:${status.path}`,
+    id: `folder:${status.id}`,
     kind: "folder",
     source: null,
-    name: watchedFolderName(status.path),
+    name: watchedFolderTitle(status),
     handle: null,
     avatarUrl: null,
     items: imported.length,

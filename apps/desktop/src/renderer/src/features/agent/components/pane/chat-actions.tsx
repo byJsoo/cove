@@ -1,10 +1,18 @@
-import { IconBroom, IconCopy, IconDots, IconDownload } from "@pond/icons";
+import {
+  IconBook,
+  IconBroom,
+  IconCopy,
+  IconDots,
+  IconDownload,
+  IconNotebook,
+} from "@pond/icons";
 import { Dialog, Menu, Tooltip } from "@pond/ui";
 import type { MenuItemSpec } from "@pond/ui";
 import type { AssistantMessage } from "@shared/assistant";
 import { conversationMarkdown } from "@shared/conversation-markdown";
 import { DEFAULT_FISH_NAME } from "@shared/fish-contracts";
 import { fishPaneItems, useFish } from "@/features/fish";
+import { openMemory } from "@/features/memory";
 import { errorCopy } from "@/shared/lib/error-copy";
 import { notify } from "@/shared/lib/toast";
 import { assistant, useAssistant } from "../../state/assistant";
@@ -19,6 +27,8 @@ export function FishChatActions() {
       messages={state.messages}
       disabled={state.busy || state.loading}
       items={target ? fishPaneItems(target) : undefined}
+      onSetUpMemory={() => void assistant.startMemorySetup()}
+      onOpenMemory={openMemory}
     />
   );
 }
@@ -29,12 +39,18 @@ export function ChatActions({
   messages,
   disabled,
   items = [],
+  onSetUpMemory,
+  onOpenMemory,
 }: {
   chatId: string | null;
   title: string | null;
   messages: Array<AssistantMessage>;
   disabled: boolean;
   items?: Array<MenuItemSpec>;
+  /** Fish chats only: starts a chat that drafts your memory files. */
+  onSetUpMemory?: () => void;
+  /** Fish chats only: opens every memory with the Saves and chats behind it. */
+  onOpenMemory?: () => void;
 }) {
   async function transfer(kind: "copy" | "export") {
     if (!chatId) return;
@@ -77,6 +93,28 @@ export function ChatActions({
           <Menu.Popup>
             <Menu.Items
               items={[
+                ...(onSetUpMemory
+                  ? [
+                      {
+                        label: "Set Up Memory",
+                        icon: <IconNotebook />,
+                        disabled,
+                        onClick: onSetUpMemory,
+                      },
+                    ]
+                  : []),
+                ...(onOpenMemory
+                  ? [
+                      {
+                        label: "Open Memory",
+                        icon: <IconBook />,
+                        onClick: onOpenMemory,
+                      },
+                    ]
+                  : []),
+                ...(onSetUpMemory || onOpenMemory
+                  ? [{ type: "separator" } as const]
+                  : []),
                 {
                   label: "Copy Conversation",
                   icon: <IconCopy />,

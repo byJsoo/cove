@@ -16,6 +16,7 @@ export const SORT_OPTIONS: Array<{ value: SortKey; label: string }> = [
   { value: "random", label: "Random" },
   { value: "savedAt", label: "Date Saved" },
   { value: "createdAt", label: "Date Added" },
+  { value: "editedAt", label: "Date Edited" },
   { value: "publishedAt", label: "Date Published" },
   { value: "title", label: "Title" },
   { value: "type", label: "Type" },

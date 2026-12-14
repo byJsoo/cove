@@ -12,6 +12,7 @@ import type { Db } from "../db";
 import { prepareManualOrder } from "../lib/folder-order";
 import { PondError } from "../lib/pond-error";
 import { compileKeywordWhere } from "./keyword-query";
+import { noteSaveWhere } from "./note-saves";
 
 export function librarySortColumn(
   key = "savedAt",
@@ -24,6 +25,10 @@ export function librarySortColumn(
       return sql`pond_manual_rank(${options.orderKey ?? ""}, ${saves.id})`;
     case "createdAt":
       return saves.createdAt;
+    case "deletedAt":
+      return saves.deletedAt;
+    case "editedAt":
+      return sql`coalesce(${saves.editedAt}, ${saves.createdAt})`;
     case "publishedAt":
       return saves.publishedAt;
     case "title":
@@ -85,10 +90,13 @@ export function libraryQueryWhere(
       ? sql`lower(${saves.source}) = ${scope.source.toLowerCase()}`
       : undefined,
     scope.untagged ? sql`json_array_length(${saves.tags}) = 0` : undefined,
-    // Member test as a one-shot semi-join (id in derived set), not a per-row
-    // exists: the exists re-evaluates the N-folder `in` for every save row,
-    // which measured ~3.8 s for a 4,716-folder descendant set. Deriving the
-    // member save ids once and matching `id` against that set is ~13 ms.
+    scope.notes ? noteSaveWhere() : undefined,
+    /**
+     * Member test as a one-shot semi-join (id in derived set), not a per-row
+     * exists: the exists re-evaluates the N-folder `in` for every save row,
+     * which measured ~3.8 s for a 4,716-folder descendant set. Deriving the
+     * member save ids once and matching `id` against that set is ~13 ms.
+     */
     scope.folderIds
       ? sql`${saves.id} in (select sf.save_id from save_folders sf where sf.folder_id in (select value from json_each(${JSON.stringify(scope.folderIds)})))`
       : undefined,

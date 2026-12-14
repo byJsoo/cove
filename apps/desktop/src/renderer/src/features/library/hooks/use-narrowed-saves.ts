@@ -85,15 +85,23 @@ export function useNarrowedSaves(mode: SaveListMode, sourceFilter: string) {
   const searchEverywhere = searchScope === "all" && keywords.trim().length > 0;
   const recentlyAdded = !searchEverywhere && mode === "recentlyAdded";
   const postKey = !searchEverywhere && nav.kind === "post" ? nav.key : null;
-  const ascending = postKey !== null || (!recentlyAdded && sortDir === "asc");
-  // A visit rewrites recents for every collection. Only Recents queries by those ids.
+  /** Random shuffles on its own seed, so entering it never rewrites the sort every other destination shares. */
+  const shuffled = !searchEverywhere && nav.kind === "random";
+  /** Trash lists the last Save deleted first, so a Save saved long ago is still on top right after it goes. */
+  const trash = mode === "trash";
+  const ascending =
+    !trash &&
+    (postKey !== null || shuffled || (!recentlyAdded && sortDir === "asc"));
+  /** A visit rewrites recents for every collection. Only Recents queries by those ids. */
   const recentSaveIds = useMemo(
     () => (mode === "recents" ? recents.map((entry) => entry.saveId) : null),
     [mode, recents],
   );
-  // Hold the 7-day boundary while Recently Added stays open. Sampling the clock
-  // again when a Save opens would change the query, clear the page, and the
-  // preview would read that empty page as the Save leaving.
+  /**
+   * Hold the 7-day boundary while Recently Added stays open. Sampling the clock
+   * again when a Save opens would change the query, clear the page, and the
+   * preview would read that empty page as the Save leaving.
+   */
   const [addedSince, setAddedSince] = useState<number | null>(null);
   if (recentlyAdded && addedSince === null) setAddedSince(recentlyAddedSince());
   else if (!recentlyAdded && addedSince !== null) setAddedSince(null);
@@ -105,6 +113,22 @@ export function useNarrowedSaves(mode: SaveListMode, sourceFilter: string) {
       );
     }
   }, [folderId, folderViews, viewsReady]);
+  /**
+   * Keyed by the ids, not the folder list: any folder or membership change makes a new list,
+   * which would cancel the page in flight and reload every loaded page.
+   */
+  const folderScopeKey =
+    !searchEverywhere && nav.kind === "folder"
+      ? [
+          ...(includeSubfolders
+            ? descendantFolderIds(nav.id, folders)
+            : [nav.id]),
+        ].join("\n")
+      : null;
+  const folderScope = useMemo(
+    () => (folderScopeKey === null ? undefined : folderScopeKey.split("\n")),
+    [folderScopeKey],
+  );
   const request = useMemo<LibraryQueryRequest>(
     () => ({
       query: postKey
@@ -115,29 +139,31 @@ export function useNarrowedSaves(mode: SaveListMode, sourceFilter: string) {
         : query,
       keywords,
       keywordScopes: keywordScopesFromPrefs(searchPrefs.scopes),
-      sortKey: recentlyAdded ? "savedAt" : postKey ? "post" : sortKey,
+      sortKey: trash
+        ? "deletedAt"
+        : recentlyAdded
+          ? "savedAt"
+          : postKey
+            ? "post"
+            : shuffled
+              ? "random"
+              : sortKey,
       randomSeed,
       orderFolderId: searchEverywhere ? undefined : (folderId ?? undefined),
       sortDir: ascending ? "asc" : "desc",
       scope: {
         savedSince:
           recentlyAdded && addedSince !== null ? addedSince : undefined,
-        deletedOnly: mode === "trash",
+        deletedOnly: trash,
         source: searchEverywhere ? undefined : sourceFilter || undefined,
         untagged: !searchEverywhere && mode === "untagged",
+        notes: !searchEverywhere && mode === "notes",
         uncategorized: !searchEverywhere && nav.kind === "uncategorized",
         inbox:
           !searchEverywhere && nav.kind === "inbox"
             ? inboxScope(nav)
             : undefined,
-        folderIds:
-          !searchEverywhere && nav.kind === "folder"
-            ? [
-                ...(includeSubfolders
-                  ? descendantFolderIds(nav.id, folders)
-                  : [nav.id]),
-              ]
-            : undefined,
+        folderIds: folderScope,
         tag: !searchEverywhere && nav.kind === "tag" ? nav.name : undefined,
         saveIds:
           !searchEverywhere && mode === "recents"
@@ -150,8 +176,10 @@ export function useNarrowedSaves(mode: SaveListMode, sourceFilter: string) {
       keywords,
       searchPrefs.scopes,
       searchEverywhere,
+      trash,
       recentlyAdded,
       postKey,
+      shuffled,
       sortKey,
       randomSeed,
       folderId,
@@ -159,8 +187,7 @@ export function useNarrowedSaves(mode: SaveListMode, sourceFilter: string) {
       mode,
       sourceFilter,
       nav,
-      includeSubfolders,
-      folders,
+      folderScope,
       recentSaveIds,
       addedSince,
     ],

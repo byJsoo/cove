@@ -10,6 +10,7 @@ import {
   selection,
 } from "@/features/saves/navigation";
 import { findScrollParent } from "@/shared/lib/dom";
+import { edgeScrollStep } from "@/shared/lib/edge-scroll";
 
 interface Rectangle {
   left: number;
@@ -18,38 +19,13 @@ interface Rectangle {
   height: number;
 }
 
-const EDGE_SCROLL_ZONE = 36;
-const EDGE_SCROLL_SPEED_PER_PIXEL = 36;
-const MAX_EDGE_SCROLL_SPEED = 1800;
-/** A hitched frame is animation catch-up, not extra drag distance. */
-const MAX_SCROLL_FRAME_MS = 50;
+export { edgeScrollStep };
 
-function edgeScrollSpeed(distance: number): number {
-  return Math.min(
-    MAX_EDGE_SCROLL_SPEED,
-    distance * EDGE_SCROLL_SPEED_PER_PIXEL,
-  );
-}
-
-export function edgeScrollStep({
-  pointerY,
-  viewport,
-  elapsedMs,
-}: {
-  pointerY: number;
-  viewport: { top: number; bottom: number };
-  elapsedMs: number;
-}): number {
-  const topDistance = viewport.top + EDGE_SCROLL_ZONE - pointerY;
-  const bottomDistance = pointerY - (viewport.bottom - EDGE_SCROLL_ZONE);
-  const velocity =
-    topDistance > 0
-      ? -edgeScrollSpeed(topDistance)
-      : bottomDistance > 0
-        ? edgeScrollSpeed(bottomDistance)
-        : 0;
-  const frameMs = Math.min(MAX_SCROLL_FRAME_MS, Math.max(0, elapsedMs));
-  return (velocity * frameMs) / 1000;
+function sameOrder(
+  a: ReadonlyArray<string>,
+  b: ReadonlyArray<string> | null,
+): boolean {
+  return b !== null && a.length === b.length && a.every((id, i) => id === b[i]);
 }
 
 export function useRectangleSelection() {
@@ -82,6 +58,7 @@ export function useRectangleSelection() {
     };
     let pointer = { x: event.clientX, y: event.clientY };
     let dragging = false;
+    let lastHits: ReadonlyArray<string> | null = null;
     let stopped = false;
     let frame = 0;
     let lastFrame = performance.now();
@@ -105,11 +82,15 @@ export function useRectangleSelection() {
         height: Math.abs(end.y - start.y),
       };
       const hits = resultNavigation.intersecting(area);
-      selection.set(additive ? new Set([...original, ...hits]) : hits);
-      const cursor = hits.at(-1) ?? (additive ? originalCursor : null);
-      selection.setCursor(cursor);
-      primarySelection.set(cursor);
-      if (hits[0]) selection.setAnchor(hits[0]);
+      /** Most pointer moves cross no card edge; the selection stores only change when the hit set does. */
+      if (!sameOrder(hits, lastHits)) {
+        lastHits = hits;
+        selection.set(additive ? new Set([...original, ...hits]) : hits);
+        const cursor = hits.at(-1) ?? (additive ? originalCursor : null);
+        selection.setCursor(cursor);
+        primarySelection.set(cursor);
+        if (hits[0]) selection.setAnchor(hits[0]);
+      }
       const viewportBounds = parent.getBoundingClientRect();
       const top = Math.max(viewportBounds.top, area.top + rect.top);
       const bottom = Math.min(

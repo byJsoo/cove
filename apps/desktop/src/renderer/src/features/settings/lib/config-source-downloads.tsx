@@ -1,7 +1,11 @@
 import { sourceLabel } from "@pond/schema/sources";
 import type { ExternalSource } from "@pond/schema/sources";
 import type { SectionConfig } from "@/features/settings/components/engine";
-import { useSourceCustomBinding } from "@/features/settings/components/sections/downloads";
+import {
+  downloadsLoadFailed,
+  downloadsLoadFailedGroup,
+  useSourceCustomBinding,
+} from "@/features/settings/components/sections/downloads";
 import { imageDownloadGroups } from "@/features/settings/lib/config-images";
 import { videoDownloadGroups } from "@/features/settings/lib/config-videos";
 import { sourceDownloadControls } from "@/features/settings/lib/download-sources";
@@ -18,7 +22,7 @@ export function sourceDownloadsSection(source: ExternalSource): SectionConfig {
   const useCustom = () => useSourceCustomBinding(source);
   return {
     title: label,
-    description: `${downloadKinds(images, videos)} downloads for saves from ${label}.`,
+    description: `${downloadKinds(images, videos)} downloads for Saves from ${label}.`,
     keywords: [
       "downloads",
       "harvesting",
@@ -27,7 +31,9 @@ export function sourceDownloadsSection(source: ExternalSource): SectionConfig {
       label,
     ],
     groups: [
+      downloadsLoadFailedGroup,
       group.with(useCustom, {
+        visible: (v) => !downloadsLoadFailed(v),
         items: [
           {
             control: "switch",

@@ -1,3 +1,4 @@
+import { clamp } from "@shared/math";
 import { debounce } from "@tanstack/pacer";
 import { useSelector } from "@tanstack/react-store";
 import { Store } from "@tanstack/store";
@@ -8,9 +9,9 @@ import type {
   MediaPickOptions,
   MediaUnit,
 } from "@/features/saves/lib/media/units";
+import { isNoteSave } from "@/features/saves/lib/text";
 import type { Save } from "@/features/saves/types";
 import { libraryScopedKey } from "@/shared/lib/library-scope";
-import { clamp } from "@/shared/lib/math";
 
 const MIN_RATIO = 0.4;
 const MAX_RATIO = 2.5;
@@ -19,6 +20,8 @@ const BURST_DEBOUNCE_MS = 120;
 const BURST_WINDOW_MS = 50;
 const SOFT_MIN_DELTA = 0.03;
 const HARD_MIN_DELTA = 0.001;
+/** A thumbnail's rounded pixel box drifts from the Save's stored dims by about this much, which no card shows. */
+const STORED_MATCH_DELTA = 0.01;
 
 const MASONRY_ASPECT_CACHE_KEY = libraryScopedKey("pond:aspects:v4");
 const PERSIST_DEBOUNCE_MS = 800;
@@ -58,6 +61,12 @@ function measuredKey(saveId: string, coverKey: string): string {
   return coverKey ? `${saveId}:${coverKey}` : saveId;
 }
 
+/** A card's pixel size, unknown when neither the file nor the Save records one. */
+interface AspectDims {
+  w: number | null;
+  h: number | null;
+}
+
 /**
  * Video cards use stream/save dims only so a mismatched platform thumb cannot reshape the masonry.
  * @remarks YouTube Shorts thumbs are often 16:9 while the video is 9:16.
@@ -66,7 +75,8 @@ export function aspectDimsFor(
   save: Save,
   opts: MediaPickOptions = {},
   unit = pickCardUnit(save, opts),
-): { w: number | null; h: number | null } {
+): AspectDims {
+  if (isNoteCard(save)) return { w: null, h: null };
   const files = save.files ?? [];
   const primary = unit
     ? (files.find((f) => f.path === unit.key) ?? null)
@@ -139,15 +149,24 @@ function hydrateFromStorage(): void {
   }
 }
 
+function writeMeasured(): void {
+  if (!("localStorage" in globalThis)) return;
+  try {
+    const obj: Record<string, number> = {};
+    for (const [id, ratio] of measuredAspects) obj[id] = ratio;
+    localStorage.setItem(MASONRY_ASPECT_CACHE_KEY, JSON.stringify(obj));
+  } catch {
+    /** Storage can be full or blocked; measured aspects still apply for this session. */
+  }
+}
+
+/** Serialising up to 5,000 entries waits for an idle moment, so it never lands inside a scroll frame. */
 const persistSoon = debounce(
   () => {
-    if (!("localStorage" in globalThis)) return;
-    try {
-      const obj: Record<string, number> = {};
-      for (const [id, ratio] of measuredAspects) obj[id] = ratio;
-      localStorage.setItem(MASONRY_ASPECT_CACHE_KEY, JSON.stringify(obj));
-    } catch {
-      /** Storage can be full or blocked; measured aspects still apply for this session. */
+    if ("requestIdleCallback" in globalThis) {
+      requestIdleCallback(writeMeasured, { timeout: PERSIST_DEBOUNCE_MS * 4 });
+    } else {
+      writeMeasured();
     }
   },
   { wait: PERSIST_DEBOUNCE_MS },
@@ -163,7 +182,15 @@ export function layoutAspectFor(
   return orientAspectRatio(aspectFor(save, opts), save.rotate);
 }
 
+/** A Note's card is a portrait A4 page, whatever its length or pictures. */
+const NOTE_ASPECT = 1 / Math.SQRT2;
+
+function isNoteCard(save: Save): boolean {
+  return save.mediaType?.toLowerCase() === "text" && isNoteSave(save);
+}
+
 export function aspectFor(save: Save, opts: MediaPickOptions = {}): number {
+  if (isNoteCard(save)) return NOTE_ASPECT;
   const coverKey = coverKeyForSave(save, opts);
   const key = measuredKey(save.id, coverKey);
   const measured = measuredAspects.get(key);
@@ -220,16 +247,25 @@ function schedule() {
   rafScheduled = requestAnimationFrame(flush);
 }
 
+/** `stored` is the ratio of the Save's stored dims, which the card already uses until a measurement lands. */
 export function recordAspect(
   saveId: string,
   w: number,
   h: number,
-  opts: { soft?: boolean; coverKey?: string } = {},
+  opts: { soft?: boolean; coverKey?: string; stored?: number } = {},
 ): void {
   if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) return;
   const ratio = clampRatio(w, h);
   const key = measuredKey(saveId, opts.coverKey ?? "");
   const prev = measuredAspects.get(key);
+  /** A first measurement that matches the stored dims would re-lay out every card for no visible change. */
+  if (
+    prev === undefined &&
+    opts.stored !== undefined &&
+    Math.abs(opts.stored - ratio) < STORED_MATCH_DELTA
+  ) {
+    return;
+  }
   const minDelta = opts.soft ? SOFT_MIN_DELTA : HARD_MIN_DELTA;
   if (prev !== undefined && Math.abs(prev - ratio) < minDelta) return;
   touchMeasured(key, ratio);
@@ -239,4 +275,16 @@ export function recordAspect(
 
 export function useAspectVersion(enabled = true): number {
   return useSelector(versionStore, (version) => (enabled ? version : 0));
+}
+
+/** One card's aspect, so a measurement re-renders only the card it changes rather than every mounted card. */
+export function useCardAspect(
+  save: Save,
+  opts: MediaPickOptions,
+  enabled = true,
+): number {
+  const observed = useSelector(versionStore, () =>
+    enabled ? aspectFor(save, opts) : 0,
+  );
+  return enabled ? observed : aspectFor(save, opts);
 }

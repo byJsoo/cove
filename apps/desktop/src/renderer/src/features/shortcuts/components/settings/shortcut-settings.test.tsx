@@ -3,7 +3,7 @@ import type { Prefs } from "@pond/schema";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it } from "vitest";
-import { getPrefsSnapshot } from "@/shared/state/prefs";
+import { getPrefsSnapshot, savePrefsSection } from "@/shared/state/prefs";
 import { bridge } from "@/shared/test/pond-bridge";
 import { ShortcutSettings } from "./";
 
@@ -50,7 +50,7 @@ it("shows editable shortcuts without profile controls or explanatory copy", asyn
     expect(globalHeading?.parentElement?.textContent).toContain("Show Pond");
     expect(host.textContent).toContain("Navigate (");
     const control = host.querySelector<HTMLInputElement>(
-      'input[aria-label="Change Show Pond shortcut"]',
+      'input[aria-label="Change Show Pond Shortcut"]',
     );
     if (!control) throw Error("Missing summon shortcut control");
     await act(async () => control.click());
@@ -97,11 +97,11 @@ it("records keys for the unbound ring shortcut and clears it back to unbound", a
   const root = createRoot(host);
   const field = () =>
     host.querySelector<HTMLInputElement>(
-      'input[aria-label="Change Open File To Ring shortcut"]',
+      'input[aria-label="Change Open File To Ring Shortcut"]',
     );
   const clear = () =>
     host.querySelector<HTMLButtonElement>(
-      'button[aria-label="Clear Open File To Ring shortcut"]',
+      'button[aria-label="Clear Open File To Ring Shortcut"]',
     );
   try {
     await act(async () => root.render(<ShortcutSettings />));
@@ -128,13 +128,148 @@ it("records keys for the unbound ring shortcut and clears it back to unbound", a
     expect(field()?.value).not.toBe("");
     expect(clear()?.textContent).toBe("Clear");
     expect(
-      host.querySelector('button[aria-label="Reset Show Pond shortcut"]'),
+      host.querySelector('button[aria-label="Reset Show Pond Shortcut"]'),
     ).toBeNull();
     await act(async () => clear()?.click());
     await settle();
     expect(saved.at(-1)).toEqual({});
     expect(field()?.value).toBe("");
     expect(clear()).toBeNull();
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
+
+it("lets Tab leave a shortcut field without recording it", async () => {
+  const writes: Array<unknown> = [];
+  bridge.use({
+    query: {
+      "settings.getPrefs": () => DEFAULT_PREFS,
+      "settings.globalShortcutStatus": () => ({ enabled: true, errors: [] }),
+      "settings.setPrefs": (input) => {
+        writes.push(input);
+        return { ok: true, prefs: DEFAULT_PREFS };
+      },
+    },
+  });
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<ShortcutSettings />));
+    const control = host.querySelector<HTMLInputElement>(
+      'input[aria-label="Change Show Pond Shortcut"]',
+    );
+    if (!control) throw Error("Missing summon shortcut control");
+    const before = control.value;
+    await act(async () => control.focus());
+    expect(control.value).toBe("Press keys");
+
+    for (const shiftKey of [false, true]) {
+      await act(async () => control.click());
+      const tab = new KeyboardEvent("keydown", {
+        key: "Tab",
+        code: "Tab",
+        shiftKey,
+        bubbles: true,
+        cancelable: true,
+      });
+      await act(async () => control.dispatchEvent(tab));
+      expect(tab.defaultPrevented).toBe(false);
+      expect(control.value).toBe(before);
+    }
+
+    await act(async () => control.click());
+    expect(control.value).toBe("Press keys");
+    await act(async () => control.blur());
+    expect(control.value).toBe(before);
+    await settle();
+    expect(writes).toEqual([]);
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
+
+it("offers to swap a taken shortcut and saves both sides", async () => {
+  let prefs: Prefs = DEFAULT_PREFS;
+  const saved: Array<Prefs["shortcuts"]["overrides"]> = [];
+  bridge.use({
+    query: {
+      "settings.getPrefs": () => prefs,
+      "settings.globalShortcutStatus": () => ({ enabled: true, errors: [] }),
+      "settings.setPrefs": (input) => {
+        const overrides = input?.shortcuts?.overrides ?? {};
+        saved.push(overrides);
+        prefs = { ...prefs, shortcuts: { ...prefs.shortcuts, overrides } };
+        return { ok: true, prefs };
+      },
+    },
+  });
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const row = (id: string) =>
+    host.querySelector(`[id="setting-shortcuts-${id}"]`);
+  const swap = () =>
+    [...host.querySelectorAll("button")].find(
+      (button) => button.textContent === "Swap",
+    );
+  try {
+    await act(async () => root.render(<ShortcutSettings />));
+    const field = row("save.copy-image")?.querySelector("input");
+    if (!field) throw Error("Missing copy image shortcut control");
+    const copyUrl = row("save.copy-url")?.querySelector("input")?.value;
+    const copyImage = field.value;
+    await act(async () => field.click());
+    await act(async () =>
+      field.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "C",
+          code: "KeyC",
+          metaKey: true,
+          shiftKey: true,
+          bubbles: true,
+        }),
+      ),
+    );
+    expect(saved).toEqual([]);
+    expect(row("save.copy-image")?.textContent).toContain(
+      "Already used by Copy URL. Swap to give Copy URL",
+    );
+    await act(() =>
+      savePrefsSection("shortcuts", { overrides: { "save.open": "Alt+F12" } }),
+    );
+    await act(async () => swap()?.click());
+    await settle();
+    expect(saved.at(-1)).toEqual({
+      "save.open": "Alt+F12",
+      "save.copy-image": "Meta+Shift+C",
+      "save.copy-url": expect.any(String),
+    });
+    expect(field.value).toBe(copyUrl);
+    expect(row("save.copy-url")?.querySelector("input")?.value).toBe(copyImage);
+    expect(swap()).toBeUndefined();
+
+    const summon = row("app.summon")?.querySelector("input");
+    if (!summon) throw Error("Missing summon shortcut control");
+    await act(async () => summon.click());
+    await act(async () =>
+      summon.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "C",
+          code: "KeyC",
+          metaKey: true,
+          shiftKey: true,
+          bubbles: true,
+        }),
+      ),
+    );
+    expect(row("app.summon")?.textContent).toContain(
+      "Choose another shortcut.",
+    );
+    expect(swap()).toBeUndefined();
   } finally {
     await act(async () => root.unmount());
     host.remove();

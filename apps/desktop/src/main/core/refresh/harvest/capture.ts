@@ -3,14 +3,16 @@ import type { Capture } from "@pond/schema/raw";
 import { profileHandleFromUrl, sourceIdFromUrl } from "@pond/schema/sources";
 import type { ReportDownloadActivity } from "@shared/download-activity";
 import {
+  EmptyHarvestError,
   TerminalError,
   TransientError,
 } from "../../pipeline/extractors/errors";
+import type { PublicFetch } from "../../pipeline/request-pace";
 import { partitionForIngest } from "../../sync/accounts";
 import { harvestFailure, harvestUrl } from "../harvest-window/harvest";
 import type { HarvestArgs, HarvestResult } from "../harvest-window/harvest";
 import type { GithubGet, GithubPageReader } from "./github/api";
-import { fetchPinterestCapture, pinterestSessionGet } from "./pinterest/api";
+import { fetchPinterestCapture, readPinterestCapture } from "./pinterest/api";
 import type { PinterestCaptureResult, PinterestGet } from "./pinterest/api";
 import type { captureProfilePage } from "./profile-capture";
 
@@ -26,10 +28,7 @@ interface CaptureArgs {
 
 interface CaptureDeps {
   harvest?: (args: HarvestArgs) => Promise<HarvestResult>;
-  fetchPinterest?: (args: {
-    sourceId: string;
-    get?: PinterestGet;
-  }) => Promise<PinterestCaptureResult>;
+  request?: PublicFetch;
   anonymousGet?: PinterestGet;
   signedGet?: PinterestGet;
   githubGet?: GithubGet;
@@ -59,15 +58,15 @@ export async function captureFromSource(
       signal: args.signal,
     });
     /** A strict profile URL must never fall through into a source's post harvester. */
-    if (!capture) throw new TerminalError("profile harvest returned no data");
+    if (!capture)
+      throw new EmptyHarvestError("profile harvest returned no data");
     return capture;
   }
 
   const harvest = deps.harvest ?? harvestUrl;
-  const fetchPin = deps.fetchPinterest ?? fetchPinterestCapture;
 
   if (args.source === "pinterest" && args.sourceId) {
-    const recovered = await capturePinterestPin(args, deps, harvest, fetchPin);
+    const recovered = await capturePinterestPin(args, deps, harvest);
     if (recovered) return recovered;
   }
 
@@ -76,6 +75,7 @@ export async function captureFromSource(
     const result = await fetchArenaCapture({
       sourceId: args.sourceId,
       signal: args.signal,
+      request: deps.request,
     });
     if (result.ok) return result.capture;
     /** A Link block's Save URL is the page it links to; the page harvest reads the block. */
@@ -90,6 +90,7 @@ export async function captureFromSource(
     const result = await fetchSubstackCapture({
       sourceId: args.sourceId,
       accountId: args.accountId ?? null,
+      signal: args.signal,
     });
     if (result.ok) return result.capture;
   }
@@ -100,6 +101,7 @@ export async function captureFromSource(
       sourceId: args.sourceId,
       url: args.url,
       accountId: args.accountId ?? null,
+      signal: args.signal,
     });
     if (result.ok) return result.capture;
   }
@@ -109,6 +111,7 @@ export async function captureFromSource(
     const result = await fetchSaveeCapture({
       sourceId: args.sourceId,
       accountId: args.accountId ?? null,
+      signal: args.signal,
     });
     if (result.ok) return result.capture;
   }
@@ -118,6 +121,7 @@ export async function captureFromSource(
     const result = await fetchVimeoCapture({
       sourceId: args.sourceId,
       accountId: args.accountId ?? null,
+      signal: args.signal,
     });
     if (result.ok) return result.capture;
     if (result.reason === "not_found") {
@@ -131,6 +135,7 @@ export async function captureFromSource(
     const result = await fetchBlueskyCapture({
       sourceId: args.sourceId,
       url: args.url,
+      signal: args.signal,
     });
     if (result.ok) return result.capture;
     if (result.reason === "not_found") {
@@ -164,15 +169,14 @@ async function capturePinterestPin(
   args: CaptureArgs,
   deps: CaptureDeps,
   harvest: (args: HarvestArgs) => Promise<HarvestResult>,
-  fetchPin: (args: {
-    sourceId: string;
-    get?: PinterestGet;
-  }) => Promise<PinterestCaptureResult>,
 ): Promise<Capture | null> {
   const sourceId = args.sourceId;
   if (!sourceId) return null;
 
-  const anonymous = await fetchPin({ sourceId, get: deps.anonymousGet });
+  const { signal } = args;
+  const anonymous = deps.anonymousGet
+    ? await readPinterestCapture({ sourceId, get: deps.anonymousGet })
+    : await fetchPinterestCapture({ sourceId, signal, request: deps.request });
   if (anonymous.ok && hasMedia(anonymous.capture)) return anonymous.capture;
 
   const partition =
@@ -183,10 +187,9 @@ async function capturePinterestPin(
 
   let signed: PinterestCaptureResult | null = null;
   if (signedIn) {
-    signed = await fetchPin({
-      sourceId,
-      get: deps.signedGet ?? pinterestSessionGet(partition),
-    });
+    signed = deps.signedGet
+      ? await readPinterestCapture({ sourceId, get: deps.signedGet })
+      : await fetchPinterestCapture({ sourceId, partition, signal });
     if (signed.ok && hasMedia(signed.capture)) return signed.capture;
   }
 

@@ -42,7 +42,8 @@ export type HealthResolution =
   | "wait"
   | "user"
   | "trash"
-  | "download";
+  | "download"
+  | "refresh";
 
 export interface HealthEntry {
   id: string;
@@ -60,6 +61,8 @@ export interface HealthEntry {
   nextAttemptAt: number | null;
   repair: LibraryRepairKind | null;
   openable: boolean;
+  /** Replaces the generic next step when this entry needs its own instructions. */
+  nextStep?: string;
 }
 
 export interface HealthCategory {
@@ -94,7 +97,7 @@ export const STATUS_LABELS = {
   blocked: "Blocked",
   failed: "Failed",
   terminal: "Won't Retry",
-  damaged: "Needs Repair",
+  damaged: "Needs Attention",
   unverified: "Couldn't Verify",
   unchecked: "Not Checked",
 } satisfies Record<HealthStatus, string>;
@@ -106,6 +109,7 @@ export const RESOLUTION_LABELS = {
   user: "Needs you to fix it outside Pond.",
   trash: "Move it to Trash from this page.",
   download: "Download the video from this page.",
+  refresh: "Refresh it from this page.",
 } satisfies Record<HealthResolution, string>;
 
 /** Worst first, so a category takes the status of its most urgent entry. */
@@ -325,11 +329,46 @@ function fileCategories(input: HealthInput): Array<HealthCategory> {
       issues("eagle-previews"),
       count("eagle-previews"),
     ),
-    indexCategory(input),
+    indexCategory(
+      input,
+      new Set(issues("invalid-content").map((entry) => entry.saveId)),
+    ),
   ];
 }
 
-function indexCategory(input: HealthInput): HealthCategory {
+const INDEX_ENTRIES = {
+  missing: {
+    summary: "Save folder is gone from disk",
+    expected: "This Save's folder in the library.",
+    found: "The folder is gone.",
+    nextStep:
+      "Restore the folder from a backup, or open the Save and move it to Trash.",
+  },
+  unreadable: {
+    summary: "Stored record can't be read",
+    expected: "A stored record Pond can read.",
+    found: "info.json is missing or can't be parsed.",
+    nextStep:
+      "Restore the folder's info.json from a backup, then check the library again.",
+  },
+  orphan: {
+    summary: "Folder isn't in the library index",
+    expected: "Every Save folder listed in the library index.",
+    found: "This folder isn't in the index.",
+    nextStep: "Rescan Library adds the folder back to the index.",
+  },
+} as const;
+
+/** A folder outside the index has no Save to name it, so show the folder Finder shows. */
+function folderName(saveId: string): string {
+  return `${saveId}.info`;
+}
+
+/** `trashable` Saves already sit under Original Files with a Move to Trash action, so a missing folder isn't counted twice. */
+function indexCategory(
+  input: HealthInput,
+  trashable: ReadonlySet<string>,
+): HealthCategory {
   const check = input.overview?.check ?? null;
   const index = check?.index ?? null;
   const entry = (
@@ -338,43 +377,27 @@ function indexCategory(input: HealthInput): HealthCategory {
   ): HealthEntry => ({
     id: `index-${kind}:${saveId}`,
     saveId,
-    title: input.title(saveId) ?? saveId,
+    title:
+      (kind === "missing" ? input.title(saveId) : null) ?? folderName(saveId),
     status: "damaged",
     resolution: kind === "orphan" ? "repair" : "user",
-    summary:
-      kind === "orphan"
-        ? "Folder isn't in the library index"
-        : kind === "missing"
-          ? "Save folder is gone from disk"
-          : "Stored record can't be read",
-    expected:
-      kind === "orphan"
-        ? "Every Save folder listed in the library index."
-        : kind === "missing"
-          ? "This Save's folder in the library."
-          : "A stored record Pond can read.",
-    found:
-      kind === "orphan"
-        ? "This folder isn't in the index."
-        : kind === "missing"
-          ? "The folder is gone."
-          : "The record couldn't be read.",
-    reason:
-      kind === "missing"
-        ? "Restore the folder from a backup, or move the Save to Trash."
-        : kind === "unreadable"
-          ? "Restore the folder's info.json from a backup, then rescan the library."
-          : "Rescan Library adds the folder back to the index.",
-    originals: kind === "missing" ? "none" : "unknown",
+    summary: INDEX_ENTRIES[kind].summary,
+    expected: INDEX_ENTRIES[kind].expected,
+    found: INDEX_ENTRIES[kind].found,
+    reason: null,
+    originals: kind === "missing" ? "unusable" : "unknown",
     files: [],
     attempts: null,
     nextAttemptAt: null,
     repair: null,
     openable: kind === "missing",
+    nextStep: INDEX_ENTRIES[kind].nextStep,
   });
   const entries = index
     ? [
-        ...index.missing.map((id) => entry(id, "missing")),
+        ...index.missing
+          .filter((id) => !trashable.has(id))
+          .map((id) => entry(id, "missing")),
         ...index.unreadable.map((id) => entry(id, "unreadable")),
         ...index.orphans.map((id) => entry(id, "orphan")),
       ]
@@ -665,6 +688,28 @@ function downloadsCategory(input: HealthInput): HealthCategory {
       originals: "unknown",
       files: [],
       attempts: { count: missing.attempts, max: missing.maxAttempts },
+      nextAttemptAt: null,
+      repair: null,
+      openable: true,
+    });
+  }
+  for (const missing of input.overview?.missingMedia ?? []) {
+    if (activeSaveIds.has(missing.saveId)) continue;
+    entries.push({
+      id: `missing-media:${missing.saveId}`,
+      saveId: missing.saveId,
+      title:
+        missing.title?.trim() || input.title(missing.saveId) || missing.saveId,
+      status: "terminal",
+      resolution: "refresh",
+      summary: "Some files couldn't be downloaded",
+      expected: "Every file downloaded and saved.",
+      found: `${formatNumber(missing.found)} of ${formatNumber(missing.expected)} files.`,
+      reason:
+        "The site didn't serve the missing files. Refresh reads the post again.",
+      originals: "unknown",
+      files: [],
+      attempts: null,
       nextAttemptAt: null,
       repair: null,
       openable: true,

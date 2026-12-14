@@ -7,7 +7,7 @@ import { getDb } from "../../../db";
 import { commitSaveIngestEvent } from "../../../lib/wide-event";
 import { persistSave } from "../../persist-save";
 import { TaskPayloadSchema } from "../priority";
-import { CAPTURE_EXPECTATIONS } from "../specs";
+import { CAPTURE_EXPECTATIONS, requiredCaptureFields } from "../specs";
 import type { CaptureField } from "../specs";
 import { readSave } from "./apply";
 
@@ -73,8 +73,9 @@ export async function runFinalize(saveId: string): Promise<void> {
     });
   }
 
+  const repaired = await repairPendingPostCardMedia(save);
   const { splitNewPost } = await import("../../split-on-import");
-  const current = await splitNewPost(save);
+  const current = await splitNewPost(repaired);
   if (!current) return;
   const { writeSaveBlurhash } = await import("../../save-blurhash");
   await Promise.all([writeDominantColors(current), writeSaveBlurhash(current)]);
@@ -91,6 +92,44 @@ export async function runFinalize(saveId: string): Promise<void> {
     },
   );
   void commitSaveIngestEvent(saveId, { outcome: "complete" });
+}
+
+type PostCardMediaRepairSave = Pick<Save, "id" | "rawJson">;
+
+interface PostCardMediaRepairPorts<SaveRow extends PostCardMediaRepairSave> {
+  readSave(id: string): Promise<SaveRow | null>;
+  runCaptureTweet(
+    id: string,
+    opts: { nativeOnly: true; force: true },
+  ): Promise<void>;
+}
+
+async function repairPendingPostCardMedia(save: Save): Promise<Save> {
+  return repairPendingPostCardMediaWithPorts(save, {
+    readSave,
+    runCaptureTweet: async (id, opts) => {
+      const { runCaptureTweet } = await import("./capture-tweet");
+      await runCaptureTweet(id, opts);
+    },
+  });
+}
+
+export async function repairPendingPostCardMediaWithPorts<
+  SaveRow extends PostCardMediaRepairSave,
+>(save: SaveRow, ports: PostCardMediaRepairPorts<SaveRow>): Promise<SaveRow> {
+  if ((save.rawJson?.postCardMediaPending?.urls.length ?? 0) === 0) {
+    return save;
+  }
+  try {
+    await ports.runCaptureTweet(save.id, { nativeOnly: true, force: true });
+    return (await ports.readSave(save.id)) ?? save;
+  } catch (error) {
+    log.warn("[pond pipeline:finalize] post card media repair failed", {
+      saveId: save.id,
+      error,
+    });
+    return save;
+  }
 }
 
 async function writeDominantColors(save: Save): Promise<void> {
@@ -175,7 +214,10 @@ const PROFILE_EXPECTATION = {
 function computeCaptureReport(save: Save): CaptureReport {
   const expectation = save.rawJson?.capture?.extras?.profile
     ? PROFILE_EXPECTATION
-    : CAPTURE_EXPECTATIONS[save.source];
+    : {
+        required: requiredCaptureFields(save),
+        recommended: CAPTURE_EXPECTATIONS[save.source].recommended,
+      };
 
   const required = partition(expectation.required, save);
   const recommended = partition(expectation.recommended, save);

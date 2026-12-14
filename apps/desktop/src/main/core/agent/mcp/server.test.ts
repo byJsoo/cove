@@ -85,8 +85,43 @@ describe("pond mcp server", () => {
         "compress_videos",
         "conversion_status",
         "cancel_conversion",
+        "recall",
+        "reflect",
+        "remember",
       ]),
     );
+  });
+
+  it("marks recall as read-only and remember as a write that changes nothing else", async () => {
+    const tools = await listTools();
+    const recall = tools.find((tool) => tool.name === "recall");
+    expect(recall?.annotations?.readOnlyHint).toBe(true);
+    expect(
+      tools.find((tool) => tool.name === "reflect")?.annotations?.readOnlyHint,
+    ).toBe(true);
+    const remember = tools.find((tool) => tool.name === "remember");
+    expect(remember?.annotations).toMatchObject({
+      readOnlyHint: false,
+      destructiveHint: false,
+    });
+  });
+
+  it("publishes the memory overview and memory template", async () => {
+    const { call } = await connect();
+    const resources = z
+      .object({ resources: z.array(z.object({ uri: z.string() })) })
+      .parse(await call("resources/list"));
+    expect(resources.resources.map((entry) => entry.uri)).toContain(
+      "pond://memory/overview",
+    );
+    const templates = z
+      .object({
+        resourceTemplates: z.array(z.object({ uriTemplate: z.string() })),
+      })
+      .parse(await call("resources/templates/list"));
+    expect(
+      templates.resourceTemplates.map((entry) => entry.uriTemplate),
+    ).toContain("pond://memory/unit/{id}");
   });
 
   it("marks only the compress tools as destructive", async () => {
@@ -123,6 +158,22 @@ describe("pond mcp server", () => {
     expect(result.contents[0]?.text).toContain("ui/initialize");
   });
 
+  it("lists Excerpts read-only and publishes the Excerpt template", async () => {
+    const tools = await listTools();
+    expect(
+      tools.find((tool) => tool.name === "list_excerpts")?.annotations,
+    ).toMatchObject({ readOnlyHint: true, openWorldHint: false });
+    const { call } = await connect();
+    const result = z
+      .object({
+        resourceTemplates: z.array(z.object({ uriTemplate: z.string() })),
+      })
+      .parse(await call("resources/templates/list"));
+    expect(
+      result.resourceTemplates.map((entry) => entry.uriTemplate),
+    ).toContain("pond://excerpt/{id}");
+  });
+
   it("publishes Save and folder resource templates", async () => {
     const { call } = await connect();
     const result = z
@@ -146,6 +197,7 @@ describe("pond mcp server", () => {
         "summarize_folder",
         "recent_saves",
         "tidy_library",
+        "wrap_up",
       ]),
     );
     const recent = await call("prompts/get", {
@@ -153,5 +205,13 @@ describe("pond mcp server", () => {
       arguments: { days: "3" },
     });
     expect(JSON.stringify(recent)).toContain("last 3 days");
+    const wrapUp = JSON.stringify(
+      await call("prompts/get", {
+        name: "wrap_up",
+        arguments: { scope: "project:pond" },
+      }),
+    );
+    expect(wrapUp).toContain("recall");
+    expect(wrapUp).toContain(String.raw`scope \"project:pond\"`);
   });
 });

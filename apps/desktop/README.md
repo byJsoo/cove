@@ -20,6 +20,8 @@ Run these commands from `apps/desktop`, or prefix them at the repository root wi
 | `pnpm rebuild`     | Rebuild `better-sqlite3` for the current Electron ABI                                             |
 | `pnpm db:generate` | Generate Drizzle SQLite migrations                                                                |
 
+To run Pond with no window and serve a Library's API over HTTP, as on a server or VPS, see [Headless server](SERVER.md).
+
 ## On disk
 
 - **App state**: Electron’s `userData` directory (`~/Library/Application Support/Pond` on macOS, `%APPDATA%\Pond` on Windows, `$XDG_CONFIG_HOME/Pond` on Linux) holds `global.db`, `config.json`, and encrypted secrets. Per-library indexes live at `indexes/<libraryId>.db`; thumbnail derivatives live at `pond-cache/thumbs/<libraryId>/`. See [`src/main/paths.ts`](src/main/paths.ts) for the platform-resolved paths.
@@ -38,4 +40,4 @@ Main owns persistence and background operations under `src/main/core/`. The rend
 
 Renderer code is grouped into product features. `app` composes windows and features; `shared` holds reusable controls and infrastructure. TanStack route definitions remain under `routes` and their generated tree stays at the renderer root. Preload exposes the typed desktop query and event contracts.
 
-Read the [architecture guide](ARCHITECTURE.md), [code standards](../../.github/CONTRIBUTING.md#code-standards), and [contributor workflow](../../.github/CONTRIBUTING.md) before changing ownership or adding an operation. From the repository root, run `pnpm check` and `pnpm build` before submitting a PR.
+Read the [contributor workflow](../../.github/CONTRIBUTING.md) before your first change. From the repository root, run `pnpm check` and `pnpm build` before submitting a PR.

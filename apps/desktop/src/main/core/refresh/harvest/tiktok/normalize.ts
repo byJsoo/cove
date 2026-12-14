@@ -1,6 +1,7 @@
 /// <reference lib="dom" />
 
 import type { MediaType } from "@pond/schema/db";
+import type { JsonValue } from "@pond/schema/json";
 import type { BrowserValidators } from "../lib/browser-validation";
 
 declare global {
@@ -33,6 +34,10 @@ interface TiktokItemStruct {
     cover?: string;
     originCover?: string;
     duration?: number;
+  };
+  /** Set on photo posts, next to a `video` that only holds their cover and music. */
+  imagePost?: {
+    images?: Array<{ imageURL?: { urlList?: Array<string> } }>;
   };
 }
 
@@ -83,10 +88,10 @@ export interface TiktokVideoPage {
 }
 
 export function inPageTiktokNormalize(validators: BrowserValidators) {
-  function extractVideoId(href: string): string | null {
+  function extractPostId(href: string): string | null {
     try {
       const u = new URL(href, location.origin);
-      return u.pathname.match(/\/video\/(\d+)/)?.[1] ?? null;
+      return u.pathname.match(/\/(?:video|photo)\/(\d+)/)?.[1] ?? null;
     } catch {
       return null;
     }
@@ -211,7 +216,16 @@ export function inPageTiktokNormalize(validators: BrowserValidators) {
       ? container
       : Object.values(container)[0];
     if (!rawItem) return null;
-    const item = validators.tiktokItem.parse(rawItem);
+    return normalizeItem(rawItem);
+  }
+
+  /** Reads TikTok's own object for a post: the `itemStruct` its pages hydrate and its web API's item lists return. */
+  function normalizeItem(
+    rawItem: TiktokItemStruct | JsonValue,
+  ): TiktokVideoPage | null {
+    const parsed = validators.tiktokItem.safeParse(rawItem);
+    if (!parsed.success) return null;
+    const item = parsed.data;
 
     const out: TiktokVideoPage = {};
     const meta: TiktokVideoMeta = {};
@@ -263,7 +277,17 @@ export function inPageTiktokNormalize(validators: BrowserValidators) {
     if (music?.title) meta.soundName = music.title;
 
     const videoData = item.video;
-    if (videoData) {
+    if (item.imagePost) {
+      const images = (item.imagePost.images ?? []).flatMap(
+        ({ imageURL }): Array<TiktokMedia> => {
+          const url = imageURL?.urlList?.[0];
+          return url ? [{ url, type: "image" }] : [];
+        },
+      );
+      out.mediaUrl = images[0]?.url;
+      out.mediaUrls = images;
+      out.mediaType = "image";
+    } else if (videoData) {
       const videoUrl = videoData.downloadAddr || videoData.playAddr || "";
       const cover = videoData.cover || videoData.originCover || "";
       if (videoUrl || cover) {
@@ -286,5 +310,5 @@ export function inPageTiktokNormalize(validators: BrowserValidators) {
     return out;
   }
 
-  return { extractVideoId, extractVideoPageMeta };
+  return { extractPostId, extractVideoPageMeta, normalizeItem };
 }

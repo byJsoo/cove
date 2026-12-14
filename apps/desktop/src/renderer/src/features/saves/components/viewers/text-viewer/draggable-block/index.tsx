@@ -10,7 +10,9 @@ import {
 } from "@lexical/utils";
 import { IconGripDotsVertical } from "@pond/icons";
 import { Button, Menu } from "@pond/ui";
+import log from "electron-log/renderer";
 import {
+  $createNodeSelection,
   $getNearestNodeFromDOMNode,
   $getNodeByKey,
   $getRoot,
@@ -20,6 +22,7 @@ import {
   $isParagraphNode,
   $isRangeSelection,
   $isRootNode,
+  $setSelection,
   COMMAND_PRIORITY_HIGH,
   COMMAND_PRIORITY_LOW,
   DRAGOVER_COMMAND,
@@ -30,13 +33,36 @@ import type { LexicalEditor, LexicalNode } from "lexical";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { DragEvent as ReactDragEvent } from "react";
 import { createPortal } from "react-dom";
+import { placeNewNote, showNewNote } from "@/features/saves/lib/create-note";
+import { saveLibraryBridge } from "@/features/saves/lib/library-bridge";
+import { openSave } from "@/features/saves/lib/save-nav";
 import { platformGlyphs } from "@/shared/lib/shortcuts";
+import { notify } from "@/shared/lib/toast";
+import { appendBlocks } from "../block-selection/append";
+import {
+  $canonicalBlockOf,
+  $isNestedListWrapper,
+  $selectedCanonicalBlockKeys,
+} from "../block-selection/blocks";
+import { markdownFragmentFromBlocks } from "../block-selection/copy-markdown";
+import { $duplicateBlocks } from "../block-selection/duplicate";
+import { excerptBlocks } from "../block-selection/excerpt";
+import { extractBlocks } from "../block-selection/extract";
 import {
   $isCollapsibleContainerNode,
   $isCollapsibleContentNode,
 } from "../collapsible";
 import { $isImageNode } from "../image-node";
+import { NoteTargetPicker } from "../note-target-picker";
+import type { NoteTarget } from "../note-target-picker";
 import { $isYouTubeNode } from "../youtube-node";
+import {
+  $canMoveBlock,
+  $moveBlock,
+  $moveBy,
+  $moveNeighbor,
+  $visibleSiblingPosition,
+} from "./movement";
 import styles from "./styles.module.css";
 
 const GUTTER = 32;
@@ -50,7 +76,7 @@ function $isDraggable(node: LexicalNode): boolean {
     $isHeadingNode(node) ||
     $isQuoteNode(node) ||
     $isCodeNode(node) ||
-    $isListItemNode(node) ||
+    ($isListItemNode(node) && !$isNestedListWrapper(node)) ||
     $isHorizontalRuleNode(node) ||
     $isImageNode(node) ||
     $isYouTubeNode(node) ||
@@ -79,19 +105,6 @@ function $draggableKeys(): Array<string> {
   return keys;
 }
 
-function $moveBlock(
-  dragged: LexicalNode,
-  target: LexicalNode,
-  after: boolean,
-): void {
-  if (dragged === target) return;
-  if (dragged.getParent() !== target.getParent()) {
-    if (!($isListItemNode(dragged) && $isListItemNode(target))) return;
-  }
-  if (after) target.insertAfter(dragged);
-  else target.insertBefore(dragged);
-}
-
 function $blockOf(node: LexicalNode | null | undefined): LexicalNode | null {
   let current = node ?? null;
   while (current && !$isRootNode(current)) {
@@ -111,35 +124,45 @@ function $blockOf(node: LexicalNode | null | undefined): LexicalNode | null {
 function $selectedBlock(): LexicalNode | null {
   const selection = $getSelection();
   if ($isRangeSelection(selection)) return $blockOf(selection.anchor.getNode());
-  if ($isNodeSelection(selection)) return $blockOf(selection.getNodes()[0]);
+  if ($isNodeSelection(selection)) {
+    const nodes = selection.getNodes();
+    return nodes.length === 1 ? $blockOf(nodes[0]) : null;
+  }
   return null;
+}
+
+function $selectedDuplicationKeys(): Array<string> {
+  const canonical = $selectedCanonicalBlockKeys();
+  if (canonical.length > 0) return canonical;
+  const selection = $getSelection();
+  if (!$isNodeSelection(selection)) return [];
+  const nodes = selection.getNodes();
+  const node = nodes.length === 1 ? nodes[0] : null;
+  return node && $isDraggable(node) ? [node.getKey()] : [];
 }
 
 type Direction = -1 | 1;
 
-function $neighbor(block: LexicalNode, direction: Direction) {
-  return direction < 0 ? block.getPreviousSibling() : block.getNextSibling();
-}
-
-function $moveBy(block: LexicalNode, direction: Direction): boolean {
-  const neighbor = $neighbor(block, direction);
-  if (!neighbor) return false;
-  $moveBlock(block, neighbor, direction > 0);
-  return true;
-}
-
 function $movedLabel(block: LexicalNode): string {
-  const total = block.getParent()?.getChildrenSize() ?? 0;
-  return `Moved block to position ${block.getIndexWithinParent() + 1} of ${total}.`;
+  const position = $visibleSiblingPosition(block);
+  return `Moved block to position ${position.index + 1} of ${position.total}.`;
 }
 
 const MOVE_UP_SHORTCUT = ["⌘", "⇧", "↑"];
 const MOVE_DOWN_SHORTCUT = ["⌘", "⇧", "↓"];
+const DUPLICATE_SHORTCUT = ["⌘", "D"];
 
 interface BlockMenu {
   key: string;
+  count: number;
   canMoveUp: boolean;
   canMoveDown: boolean;
+}
+
+/** A writable local Note's blocks can move into a new Note. */
+interface NoteExtraction {
+  saveId: string;
+  flush: () => Promise<boolean>;
 }
 
 interface CollapsedMargins {
@@ -268,15 +291,123 @@ function styleBlock(
   Object.assign(block.style, patch);
 }
 
-export function DraggableBlockPlugin({ anchor }: { anchor: HTMLElement }) {
+/**
+ * Excerpts of the extracted blocks now quote a Note they aren't from. Pond
+ * offers to point them at the new Note, and never moves them unasked.
+ */
+function offerToMoveExcerpts(from: string, to: string, where: string): void {
+  void window.pond
+    .query("excerpts.extracted", { from, to })
+    .then((ids) => {
+      if (ids.length === 0) return;
+      notify({
+        id: "note-extract-excerpts",
+        title:
+          ids.length === 1
+            ? "1 Excerpt quotes these blocks"
+            : `${ids.length} Excerpts quote these blocks`,
+        description: `Move them to ${where} so they find their passage.`,
+        action: {
+          label: "Move",
+          onClick: () => void moveExcerpts(ids, to),
+        },
+      });
+    })
+    .catch((cause: unknown) => {
+      log.warn("[pond note] couldn't check Excerpts after a move", cause);
+    });
+}
+
+async function moveExcerpts(ids: Array<string>, to: string): Promise<void> {
+  const result = await window.pond
+    .query("excerpts.moveToSource", { ids, to })
+    .catch(() => null);
+  if (!result?.ok) {
+    notify({
+      id: "note-extract-excerpts",
+      title: "Couldn't move the Excerpts",
+      description: result?.error ?? "Try again.",
+    });
+    return;
+  }
+  const { token } = result;
+  notify({
+    id: "note-extract-excerpts",
+    title:
+      result.moved === 1 ? "Moved 1 Excerpt" : `Moved ${result.moved} Excerpts`,
+    action: {
+      label: "Undo",
+      onClick: () => void window.pond.query("excerpts.undo", { token }),
+    },
+  });
+}
+
+type CanvasTarget = { kind: "new" } | { kind: "canvas"; id: string };
+
+/** The Canvases an Excerpt of the blocks can go on, read when the submenu opens. */
+function CanvasSubmenu({ onPick }: { onPick: (target: CanvasTarget) => void }) {
+  return (
+    <Menu.SubmenuRoot>
+      <Menu.SubmenuTrigger>
+        <Menu.ItemLabel>Add to Canvas</Menu.ItemLabel>
+      </Menu.SubmenuTrigger>
+      <Menu.Portal>
+        <Menu.Positioner
+          side="inline-end"
+          align="start"
+          sideOffset={4}
+          alignOffset={-6}
+        >
+          <Menu.Popup>
+            {saveLibraryBridge.canvasesSnapshot().map((canvas) => (
+              <Menu.Item
+                key={canvas.id}
+                onClick={() => onPick({ kind: "canvas", id: canvas.id })}
+              >
+                <Menu.ItemLabel>{canvas.name}</Menu.ItemLabel>
+              </Menu.Item>
+            ))}
+            {saveLibraryBridge.canvasesSnapshot().length > 0 ? (
+              <Menu.Separator />
+            ) : null}
+            <Menu.Item onClick={() => onPick({ kind: "new" })}>
+              <Menu.ItemLabel>New Canvas</Menu.ItemLabel>
+            </Menu.Item>
+          </Menu.Popup>
+        </Menu.Positioner>
+      </Menu.Portal>
+    </Menu.SubmenuRoot>
+  );
+}
+
+function logPlacement(cause: unknown): void {
+  log.warn("[pond note] couldn't show the new Note", cause);
+}
+
+export function DraggableBlockPlugin({
+  anchor,
+  extract = null,
+  excerpt = null,
+}: {
+  anchor: HTMLElement;
+  extract?: NoteExtraction | null;
+  /** Lets blocks become an Excerpt of this Note. */
+  excerpt?: NoteExtraction | null;
+}) {
   const [editor] = useLexicalComposerContext();
   const handleRef = useRef<HTMLButtonElement>(null);
   const lineRef = useRef<HTMLDivElement>(null);
   const dragging = useRef(false);
+  const draggedKey = useRef<string | null>(null);
   const [block, setBlock] = useState<HTMLElement | null>(null);
   const [menu, setMenu] = useState<BlockMenu | null>(null);
   const [open, setOpen] = useState(false);
   const [announcement, setAnnouncement] = useState("");
+  const [appending, setAppending] = useState<ReadonlyArray<string> | null>(
+    null,
+  );
+  /** The menu closes into the picker, so it must not pull focus back to the grip. */
+  const closingIntoPicker = useRef(false);
   const menuOpen = useRef(false);
   const scroller = anchor.parentElement;
 
@@ -332,9 +463,20 @@ export function DraggableBlockPlugin({ anchor }: { anchor: HTMLElement }) {
           const [files] = eventFiles(event);
           if (files) return false;
           if (!isHTMLElement(event.target)) return false;
+          const key = draggedKey.current;
+          const dragged = key ? $getNodeByKey(key) : null;
           const target = blockAtPoint(editor, anchor, event, true);
           const line = lineRef.current;
-          if (!target || !line) return false;
+          if (!line) return false;
+          if (!dragged || !target) {
+            line.style.opacity = "0";
+            return false;
+          }
+          const targetNode = $getNearestNodeFromDOMNode(target);
+          if (!targetNode || !$canMoveBlock(dragged, targetNode)) {
+            line.style.opacity = "0";
+            return false;
+          }
           setLine(line, target, event.clientY, anchor);
           event.preventDefault();
           return true;
@@ -367,11 +509,20 @@ export function DraggableBlockPlugin({ anchor }: { anchor: HTMLElement }) {
       editor.registerCommand(
         KEY_DOWN_COMMAND,
         (event) => {
-          if (!(event.metaKey || event.ctrlKey) || !event.shiftKey) {
+          if (!(event.metaKey || event.ctrlKey) || event.altKey) {
             return false;
           }
-          if (event.altKey) {
-            return false;
+          if (!event.shiftKey) {
+            if (event.key.toLowerCase() !== "d") return false;
+            const keys = $selectedDuplicationKeys();
+            if (keys.length === 0) return false;
+            const count = $duplicateBlocks(keys);
+            if (count === 0) return false;
+            event.preventDefault();
+            setAnnouncement(
+              `Duplicated ${count} ${count === 1 ? "block" : "blocks"}.`,
+            );
+            return true;
           }
           const direction: Direction | null =
             event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : null;
@@ -391,16 +542,36 @@ export function DraggableBlockPlugin({ anchor }: { anchor: HTMLElement }) {
 
   function openMenu() {
     if (!block) return;
-    editor.getEditorState().read(() => {
+    let nextMenu: BlockMenu | null = null;
+    editor.update(() => {
       const node = $getNearestNodeFromDOMNode(block);
       if (!node) return;
-      setMenu({
-        key: node.getKey(),
-        canMoveUp: $neighbor(node, -1) !== null,
-        canMoveDown: $neighbor(node, 1) !== null,
-      });
-      setOpen(true);
+      const key = node.getKey();
+      const group = $selectedCanonicalBlockKeys();
+      const unit = $canonicalBlockOf(node)?.getKey();
+      if (group.length > 1 && unit && group.includes(unit)) {
+        nextMenu = {
+          key,
+          count: group.length,
+          canMoveUp: false,
+          canMoveDown: false,
+        };
+        return;
+      }
+      /** A single-block menu acts on the grip's own block, which can sit inside a collapsible. */
+      const selection = $createNodeSelection();
+      selection.add(key);
+      $setSelection(selection);
+      nextMenu = {
+        key,
+        count: 1,
+        canMoveUp: $moveNeighbor(node, -1) !== null,
+        canMoveDown: $moveNeighbor(node, 1) !== null,
+      };
     });
+    if (!nextMenu) return;
+    setMenu(nextMenu);
+    setOpen(true);
   }
 
   function moveFromMenu(direction: Direction) {
@@ -410,6 +581,174 @@ export function DraggableBlockPlugin({ anchor }: { anchor: HTMLElement }) {
       const node = $getNodeByKey(key);
       if (node && $moveBy(node, direction)) setAnnouncement($movedLabel(node));
     });
+  }
+
+  function deleteFromMenu() {
+    let count = 0;
+    editor.update(() => {
+      const selection = $getSelection();
+      if (!$isNodeSelection(selection)) return;
+      count =
+        $selectedCanonicalBlockKeys().length || selection.getNodes().length;
+      selection.deleteNodes();
+    });
+    if (count > 0) {
+      setAnnouncement(`Deleted ${count} ${count === 1 ? "block" : "blocks"}.`);
+    }
+  }
+
+  function copyMarkdownFromMenu() {
+    if (!menu) return;
+    const keys = editor.read(() =>
+      menu.count > 1 ? $selectedCanonicalBlockKeys() : [menu.key],
+    );
+    const markdown = markdownFragmentFromBlocks(editor, keys);
+    if (!markdown) return;
+    void navigator.clipboard.writeText(markdown).then(
+      () => notify({ id: "note-block-copy", title: "Copied Markdown" }),
+      () =>
+        notify({ id: "note-block-copy", title: "Couldn't copy. Try again." }),
+    );
+  }
+
+  function duplicateFromMenu() {
+    if (!menu) return;
+    let count = 0;
+    editor.update(() => {
+      const keys = menu.count > 1 ? $selectedCanonicalBlockKeys() : [menu.key];
+      count = $duplicateBlocks(keys);
+    });
+    if (count > 0) {
+      setAnnouncement(
+        `Duplicated ${count} ${count === 1 ? "block" : "blocks"}.`,
+      );
+    }
+  }
+
+  /** Makes an Excerpt of the menu's blocks; with `target`, puts it on that Canvas, or a new one. */
+  async function excerptFromMenu(target?: CanvasTarget) {
+    if (!menu || !excerpt) return;
+    const keys = editor.read(() =>
+      menu.count > 1 ? $selectedCanonicalBlockKeys() : [menu.key],
+    );
+    if (keys.length === 0) return;
+    const outcome = await excerptBlocks(editor, excerpt.saveId, keys, {
+      flush: excerpt.flush,
+      create: (input) => window.pond.query("excerpts.createText", input),
+    });
+    if (outcome.kind === "failed") {
+      notify({
+        id: "note-excerpt",
+        title: outcome.title,
+        description: outcome.error,
+      });
+      return;
+    }
+    setAnnouncement("Made an Excerpt.");
+    if (target) {
+      if (target.kind === "new") {
+        saveLibraryBridge.createCanvasWithExcerpts([outcome.id]);
+      } else {
+        saveLibraryBridge.addExcerptsToCanvas(target.id, [outcome.id]);
+      }
+      return;
+    }
+    notify({
+      id: "note-excerpt",
+      title: "Made an Excerpt",
+      description: "Find it under Excerpts in this Note's details.",
+    });
+  }
+
+  async function extractFromMenu() {
+    if (!menu || !extract) return;
+    const keys = editor.read(() =>
+      menu.count > 1 ? $selectedCanonicalBlockKeys() : [menu.key],
+    );
+    if (keys.length === 0) return;
+    const outcome = await extractBlocks(editor, extract.saveId, keys, {
+      flush: extract.flush,
+      extract: (input) => window.pond.query("saves.extractNote", input),
+    });
+    if (outcome.kind === "failed") {
+      notify({
+        id: "note-extract",
+        title: "Couldn't extract",
+        description: outcome.error,
+      });
+      return;
+    }
+    if (outcome.kind === "copied") {
+      await placeNewNote(outcome.id).catch(logPlacement);
+      notify({
+        id: "note-extract",
+        title: "Copied to a new Note",
+        description:
+          "Pond couldn't remove the blocks from this Note, so they're in both.",
+      });
+      return;
+    }
+    const { count } = outcome;
+    setAnnouncement(
+      `Moved ${count} ${count === 1 ? "block" : "blocks"} to a new Note.`,
+    );
+    await showNewNote(outcome.id).catch(logPlacement);
+    offerToMoveExcerpts(extract.saveId, outcome.id, "the new Note");
+  }
+
+  function appendFromMenu() {
+    if (!menu || !extract) return;
+    const keys = editor.read(() =>
+      menu.count > 1 ? $selectedCanonicalBlockKeys() : [menu.key],
+    );
+    if (keys.length === 0) return;
+    closingIntoPicker.current = true;
+    setAppending(keys);
+  }
+
+  function closePicker() {
+    closingIntoPicker.current = false;
+    setAppending(null);
+  }
+
+  async function appendTo(target: NoteTarget) {
+    const keys = appending;
+    closePicker();
+    if (!keys || !extract) return;
+    const outcome = await appendBlocks(
+      editor,
+      extract.saveId,
+      target.id,
+      keys,
+      {
+        flush: extract.flush,
+        append: (input) => window.pond.query("saves.appendNote", input),
+      },
+    );
+    const open = { label: "Open", onClick: () => openSave(target.id) };
+    if (outcome.kind === "failed") {
+      notify({
+        id: "note-append",
+        title: "Couldn't move",
+        description: outcome.error,
+      });
+      return;
+    }
+    if (outcome.kind === "copied") {
+      notify({
+        id: "note-append",
+        title: `Copied to ${target.title}`,
+        description:
+          "Pond couldn't remove the blocks from this Note, so they're in both.",
+        action: open,
+      });
+      return;
+    }
+    const { count } = outcome;
+    const moved = `Moved ${count} ${count === 1 ? "block" : "blocks"} to ${target.title}`;
+    setAnnouncement(`${moved}.`);
+    notify({ id: "note-append", title: moved, action: open });
+    offerToMoveExcerpts(extract.saveId, target.id, target.title);
   }
 
   function onDragStart(event: ReactDragEvent<HTMLButtonElement>) {
@@ -422,16 +761,18 @@ export function DraggableBlockPlugin({ anchor }: { anchor: HTMLElement }) {
       styleBlock(block, { transform });
     });
     let key = "";
-    editor.update(() => {
+    editor.read(() => {
       key = $getNearestNodeFromDOMNode(block)?.getKey() ?? "";
     });
     dragging.current = true;
+    draggedKey.current = key;
     transfer.effectAllowed = "move";
     transfer.setData(FORMAT, key);
   }
 
   function onDragEnd() {
     dragging.current = false;
+    draggedKey.current = null;
     if (block) {
       styleBlock(block, { opacity: "" });
     }
@@ -468,29 +809,116 @@ export function DraggableBlockPlugin({ anchor }: { anchor: HTMLElement }) {
       >
         <Menu.Portal>
           <Menu.Positioner anchor={handleRef} side="bottom" align="start">
-            <Menu.Popup finalFocus={handleRef}>
-              <Menu.Item
-                disabled={!menu?.canMoveUp}
-                onClick={() => moveFromMenu(-1)}
-              >
-                <Menu.ItemLabel>Move Up</Menu.ItemLabel>
-                <Menu.ItemKeyboard>
-                  {platformGlyphs(MOVE_UP_SHORTCUT)}
-                </Menu.ItemKeyboard>
-              </Menu.Item>
-              <Menu.Item
-                disabled={!menu?.canMoveDown}
-                onClick={() => moveFromMenu(1)}
-              >
-                <Menu.ItemLabel>Move Down</Menu.ItemLabel>
-                <Menu.ItemKeyboard>
-                  {platformGlyphs(MOVE_DOWN_SHORTCUT)}
-                </Menu.ItemKeyboard>
-              </Menu.Item>
+            <Menu.Popup
+              finalFocus={() =>
+                closingIntoPicker.current ? false : (handleRef.current ?? true)
+              }
+            >
+              {menu && menu.count > 1 ? (
+                <Menu.Group>
+                  <Menu.GroupLabel>{menu.count} blocks</Menu.GroupLabel>
+                  <Menu.Item onClick={duplicateFromMenu}>
+                    <Menu.ItemLabel>Duplicate</Menu.ItemLabel>
+                    <Menu.ItemKeyboard>
+                      {platformGlyphs(DUPLICATE_SHORTCUT)}
+                    </Menu.ItemKeyboard>
+                  </Menu.Item>
+                  <Menu.Item onClick={copyMarkdownFromMenu}>
+                    <Menu.ItemLabel>Copy Markdown</Menu.ItemLabel>
+                  </Menu.Item>
+                  {excerpt ? (
+                    <>
+                      <Menu.Item onClick={() => void excerptFromMenu()}>
+                        <Menu.ItemLabel>Make Excerpt</Menu.ItemLabel>
+                      </Menu.Item>
+                      <CanvasSubmenu
+                        onPick={(target) => void excerptFromMenu(target)}
+                      />
+                    </>
+                  ) : null}
+                  {extract ? (
+                    <>
+                      <Menu.Item onClick={() => void extractFromMenu()}>
+                        <Menu.ItemLabel>Extract to New Note</Menu.ItemLabel>
+                      </Menu.Item>
+                      <Menu.Item onClick={appendFromMenu}>
+                        <Menu.ItemLabel>Append to Existing Note</Menu.ItemLabel>
+                      </Menu.Item>
+                    </>
+                  ) : null}
+                  <Menu.Item variant="destructive" onClick={deleteFromMenu}>
+                    <Menu.ItemLabel>Delete</Menu.ItemLabel>
+                  </Menu.Item>
+                </Menu.Group>
+              ) : (
+                <>
+                  <Menu.Item
+                    disabled={!menu?.canMoveUp}
+                    onClick={() => moveFromMenu(-1)}
+                  >
+                    <Menu.ItemLabel>Move Up</Menu.ItemLabel>
+                    <Menu.ItemKeyboard>
+                      {platformGlyphs(MOVE_UP_SHORTCUT)}
+                    </Menu.ItemKeyboard>
+                  </Menu.Item>
+                  <Menu.Item
+                    disabled={!menu?.canMoveDown}
+                    onClick={() => moveFromMenu(1)}
+                  >
+                    <Menu.ItemLabel>Move Down</Menu.ItemLabel>
+                    <Menu.ItemKeyboard>
+                      {platformGlyphs(MOVE_DOWN_SHORTCUT)}
+                    </Menu.ItemKeyboard>
+                  </Menu.Item>
+                  <Menu.Separator />
+                  <Menu.Item onClick={duplicateFromMenu}>
+                    <Menu.ItemLabel>Duplicate</Menu.ItemLabel>
+                    <Menu.ItemKeyboard>
+                      {platformGlyphs(DUPLICATE_SHORTCUT)}
+                    </Menu.ItemKeyboard>
+                  </Menu.Item>
+                  <Menu.Item onClick={copyMarkdownFromMenu}>
+                    <Menu.ItemLabel>Copy Markdown</Menu.ItemLabel>
+                  </Menu.Item>
+                  {excerpt ? (
+                    <>
+                      <Menu.Item onClick={() => void excerptFromMenu()}>
+                        <Menu.ItemLabel>Make Excerpt</Menu.ItemLabel>
+                      </Menu.Item>
+                      <CanvasSubmenu
+                        onPick={(target) => void excerptFromMenu(target)}
+                      />
+                    </>
+                  ) : null}
+                  {extract ? (
+                    <>
+                      <Menu.Item onClick={() => void extractFromMenu()}>
+                        <Menu.ItemLabel>Extract to New Note</Menu.ItemLabel>
+                      </Menu.Item>
+                      <Menu.Item onClick={appendFromMenu}>
+                        <Menu.ItemLabel>Append to Existing Note</Menu.ItemLabel>
+                      </Menu.Item>
+                    </>
+                  ) : null}
+                  <Menu.Separator />
+                  <Menu.Item variant="destructive" onClick={deleteFromMenu}>
+                    <Menu.ItemLabel>Delete</Menu.ItemLabel>
+                  </Menu.Item>
+                </>
+              )}
             </Menu.Popup>
           </Menu.Positioner>
         </Menu.Portal>
       </Menu.Root>
+      {appending && extract ? (
+        <NoteTargetPicker
+          sourceId={extract.saveId}
+          count={appending.length}
+          onPick={(target) => void appendTo(target)}
+          finalFocus={handleRef}
+          onClose={closePicker}
+        />
+      ) : null}
       <div ref={lineRef} className={styles.drop} />
       <p role="status" className={styles.announcement}>
         {announcement}

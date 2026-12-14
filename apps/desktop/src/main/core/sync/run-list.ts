@@ -12,7 +12,10 @@ import {
   dropMissingListKind,
   mergeListKindsOntoExisting,
 } from "../pipeline/list-kinds";
-import { createQueueGeneration } from "../pipeline/queue-generations";
+import {
+  createQueueGeneration,
+  releaseQueueGeneration,
+} from "../pipeline/queue-generations";
 import {
   harvestInstagramLikedList,
   harvestSourceCollections,
@@ -260,6 +263,9 @@ export async function syncListSource(
         (e) => e.sourceId,
         mergeEntryListKinds,
       );
+      if (baseline.full && !liked.reachedEnd) {
+        gaps.push("Older likes weren't reached.");
+      }
     } else {
       log.warn(`[pond sync:instagram] likes harvest failed: ${liked.reason}`);
       gaps.push(listGapNote("Likes", liked.reason));
@@ -303,7 +309,13 @@ export async function syncListSource(
         (e) => e.sourceId,
         mergeEntryListKinds,
       );
-      await patchAccountSync(accountId, { lastSubscriptionCheckAt: checkedAt });
+      if (posts.complete) {
+        await patchAccountSync(accountId, {
+          lastSubscriptionCheckAt: checkedAt,
+        });
+      } else {
+        gaps.push(listGapNote("Some subscriptions", "rate_limited"));
+      }
     } else {
       log.warn(`[pond sync:substack] subscriptions failed: ${posts.reason}`);
       gaps.push(listGapNote("Subscriptions", posts.reason));
@@ -422,7 +434,7 @@ export async function syncListSource(
       return item;
     }),
     { trigger: `sync:${source}`, accountId, generationId },
-  );
+  ).finally(() => releaseQueueGeneration(generationId));
   const succeeded = bulk.created + bulk.existing;
   ev.enqueue = { succeeded, failed: bulk.failed };
   if (signal.aborted) {

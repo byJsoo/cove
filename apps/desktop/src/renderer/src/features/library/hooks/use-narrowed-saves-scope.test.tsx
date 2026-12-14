@@ -15,9 +15,11 @@ import { bridge } from "@/shared/test/pond-bridge";
 import { getLibraryNav } from "../state/library-chrome";
 import {
   resetFilters,
+  restoreDefaults,
   searchAllSaves,
   searchCurrentView,
   setSearchDraft,
+  setSort,
 } from "../state/view-store";
 import { useNarrowedSaves } from "./use-narrowed-saves";
 
@@ -45,9 +47,13 @@ describe("library search scope", () => {
   let root: Root;
   let router: LibraryTestRouter;
 
-  function scope() {
+  function request() {
     const raw = host.querySelector("output")?.getAttribute("data-request");
-    return LibraryQueryRequestSchema.parse(JSON.parse(raw ?? "{}")).scope;
+    return LibraryQueryRequestSchema.parse(JSON.parse(raw ?? "{}"));
+  }
+
+  function scope() {
+    return request().scope;
   }
 
   async function render(mode: SaveListMode, nav: LibraryNav = design) {
@@ -127,5 +133,36 @@ describe("library search scope", () => {
     await act(async () => setSearchDraft("poster"));
     await act(async () => searchAllSaves({ kind: "trash" }));
     expect(scope()?.deletedOnly).toBe(true);
+  });
+
+  it("lists Trash newest deleted first, whatever the Library's sort", async () => {
+    await render("notes", { kind: "notes" });
+    await act(async () => setSort({ key: "title", dir: "asc" }));
+    try {
+      await render("trash", { kind: "trash" });
+      expect(request()).toMatchObject({
+        sortKey: "deletedAt",
+        sortDir: "desc",
+      });
+      await act(async () => setSearchDraft("poster"));
+      await act(async () => searchAllSaves({ kind: "trash" }));
+      expect(request()).toMatchObject({
+        sortKey: "deletedAt",
+        sortDir: "desc",
+      });
+    } finally {
+      restoreDefaults();
+    }
+  });
+
+  it("lists Notes as the Library filtered to Notes, in the Library's own sort", async () => {
+    try {
+      await render("notes", { kind: "notes" });
+      await act(async () => setSort({ key: "title", dir: "asc" }));
+      expect(scope()?.notes).toBe(true);
+      expect(request()).toMatchObject({ sortKey: "title", sortDir: "asc" });
+    } finally {
+      setSort({ key: "savedAt", dir: "desc" });
+    }
   });
 });

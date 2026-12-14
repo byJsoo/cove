@@ -20,11 +20,15 @@ import {
   defineExtension,
 } from "lexical";
 import type { LexicalEditor } from "lexical";
+import { openExcerptLink } from "@/features/excerpts/viewers";
 import { markdownEditorExtension } from "@/shared/markdown-editor/extension";
+import { CalloutNode } from "./callout";
 import { COLLAPSE_NODES } from "./collapsible";
 import { FileNode } from "./file-node";
 import { ImageNode } from "./image-node";
 import { $writeMarkdown, pondMdastExtension } from "./markdown";
+import { SaveEmbedNode } from "./save-embed";
+import { SaveMentionNode } from "./save-mention";
 import { YouTubeNode } from "./youtube-node";
 import styles from "./styles.module.css";
 
@@ -77,11 +81,39 @@ function registerOpenExternal(editor: LexicalEditor): () => void {
         return false;
       }
       event.preventDefault();
-      void window.pond.openExternal(anchor.href);
+      if (!openExcerptLink(anchor.href)) {
+        void window.pond.openExternal(anchor.href);
+      }
       return true;
     },
     COMMAND_PRIORITY_LOW,
   );
+}
+
+function noteNodes() {
+  return [
+    ...COLLAPSE_NODES,
+    CalloutNode,
+    ImageNode,
+    FileNode,
+    YouTubeNode,
+    SaveMentionNode,
+    SaveEmbedNode,
+  ];
+}
+
+const noteSerializationExtension = defineExtension({
+  name: "@pond/note-serialization",
+  namespace: "note-serialization",
+  theme: NOTE_THEME,
+  editable: false,
+  nodes: noteNodes,
+  dependencies: [markdownEditorExtension, pondMdastExtension],
+});
+
+/** A detached editor with the Note nodes and Markdown rules needed for fragment serialization. */
+export function createNoteSerializationEditor() {
+  return buildEditorFromExtensions(noteSerializationExtension);
 }
 
 export function createNoteExtension(opts: {
@@ -93,7 +125,7 @@ export function createNoteExtension(opts: {
     namespace: "note",
     theme: NOTE_THEME,
     editable: opts.editable,
-    nodes: () => [...COLLAPSE_NODES, ImageNode, FileNode, YouTubeNode],
+    nodes: noteNodes,
     $initialEditorState: () => {
       $writeMarkdown(opts.markdown);
     },

@@ -142,7 +142,7 @@ export interface ImageCrop {
 /**
  * Source ids removed on purpose.
  * Automatic fetching treats these as already known; Fetch Older Saves does not.
- * `incomplete` marks a Save that never finished ingest, so a sync holding a Seed for it may import it again.
+ * `incomplete` marks a Save deleted before it held a Capture, so a sync holding a Seed for it may import it again.
  */
 export const deletedSourceIds = sqliteTable(
   "deleted_source_ids",
@@ -215,6 +215,8 @@ export const saves = sqliteTable(
       .default(false),
     embedding: text("embedding", { mode: "json" }).$type<Array<number>>(),
     embeddingModel: text("embedding_model"),
+    /** Fingerprint of the text the stored vector was built from; null when it was never recorded or the text changed since. */
+    embeddingInput: text("embedding_input"),
     caption: text("caption"),
     captionModel: text("caption_model"),
     ocrText: text("ocr_text"),
@@ -254,6 +256,8 @@ export const saves = sqliteTable(
     ingestStartedAt: integer("ingest_started_at", { mode: "timestamp_ms" }),
     ingestCompletedAt: integer("ingest_completed_at", { mode: "timestamp_ms" }),
     deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
+    /** When a Note's text last changed, in Pond or in another app. Null until the first edit. */
+    editedAt: integer("edited_at", { mode: "timestamp_ms" }),
     savedAt: integer("saved_at", { mode: "timestamp_ms" })
       .notNull()
       .default(sql`(unixepoch() * 1000)`),
@@ -401,7 +405,7 @@ export const tasks = sqliteTable(
   (t) => ({
     saveOpUnique: unique("tasks_save_op_unique").on(t.saveId, t.op),
     nextRunIdx: index("tasks_next_run_idx").on(t.status, t.nextRunAt),
-    saveIdx: index("tasks_save_idx").on(t.saveId),
+    saveStatusIdx: index("tasks_save_status_idx").on(t.saveId, t.status),
     sourceOpIdx: index("tasks_source_op_idx").on(
       t.source,
       t.op,
@@ -578,6 +582,8 @@ export const SYNC_MODELS = [
   "folder",
   "save_folder",
   "settings",
+  /** An Excerpt file changed. Main sends these only to tell windows to read again; they're never stored. */
+  "excerpt",
 ] as const;
 export type SyncModel = (typeof SYNC_MODELS)[number];
 
@@ -669,24 +675,9 @@ export type NewSavedView = typeof savedViews.$inferInsert;
 export type Folder = typeof folders.$inferSelect;
 export type NewFolder = typeof folders.$inferInsert;
 export type FolderMetadata = typeof folderMetadata.$inferSelect;
-export type NewFolderMetadata = typeof folderMetadata.$inferInsert;
-export type SaveFolder = typeof saveFolders.$inferSelect;
-export type NewSaveFolder = typeof saveFolders.$inferInsert;
 export type AgentChat = typeof agentChats.$inferSelect;
-export type NewAgentChat = typeof agentChats.$inferInsert;
 export type AgentMessage = typeof agentMessages.$inferSelect;
-export type NewAgentMessage = typeof agentMessages.$inferInsert;
 export type SyncAction = typeof syncActions.$inferSelect;
 export type NewSyncAction = typeof syncActions.$inferInsert;
-export type TransactionRow = typeof transactionsLog.$inferSelect;
-export type LibraryScanRow = typeof libraryScan.$inferSelect;
-export type Settings = typeof settings.$inferSelect;
-export type NewSettings = typeof settings.$inferInsert;
-export type QueueGeneration = typeof queueGenerations.$inferSelect;
-export type NewQueueGeneration = typeof queueGenerations.$inferInsert;
-export type SourceGate = typeof sourceGates.$inferSelect;
-export type NewSourceGate = typeof sourceGates.$inferInsert;
-export type SourceRequest = typeof sourceRequestLedger.$inferSelect;
-export type NewSourceRequest = typeof sourceRequestLedger.$inferInsert;
 export type Task = typeof tasks.$inferSelect;
 export type NewTask = typeof tasks.$inferInsert;

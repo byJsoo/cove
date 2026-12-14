@@ -16,6 +16,12 @@ import { saveLibraryBridge } from "@/features/saves/lib/library-bridge";
 import type { SaveFolderReference } from "@/features/saves/lib/library-bridge";
 import { bulkMutation } from "@/features/saves/lib/mutate";
 import { loadRelated } from "@/features/saves/lib/related";
+import { isTextOnlySave } from "@/features/saves/lib/text";
+import {
+  showInspectorView,
+  useInspectorView,
+} from "@/features/saves/state/inspector-view";
+import type { InspectorView } from "@/features/saves/state/inspector-view";
 import { pool } from "@/features/saves/state/pool";
 import {
   useSaveViewerFileIndex,
@@ -34,10 +40,12 @@ import type { AssignOption } from "./assign-menu";
 import { AssignmentChip } from "./chip";
 import { DetailSection } from "./detail-section";
 import { EnrichedText } from "./enriched-text";
+import { Excerpts } from "./excerpts";
 import { FavoriteButton } from "./favorite";
 import { FileSwitcher } from "./file-switcher";
 import type { FilePager } from "./file-switcher";
 import { SaveIdentity } from "./identity";
+import { MentionedIn } from "./mentioned-in";
 import { SaveNote } from "./note";
 import { SavePreviews, stackCards } from "./previews";
 import { SaveProperties } from "./properties";
@@ -54,8 +62,6 @@ export interface SaveInspectorProps {
     color?: string | null;
   }>;
 }
-
-type InspectorView = "details" | "related";
 
 type InspectorFolder = NonNullable<SaveInspectorProps["folders"]>[number];
 const EMPTY_INSPECTOR_FOLDERS: ReadonlyArray<InspectorFolder> = [];
@@ -131,7 +137,7 @@ export function SaveInspector({
     retry: () => Promise<void>;
   } | null>(null);
   const fileIndex = useSaveViewerFileIndex();
-  const [view, setView] = useState<InspectorView>("details");
+  const view = useInspectorView();
   const saves = useSavesById(ids);
   const complete = saves.length === ids.length;
   const single = ids.length === 1 ? saves[0] : undefined;
@@ -314,6 +320,9 @@ export function SaveInspector({
         if (folder) toggleFolder(folder);
       }}
       onCreate={createFolder}
+      onSelectMultiple={() =>
+        saveLibraryBridge.openFolderPicker(ids, "multiple")
+      }
     />
   );
 
@@ -370,9 +379,17 @@ export function SaveInspector({
       )
     : [];
 
+  /** A text-only Save already shows its description as its body. */
+  const description =
+    single && !isTextOnlySave(single) ? single.description?.trim() : undefined;
+
   const sections = (
     <div className={styles.sections}>
-      {single ? null : (
+      {single ? (
+        description ? (
+          <EnrichedText title="Description" text={description} />
+        ) : null
+      ) : (
         <DetailSection title="Description">
           <InspectorTextField
             className={styles.prose}
@@ -446,6 +463,8 @@ export function SaveInspector({
           </Empty.Root>
         )}
       </DetailSection>
+      {single ? <MentionedIn saveId={single.id} /> : null}
+      {single ? <Excerpts saveId={single.id} /> : null}
       <SaveProperties saves={saves} rating={rating} onRate={setRating} />
       {texts.map((entry) => (
         <EnrichedText key={entry.title} title={entry.title} text={entry.text} />
@@ -532,7 +551,7 @@ export function SaveInspector({
         />
       }
       value={view}
-      onValueChange={(value: InspectorView) => setView(value)}
+      onValueChange={(value: InspectorView) => showInspectorView(value)}
     >
       <Pane.Header
         className={styles.header}

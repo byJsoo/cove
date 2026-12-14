@@ -25,6 +25,9 @@ export class RateLimitedError extends ExtractorError {
   }
 }
 
+/** Pond held the request back or already parked the Source, so settling the task must not add another cooldown. */
+export class SourceBusyError extends RateLimitedError {}
+
 export class GeoRestrictedError extends ExtractorError {
   constructor(
     public countries?: Array<string>,
@@ -48,5 +51,8 @@ export class CaptureIncompleteError extends SaveTransientError {}
 
 /** The page loaded and answered, but Pond found nothing on it that it could read. */
 export class EmptyHarvestError extends SaveTransientError {}
+
+/** The Source answered with a bot check. The harvest already paused the Source, so this must not also count toward its circuit breaker. */
+export class ChallengedError extends TransientError {}
 
 export class TerminalError extends ExtractorError {}

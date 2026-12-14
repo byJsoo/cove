@@ -2,6 +2,7 @@ import { IconCircleCheck, IconCircleWarning, IconPowerOff } from "@pond/icons";
 import { Button, Loader, Reveal, Settings, Tooltip } from "@pond/ui";
 import log from "electron-log/renderer";
 import { useEffect, useId, useState } from "react";
+import type { TaskResult } from "@/features/enrichment";
 import { useEnrichmentStatus } from "@/features/enrichment/status";
 import type {
   EnrichmentFailure,
@@ -177,8 +178,8 @@ function FailureTitle({ row }: { row: EnrichmentFailure }) {
   const label = saveLabel({ id: row.saveId, title: row.title });
   const reason = specificReason(row.reason);
   return (
-    <li className={styles.failureItem}>
-      <span className={styles.saveTitle} title={label}>
+    <li className={styles["failure-item"]}>
+      <span className={styles["save-title"]} title={label}>
         {label}
       </span>
       {reason ? <span className={styles.reason}>{reason}</span> : null}
@@ -194,14 +195,14 @@ function FailureSample({ group }: { group: FailureGroup }) {
   const page = group.rows.slice(FAILURE_SAMPLE, FAILURE_SAMPLE + FAILURE_PAGE);
   const rest = group.rows.slice(FAILURE_SAMPLE + FAILURE_PAGE);
   return (
-    <li className={styles.failureGroup}>
-      <div className={styles.failureHead}>
-        <span className={styles.taskLabel}>{group.label}</span>
-        <span className={styles.failureCount}>
+    <li className={styles["failure-group"]}>
+      <div className={styles["failure-head"]}>
+        <span className={styles["task-label"]}>{group.label}</span>
+        <span className={styles["failure-count"]}>
           {formatPlural(group.rows.length, TASKS)} failed
         </span>
       </div>
-      <ul className={styles.failureItems}>
+      <ul className={styles["failure-items"]}>
         {sample.map((row) => (
           <FailureTitle key={row.key} row={row} />
         ))}
@@ -210,14 +211,14 @@ function FailureSample({ group }: { group: FailureGroup }) {
         <div id={extraId}>
           <Reveal visible={step !== "sample"}>
             <div className={styles.expanded}>
-              <ul className={styles.failureItems}>
+              <ul className={styles["failure-items"]}>
                 {page.map((row) => (
                   <FailureTitle key={row.key} row={row} />
                 ))}
               </ul>
               {rest.length > 0 ? (
                 <Reveal visible={step === "all"}>
-                  <ul className={styles.failureItems}>
+                  <ul className={styles["failure-items"]}>
                     {rest.map((row) => (
                       <FailureTitle key={row.key} row={row} />
                     ))}
@@ -250,7 +251,7 @@ function FailureSamples({ rows }: { rows: ReadonlyArray<EnrichmentFailure> }) {
   const groups = groupFailures(rows);
   if (groups.length === 0) return null;
   return (
-    <ul className={styles.failures} aria-label="Failed tasks">
+    <ul className={styles.failures} aria-label="Failed Tasks">
       {groups.map((group) => (
         <FailureSample key={group.task} group={group} />
       ))}
@@ -266,8 +267,8 @@ function TaskBreakdown({ groups }: { groups: ReadonlyArray<TaskGroup> }) {
         const extra = group.saves.length - saves.length;
         return (
           <span key={group.task} className={styles.group}>
-            <span className={styles.groupHead}>
-              <span className={styles.taskLabel}>{group.label}</span>
+            <span className={styles["group-head"]}>
+              <span className={styles["task-label"]}>{group.label}</span>
               <span className={styles.value}>{groupCount(group)}</span>
             </span>
             {saves.length > 0 ? (
@@ -275,7 +276,7 @@ function TaskBreakdown({ groups }: { groups: ReadonlyArray<TaskGroup> }) {
                 {saves.map((save) => (
                   <span
                     key={save.id}
-                    className={styles.saveTitle}
+                    className={styles["save-title"]}
                     title={save.label}
                   >
                     {save.label}
@@ -295,9 +296,17 @@ function TaskBreakdown({ groups }: { groups: ReadonlyArray<TaskGroup> }) {
   );
 }
 
-async function checkLibrary(): Promise<void> {
+async function startSweep(): Promise<TaskResult> {
   const { runEnrichment } = await import("@/features/enrichment");
-  runEnrichment();
+  return runEnrichment();
+}
+
+/** Rejects when the sweep can't start, so the card says the check failed. */
+export async function checkLibrary(
+  start: () => Promise<TaskResult> = startSweep,
+): Promise<void> {
+  const result = await start();
+  if (!result.ok) throw new Error(result.message);
 }
 
 export function ProcessingStatus() {
@@ -331,7 +340,7 @@ export function ProcessingStatus() {
       status={status}
       enabled={enabled}
       loaded={loaded}
-      onCheck={checkLibrary}
+      onCheck={() => checkLibrary()}
       onRepair={() => openLibraryRepair("invalid-content")}
     />
   );
@@ -387,7 +396,7 @@ export function ProcessingStatusCard({
       : status.inflight > 0
         ? "Processing your library"
         : checkFailed
-          ? "Couldn't check your library"
+          ? "Couldn't Check Your Library"
           : attention
             ? "Processing needs attention"
             : enabled

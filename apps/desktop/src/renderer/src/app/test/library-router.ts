@@ -13,6 +13,7 @@ import {
   Route as IndexRoute,
   redirectLegacyIndexSearch,
 } from "@/routes/_library/_grid/index";
+import { Route as NotesRoute } from "@/routes/_library/_grid/notes";
 import { Route as RandomRoute } from "@/routes/_library/_grid/random";
 import { Route as RecentlyAddedRoute } from "@/routes/_library/_grid/recently-added";
 import { Route as RecentsRoute } from "@/routes/_library/_grid/recents";
@@ -23,6 +24,7 @@ import { Route as UncategorizedRoute } from "@/routes/_library/_grid/uncategoriz
 import { Route as UntaggedRoute } from "@/routes/_library/_grid/untagged";
 import { Route as ViewRoute } from "@/routes/_library/_grid/views.$viewId";
 import { Route as DownloadsRoute } from "@/routes/_library/downloads";
+import { Route as ExploreRoute } from "@/routes/_library/explore";
 import { Route as SourcesRoute } from "@/routes/_library/sources";
 import { Route as TagsRoute } from "@/routes/_library/tags";
 import { setAppRouter } from "@/shared/lib/app-router";
@@ -31,6 +33,7 @@ const GRID_ROUTES = [
   ["folders/$folderId", FolderRoute],
   ["inbox", InboxRoute],
   ["inbox/snoozed", SnoozedRoute],
+  ["notes", NotesRoute],
   ["random", RandomRoute],
   ["recently-added", RecentlyAddedRoute],
   ["recents", RecentsRoute],
@@ -46,6 +49,7 @@ const RAIL_ROUTES = [
   ["tags", TagsRoute],
   ["sources", SourcesRoute],
   ["downloads", DownloadsRoute],
+  ["explore", ExploreRoute],
 ] as const;
 
 export interface LibraryTestRouterOptions {

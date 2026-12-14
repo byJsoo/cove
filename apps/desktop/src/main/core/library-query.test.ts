@@ -8,6 +8,7 @@ import { SQLiteSyncDialect } from "drizzle-orm/sqlite-core";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import type { LibraryQueryRequest } from "../../shared/library-query";
+import { isNoteSaveRow } from "../../shared/note-saves";
 import { recentlyAddedSince } from "../../shared/recently-added";
 import { eventTables, libraryTables } from "../database/tables";
 import { initializePondSchema } from "../db";
@@ -66,6 +67,8 @@ function seededLibrary() {
   })();
   return { db, sqlite };
 }
+
+const file = (path: string, kind = "text_file") => ({ kind, path });
 
 describe.skipIf(!nativeAvailable())("authoritative library query", () => {
   let paging: ReturnType<typeof seededLibrary> | null = null;
@@ -204,6 +207,7 @@ describe.skipIf(!nativeAvailable())("authoritative library query", () => {
       recentlyAdded: 0,
       recentlyUsed: 0,
       splitPosts: 0,
+      notes: 1199,
       inbox: 0,
       inboxSnoozed: 0,
       trash: 1,
@@ -249,6 +253,150 @@ describe.skipIf(!nativeAvailable())("authoritative library query", () => {
       expect(account).toContain("COVERING INDEX saves_live_account_idx");
     }
   });
+  it("lists and counts Note Saves the way the renderer reads them", async () => {
+    const { db, sqlite } = setup();
+    const rows = [
+      {
+        id: "0001",
+        source: "local",
+        mediaType: "text",
+        files: [file("note.md")],
+      },
+      {
+        id: "0002",
+        source: "local",
+        mediaType: "text",
+        files: [file("Plan.MARKDOWN")],
+      },
+      {
+        id: "0003",
+        source: "web",
+        mediaType: "text",
+        files: [file("readme.md")],
+      },
+      { id: "0004", source: "local", mediaType: "text", files: [] },
+      {
+        id: "0005",
+        source: "local",
+        mediaType: "text",
+        files: [file("notes.txt")],
+      },
+      {
+        id: "0006",
+        source: "local",
+        mediaType: "text",
+        files: [file("thumbnail.png", "thumbnail")],
+      },
+      {
+        id: "0007",
+        source: "local",
+        mediaType: "image",
+        files: [file("shot.png", "image")],
+      },
+      {
+        id: "0008",
+        source: "twitter",
+        mediaType: "text",
+        files: [file("post.md")],
+      },
+      { id: "0009", source: "web", mediaType: "text", files: [] },
+      {
+        id: "0010",
+        source: "local",
+        mediaType: "Text",
+        files: [file("note.md"), file("pasted.png", "image")],
+      },
+    ];
+    const update = sqlite.prepare(
+      "update saves set source = ?, media_type = ?, files = ? where id = ?",
+    );
+    sqlite.transaction(() => {
+      sqlite.exec(
+        'update saves set media_type = \'image\', files = \'[{"kind":"image","path":"a.png"}]\'',
+      );
+      for (const row of rows) {
+        update.run(
+          row.source,
+          row.mediaType,
+          JSON.stringify(row.files),
+          row.id,
+        );
+      }
+    })();
+    const notes = rows.flatMap((row) => (isNoteSaveRow(row) ? [row.id] : []));
+    expect(notes).toEqual(["0001", "0002", "0003", "0004", "0006", "0010"]);
+
+    expect(querySidebarCounts(db).notes).toBe(notes.length);
+    const page = await queryLibraryPage(db, "library", {
+      query: EMPTY_QUERY,
+      scope: { notes: true },
+      sortKey: "savedAt",
+      sortDir: "asc",
+    });
+    expect(page.ids).toEqual(notes);
+    expect(page.total).toBe(notes.length);
+  });
+  it("sorts Notes by when they were last edited, falling back to when they were made", async () => {
+    const { db, sqlite } = setup();
+    sqlite.exec(`
+      update saves set edited_at = 5000 where id = '0002';
+      update saves set edited_at = 900 where id = '0004';
+      update saves set edited_at = 3000 where id = '1100';
+    `);
+    const request: LibraryQueryRequest = {
+      query: EMPTY_QUERY,
+      sortKey: "editedAt",
+      sortDir: "desc",
+      limit: 4,
+    };
+    const first = await queryLibraryPage(db, "library", request);
+    expect(first.ids).toEqual(["0002", "1100", "1199", "1198"]);
+    const ids = [...first.ids];
+    let page = first;
+    for (let pages = 0; page.nextCursor && pages < 400; pages++) {
+      page = await queryLibraryPage(db, "library", {
+        ...request,
+        cursor: page.nextCursor,
+      });
+      ids.push(...page.ids);
+    }
+    expect(ids).toHaveLength(1200);
+    expect(new Set(ids).size).toBe(1200);
+    /** Edited at 900, it reads after every Note made after 900 and before the rest. */
+    expect(ids.indexOf("0004")).toBe(ids.indexOf("0900") + 1);
+  });
+
+  it("lists Trash by when each Save was deleted, newest first", async () => {
+    const { db, sqlite } = setup();
+    sqlite.exec(`
+      update saves set deleted_at = 100 where id = '0005';
+      update saves set deleted_at = 50 where id in ('1100', '1150');
+      update saves set deleted_at = 200 where id = '0001';
+    `);
+    const request: LibraryQueryRequest = {
+      query: EMPTY_QUERY,
+      sortKey: "deletedAt",
+      sortDir: "desc",
+      limit: 2,
+      scope: { deletedOnly: true },
+    };
+    const first = await queryLibraryPage(db, "library", request);
+    /** Saved first of all, 0001 was deleted last, so it leads the Trash. */
+    expect(first.ids).toEqual(["0001", "0005"]);
+    const second = await queryLibraryPage(db, "library", {
+      ...request,
+      cursor: first.nextCursor,
+    });
+    expect(second.ids).toEqual(["1150", "1100"]);
+    expect(second.nextCursor).toBeNull();
+    expect((await queryLibraryIds(db, "library", request)).ids).toEqual([
+      "0001",
+      "0005",
+      "1150",
+      "1100",
+    ]);
+  });
+
   it("groups split posts and pages one post in post order", async () => {
     const { db, sqlite } = setup();
     const split = sqlite.prepare(
@@ -699,6 +847,26 @@ describe.skipIf(!nativeAvailable())("authoritative library query", () => {
     ]) {
       expect(await idsFor(keyword)).toEqual([]);
     }
+  });
+
+  it("matches the annotation keyword scope through indexed notes", async () => {
+    const { db, sqlite } = setup();
+    sqlite
+      .prepare("update saves set notes=? where id='0001'")
+      .run("annotationneedle");
+
+    const inline = await queryLibraryPage(db, "library", {
+      query: EMPTY_QUERY,
+      keywords: "annotation:annotationneedle",
+    });
+    expect(inline.ids).toEqual(["0001"]);
+
+    const scoped = await queryLibraryPage(db, "library", {
+      query: EMPTY_QUERY,
+      keywords: "annotationneedle",
+      keywordScopes: ["annotation"],
+    });
+    expect(scoped.ids).toEqual(["0001"]);
   });
 
   it("filters by canonical source identity from site name and url", async () => {

@@ -77,11 +77,23 @@ import {
 
 const DOCUMENT_LOGO_STYLE = { width: 22, height: 22 } as const;
 
+/**
+ * With `folderId`, the menu acts on that Folder: new folders and imported files land in it, and
+ * items that only act on the whole Library (smart and watched folders, tags, migrations, Sources,
+ * Library maintenance) are left out.
+ */
 export function buildNewMenuItems(
   installedDocuments: ReadonlyArray<BlankDocumentKind> = [],
   documentIcons: BlankDocumentIcons = {},
+  folderId?: string,
 ): Array<MenuItemSpec> {
   const installed = new Set(installedDocuments);
+  const inFolder = folderId !== undefined;
+  const libraryOnly = (items: Array<MenuItemSpec>): Array<MenuItemSpec> =>
+    inFolder ? [] : items;
+  /** The keys act on the whole Library, so a Folder's menu doesn't show them. */
+  const libraryShortcut = (id: Parameters<typeof shortcutGlyphs>[0]) =>
+    inFolder ? undefined : shortcutGlyphs(id);
   const documents: Array<MenuItemSpec> = [
     {
       id: "note",
@@ -123,9 +135,9 @@ export function buildNewMenuItems(
           label: "New Folder",
           icon: <IconFolder />,
           keywords: "organize directory",
-          shortcut: shortcutGlyphs("library.new-folder"),
+          shortcut: libraryShortcut("library.new-folder"),
           onClick: () => {
-            void newFolder();
+            void newFolder(folderId);
           },
         },
         {
@@ -134,38 +146,43 @@ export function buildNewMenuItems(
           icon: <IconFolderTree />,
           keywords: "organize template preset structure",
           onClick: () =>
-            openFolderTemplateDialog({ mode: "apply", parentId: null }),
+            openFolderTemplateDialog({
+              mode: "apply",
+              parentId: folderId ?? null,
+            }),
         },
-        {
-          id: "smart-folder",
-          label: "New Smart Folder",
-          icon: <IconFolderSearch />,
-          keywords: "filter rules saved view",
-          onClick: () => newSmartFolder(),
-        },
-        {
-          id: "watched-folder",
-          label: "New Watched Folder",
-          icon: <IconFolderRefresh />,
-          keywords: "auto import directory local files copy",
-          onClick: () => void runNewAction(pickWatchedFolder),
-        },
-        {
-          id: "tag",
-          label: "New Tag",
-          icon: <IconTag />,
-          keywords: "label organize",
-          shortcut: shortcutGlyphs("library.new-tag"),
-          onClick: () => newTag("tag"),
-        },
-        {
-          id: "tag-group",
-          label: "New Tag Group",
-          icon: <IconWindow />,
-          keywords: "labels organize",
-          shortcut: shortcutGlyphs("library.new-tag-group"),
-          onClick: () => newTag("tag-group"),
-        },
+        ...libraryOnly([
+          {
+            id: "smart-folder",
+            label: "New Smart Folder",
+            icon: <IconFolderSearch />,
+            keywords: "filter rules saved view",
+            onClick: () => newSmartFolder(),
+          },
+          {
+            id: "watched-folder",
+            label: "New Watched Folder",
+            icon: <IconFolderRefresh />,
+            keywords: "auto import directory local files copy",
+            onClick: () => void runNewAction(pickWatchedFolder),
+          },
+          {
+            id: "tag",
+            label: "New Tag",
+            icon: <IconTag />,
+            keywords: "label organize",
+            shortcut: shortcutGlyphs("library.new-tag"),
+            onClick: () => newTag("tag"),
+          },
+          {
+            id: "tag-group",
+            label: "New Tag Group",
+            icon: <IconWindow />,
+            keywords: "labels organize",
+            shortcut: shortcutGlyphs("library.new-tag-group"),
+            onClick: () => newTag("tag-group"),
+          },
+        ]),
         ...documents,
       ],
     },
@@ -181,161 +198,169 @@ export function buildNewMenuItems(
           label: "Import Files",
           icon: <IconFile />,
           keywords: "from image video audio pdf font document text file media",
-          shortcut: shortcutGlyphs("library.import-files"),
-          onClick: () => void runNewAction(() => importPaths("files")),
+          shortcut: libraryShortcut("library.import-files"),
+          onClick: () =>
+            void runNewAction(() => importPaths("files", folderId)),
         },
         {
           id: "folders",
           label: "Import Folders",
           icon: <IconFolderOpen />,
           keywords: "from directory media",
-          shortcut: shortcutGlyphs("library.import-folders"),
-          onClick: () => void runNewAction(() => importPaths("folders")),
+          shortcut: libraryShortcut("library.import-folders"),
+          onClick: () =>
+            void runNewAction(() => importPaths("folders", folderId)),
         },
         {
           id: "links",
           label: "Import from Links",
           icon: <IconLink2 />,
           keywords: "url website bookmark save",
-          shortcut: shortcutGlyphs("library.import-links"),
-          onClick: () => newMenuDialog.open({ kind: "links" }),
+          shortcut: libraryShortcut("library.import-links"),
+          onClick: () => newMenuDialog.open({ kind: "links", folderId }),
         },
         {
           id: "download",
           label: "Download Video or Audio",
           icon: <IconArchiveDownload />,
           keywords: "youtube yt-dlp clip trim mp3 m4a transcript playlist",
-          shortcut: shortcutGlyphs("library.download"),
-          onClick: () => downloadDialog.open(),
+          shortcut: libraryShortcut("library.download"),
+          onClick: () => downloadDialog.open([], folderId ?? null),
         },
         {
           id: "clipboard",
           label: "Import from Clipboard",
           icon: <IconClipboardArrowIn />,
           keywords: "paste image files",
-          onClick: () => void runNewAction(importClipboard),
+          onClick: () => void runNewAction(() => importClipboard(folderId)),
         },
         {
           id: "bookmarks",
           label: "Import Bookmarks",
           icon: <IconGlobe />,
           keywords: "netscape chrome safari html bookmark file",
-          onClick: () => void runNewAction(importBookmarks),
+          onClick: () => void runNewAction(() => importBookmarks(folderId)),
         },
-        {
-          id: "mymind",
-          label: "Import mymind",
-          icon: <IconFolderImport />,
-          keywords: "mymind cards csv export migrate",
-          onClick: () => void runNewAction(importMymind),
-        },
-        {
-          id: "zotero",
-          label: "Import Zotero",
-          icon: <IconFolderImport />,
-          keywords: "zotero papers research pdf citations references library",
-          onClick: () => void runNewAction(importZotero),
-        },
-        {
-          id: "data-export",
-          label: "Import Data Export",
-          icon: <IconFolderImport />,
-          keywords:
-            "archive takeout zip twitter x instagram tiktok youtube reddit likes migrate",
-          onClick: () => void runNewAction(importDataExport),
-        },
-        {
-          id: "page-assets",
-          label: "Import Page Assets",
-          icon: <IconImageSparkle />,
-          keywords: "extract images website scrape batch",
-          onClick: () => {
-            Dialog.prompt({
-              title: "Import Page Assets",
-              description:
-                "Pond saves the images and files from the page you enter.",
-              confirmLabel: "Import",
-              placeholder: "https://",
-              emptyError: "Enter a page link to import.",
-              onConfirm: (url) =>
-                void runNewAction(() => importPageAssets(url)),
-            });
+        ...libraryOnly([
+          {
+            id: "mymind",
+            label: "Import mymind",
+            icon: <IconFolderImport />,
+            keywords: "mymind cards csv export migrate",
+            onClick: () => void runNewAction(importMymind),
           },
-        },
-        {
-          id: "eagle-package",
-          label: "Import Eagle Package",
-          icon: <IconArchiveDownload />,
-          keywords: "eagle archive package migrate",
-          onClick: () => void runNewAction(importEaglePackage),
-        },
-        {
-          id: "pond-package",
-          label: "Import Pond Package",
-          icon: <IconArchiveDownload />,
-          keywords: "archive package migrate",
-          onClick: () => void runNewAction(importPondPackage),
-        },
-        {
-          id: "eagle",
-          label: "Import Eagle Library",
-          icon: <IconDownload />,
-          keywords: "migrate archive package",
-          onClick: () => void runNewAction(importEagle),
-        },
-        {
-          type: "submenu",
-          id: "legacy-library",
-          label: "Import Legacy Library",
-          icon: <IconFolderImport />,
-          keywords: "artstation huaban pixave inboard migrate export",
-          items: (["ArtStation", "Huaban", "Pixave", "Inboard"] as const).map(
-            (source) => ({
-              id: `legacy-${source.toLowerCase()}`,
-              label: `Import ${source} Export`,
-              icon: <IconFolderImport />,
-              onClick: () =>
-                void runNewAction(() => importLegacyLibrary(source)),
-            }),
-          ),
-        },
+          {
+            id: "zotero",
+            label: "Import Zotero",
+            icon: <IconFolderImport />,
+            keywords: "zotero papers research pdf citations references library",
+            onClick: () => void runNewAction(importZotero),
+          },
+          {
+            id: "data-export",
+            label: "Import Data Export",
+            icon: <IconFolderImport />,
+            keywords:
+              "archive takeout zip twitter x instagram tiktok youtube reddit likes migrate",
+            onClick: () => void runNewAction(importDataExport),
+          },
+          {
+            id: "page-assets",
+            label: "Import Page Assets",
+            icon: <IconImageSparkle />,
+            keywords: "extract images website scrape batch",
+            onClick: () => {
+              Dialog.prompt({
+                title: "Import Page Assets",
+                description:
+                  "Pond saves the images and files from the page you enter.",
+                confirmLabel: "Import",
+                placeholder: "https://",
+                emptyError: "Enter a page link to import.",
+                onConfirm: (url) =>
+                  void runNewAction(() => importPageAssets(url)),
+              });
+            },
+          },
+          {
+            id: "eagle-package",
+            label: "Import Eagle Package",
+            icon: <IconArchiveDownload />,
+            keywords: "eagle archive package migrate",
+            onClick: () => void runNewAction(importEaglePackage),
+          },
+          {
+            id: "pond-package",
+            label: "Import Pond Package",
+            icon: <IconArchiveDownload />,
+            keywords: "archive package migrate",
+            onClick: () => void runNewAction(importPondPackage),
+          },
+          {
+            id: "eagle",
+            label: "Import Eagle Library",
+            icon: <IconDownload />,
+            keywords: "migrate archive package",
+            onClick: () => void runNewAction(importEagle),
+          },
+          {
+            type: "submenu",
+            id: "legacy-library",
+            label: "Import Legacy Library",
+            icon: <IconFolderImport />,
+            keywords: "artstation huaban pixave inboard migrate export",
+            items: (["ArtStation", "Huaban", "Pixave", "Inboard"] as const).map(
+              (source) => ({
+                id: `legacy-${source.toLowerCase()}`,
+                label: `Import ${source} Export`,
+                icon: <IconFolderImport />,
+                onClick: () =>
+                  void runNewAction(() => importLegacyLibrary(source)),
+              }),
+            ),
+          },
+        ]),
       ],
     },
-    {
-      type: "submenu",
-      id: "sources",
-      label: "Sources",
-      icon: <IconUserPlus />,
-      keywords: "connect watch accounts",
-      items: [
-        {
-          type: "submenu",
-          id: "connect",
-          label: "New Source",
-          icon: <IconUserPlus />,
-          keywords: "new account sync auto import connect",
-          items: connectableSourceItems((source) =>
-            newSource("connect", source),
-          ),
-        },
-        {
-          type: "submenu",
-          id: "watch",
-          label: "New Watch",
-          icon: <IconEye />,
-          keywords: "new source public auto import someone watch",
-          items: watchableSourceItems((source) => newSource("watch", source)),
-        },
-      ],
-    },
-    {
-      type: "submenu",
-      id: "library",
-      label: "Library",
-      icon: <IconLibrary />,
-      keywords: "duplicates rescan verify repair diagnostics",
-      items: libraryMenuItems(),
-    },
+    ...libraryOnly([
+      {
+        type: "submenu",
+        id: "sources",
+        label: "Sources",
+        icon: <IconUserPlus />,
+        keywords: "connect watch accounts",
+        items: [
+          {
+            type: "submenu",
+            id: "connect",
+            label: "New Source",
+            icon: <IconUserPlus />,
+            keywords: "new account sync auto import connect",
+            layout: "grid",
+            items: connectableSourceItems((source) =>
+              newSource("connect", source),
+            ),
+          },
+          {
+            type: "submenu",
+            id: "watch",
+            label: "New Watch",
+            icon: <IconEye />,
+            keywords: "new source public auto import someone watch",
+            layout: "grid",
+            items: watchableSourceItems((source) => newSource("watch", source)),
+          },
+        ],
+      },
+      {
+        type: "submenu",
+        id: "library",
+        label: "Library",
+        icon: <IconLibrary />,
+        keywords: "duplicates rescan verify repair diagnostics",
+        items: libraryMenuItems(),
+      },
+    ]),
   ];
 }
 

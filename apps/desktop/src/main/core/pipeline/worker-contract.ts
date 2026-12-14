@@ -39,6 +39,18 @@ export const QueueWorkerRequestSchema = z.discriminatedUnion("operation", [
     sourcePath: z.string().min(1),
     filename: z.string().min(1),
   }),
+  z.object({
+    jobId: z.string(),
+    ...LeaseFields,
+    operation: z.literal("audio_print"),
+    sourcePath: z.string().min(1),
+  }),
+  z.object({
+    jobId: z.string(),
+    ...LeaseFields,
+    operation: z.literal("pdf_text"),
+    sourcePath: z.string().min(1),
+  }),
 ]);
 
 export type QueueWorkerRequest = z.infer<typeof QueueWorkerRequestSchema>;
@@ -65,6 +77,18 @@ export const QueueWorkerPosterResultSchema = z.object({
   height: z.number().optional(),
 });
 
+export const QueueWorkerAudioPrintResultSchema = z.object({
+  status: z.enum(["ok", "failed", "missing", "low-detail", "unsupported"]),
+  value: BytesSchema.optional(),
+  error: z.string().optional(),
+});
+
+export const QueueWorkerPdfTextResultSchema = z.object({
+  kind: z.literal("pdf_text"),
+  status: z.enum(["ok", "empty", "too-large", "locked"]),
+  text: z.string().optional(),
+});
+
 export const QueueWorkerImageDimsSchema = z.object({
   width: z.number(),
   height: z.number(),
@@ -78,9 +102,11 @@ export const QueueWorkerResponseSchema = z.discriminatedUnion("ok", [
     /** Zod strips unknown keys, so the widest shapes go first or a poster would parse as bare dims. */
     result: z.union([
       z.null(),
+      QueueWorkerPdfTextResultSchema,
       QueueWorkerPosterResultSchema,
       QueueWorkerImageResultSchema,
       QueueWorkerImageDimsSchema,
+      QueueWorkerAudioPrintResultSchema,
     ]),
   }),
   z.object({

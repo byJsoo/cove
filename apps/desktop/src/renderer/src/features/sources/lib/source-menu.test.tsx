@@ -291,9 +291,30 @@ describe("buildSourceActionMenu", () => {
     expect(groups(buildSourceActionMenu(watch()))).toEqual([
       ["Open Twitter List", "Show Saved Items"],
       ["Copy List Link", "Copy List ID", "Copy Connection ID"],
-      ["Fetch New Saves"],
+      ["Fetch New Saves", "Fetch Older Saves"],
       ["Stop Watching"],
     ]);
+  });
+
+  it("asks a watch for its older posts", () => {
+    const older = findItem(buildSourceActionMenu(watch()), "Fetch Older Saves");
+    if (!older || !("onClick" in older)) {
+      throw new Error("Missing Fetch Older Saves");
+    }
+    older.onClick?.();
+    expect(window.pond.syncRunNow).toHaveBeenCalledWith("watch-twitter", {
+      forceFull: true,
+    });
+    expect(
+      buildSourceActionRows(watch()).fetch.map((row) => row.title),
+    ).toEqual(["Fetch New Saves", "Fetch Older Saves"]);
+  });
+
+  it("holds a watch's older fetch while a fetch runs", () => {
+    const running = { ...ready, tone: "run" as const };
+    expect(
+      findItem(buildSourceActionMenu(watch(running)), "Fetch Older Saves"),
+    ).toMatchObject({ disabled: true });
   });
 
   it("hides profile actions without a usable handle", () => {
@@ -333,6 +354,32 @@ describe("buildSourceActionMenu", () => {
       ["Show Saved Items"],
       ["Fetch New Saves"],
     ]);
+  });
+
+  it("leaves sources waiting for an import choice out of a batch fetch", () => {
+    const fetched: Array<string> = [];
+    bridge.use({
+      syncRunNow: async (id) => {
+        fetched.push(id);
+        return { ok: true };
+      },
+    });
+    const pending = { ...account(), importPending: true };
+    const batch = buildSourceActionMenu([pending, watch()]);
+    const fetch = findItem(batch, "Fetch New Saves");
+    if (!fetch || !("onClick" in fetch)) {
+      throw new Error("Missing Fetch New Saves");
+    }
+    fetch.onClick?.();
+    expect(fetched).toEqual(["watch-twitter"]);
+
+    const onlyPending = findItem(
+      buildSourceActionMenu([pending, { ...pending, id: "acc-other" }]),
+      "Fetch New Saves",
+    );
+    expect(
+      onlyPending && "disabled" in onlyPending ? onlyPending.disabled : null,
+    ).toBe(true);
   });
 
   it("offers the import choice for X instead of a Likes toggle", () => {

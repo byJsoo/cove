@@ -96,6 +96,15 @@ export const agentQueries = {
     },
   ),
 
+  "agent.startMemorySetup": query(
+    z.object({ fishId: FishIdSchema.optional() }),
+    async ({ fishId }) => {
+      const { startMemorySetup } =
+        await import("../../core/agent/memory-setup");
+      return await startMemorySetup(fishId);
+    },
+  ),
+
   "agent.renameChat": query(
     z.object({
       chatId: z.string().min(1),
@@ -195,9 +204,10 @@ export const agentQueries = {
   "agent.mcpSnippet": query(
     z.looseObject({ host: z.enum(MCP_HOST_IDS).optional() }),
     async (params) => {
-      const { pondMcpSnippet } = await import("../../core/agent/mcp-hosts");
+      const { pondMcpLaunch, pondMcpSnippet } =
+        await import("../../core/agent/mcp-hosts");
       return {
-        ...pondMcpSnippet(process.execPath, ["--mcp"], params.host ?? "other"),
+        ...pondMcpSnippet(pondMcpLaunch(), params.host ?? "other"),
         app: app.getName(),
       };
     },

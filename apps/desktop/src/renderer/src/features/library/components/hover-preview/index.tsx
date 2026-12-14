@@ -4,6 +4,8 @@ import { isHTMLElement } from "@pond/ui/dom";
 import { useHotkey } from "@tanstack/react-hotkeys";
 import log from "electron-log/renderer";
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -18,6 +20,8 @@ import {
   controlKeepsKey,
   displayTitleForSave,
   inspect,
+  isNoteSave,
+  KebabMenu,
   MediaViewer,
   onQuickPreviewRequest,
   openSave,
@@ -49,6 +53,13 @@ import { bindingKeys, useShortcutBindings } from "@/shared/lib/shortcuts";
 import { usePrefs } from "@/shared/state/prefs";
 import { Compare } from "./compare";
 import { PreviewBar } from "./title-bar";
+
+/** Notes render with the editor's typography, which only loads when a Note is previewed. */
+const NotePreview = lazy(() =>
+  import("@/features/saves/viewers").then((module) => ({
+    default: module.NotePreview,
+  })),
+);
 import styles from "./styles.module.css";
 
 export function HoverPreview() {
@@ -350,8 +361,7 @@ export function HoverPreview() {
             }
           }}
         >
-          <PreviewBar.Bar
-            title={title}
+          <PreviewBar.Floating
             position={comparing ? null : current}
             onClose={close}
             onStep={(delta) => viewerNav.current?.step(delta)}
@@ -409,12 +419,9 @@ export function HoverPreview() {
               </Button>
             ) : null}
             {save && !comparing && fileIndex >= 0 ? (
-              <>
-                <PreviewBar.OpenWith save={save} fileIndex={fileIndex} />
-                <PreviewBar.Share save={save} fileIndex={fileIndex} />
-              </>
+              <KebabMenu save={save} fileIndex={fileIndex} />
             ) : null}
-          </PreviewBar.Bar>
+          </PreviewBar.Floating>
           <div ref={viewerRef} className={styles.viewer}>
             {comparing ? (
               <Compare
@@ -424,7 +431,11 @@ export function HoverPreview() {
                 onZoom={setCompareZoom}
               />
             ) : save ? (
-              storedFile ? (
+              isNoteSave(save) ? (
+                <Suspense fallback={null}>
+                  <NotePreview key={save.id} save={save} />
+                </Suspense>
+              ) : storedFile ? (
                 <StoredFileViewer
                   save={save}
                   file={storedFile}

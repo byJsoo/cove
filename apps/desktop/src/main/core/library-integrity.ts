@@ -25,6 +25,7 @@ import type {
 import { getDb } from "../db";
 import { canonicalSourceId } from "../lib/duplicate-source-id";
 import { libraryRoot, saveDirIn } from "../paths";
+import { throwIfAborted } from "./repair-abort";
 import {
   renderThumbnail,
   thumbnailLooksLikeSource,
@@ -361,12 +362,12 @@ async function inspectThumbnail(
       files: [fileCheck(source, sourceInspection), ...thumbnailChecks],
     },
     summary: mismatched
-      ? "Thumbnail doesn't match this save"
+      ? "Thumbnail doesn't match this Save"
       : thumbnails.length === 0
         ? "Thumbnail is missing"
         : "Thumbnail is damaged",
     detail: mismatched
-      ? "The thumbnail shows a different image than this save's media. Pond makes a new one from the original file."
+      ? "The thumbnail shows a different image than this Save's media. Pond makes a new one from the original file."
       : "Pond makes a new thumbnail from the original file.",
     observed,
     action: { kind: "thumbnail", source: source.path, destination },
@@ -527,7 +528,7 @@ async function inspectSaveMetadata(
     },
     summary: "Save record is out of date",
     detail:
-      "The record stored with this save is missing or doesn't match your library.",
+      "The record stored with this Save is missing or doesn't match your library.",
     observed: { files: fileFacts(row.files), payloads, info },
     action: { kind: "save-metadata" },
   });
@@ -723,10 +724,6 @@ function issue(input: {
     evidence: input.evidence,
     action: input.action,
   };
-}
-
-function throwIfAborted(signal: AbortSignal | undefined): void {
-  if (signal?.aborted) throw new DOMException("Repair canceled.", "AbortError");
 }
 
 export const libraryIntegrityRuntime = defaultRuntime;

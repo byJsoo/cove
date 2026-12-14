@@ -2,17 +2,12 @@ import { nativeTheme, Tray } from "electron";
 import log from "electron-log/main.js";
 import type { MenuActionId } from "../shared/constants";
 import { pipelineSnapshot } from "./core/pipeline/reconciler";
+import { markStartup } from "./startup-timing";
+import { createTrayController } from "./tray-controller";
+import type { TraySurface } from "./tray-controller";
 import { loadTrayIcon } from "./tray-icon";
-import { buildMenu, buildTooltip } from "./tray-menu";
-import { trayBadge } from "./tray-status";
-
-const BUSY_POLL_MS = 1000;
-
-export interface TrayHandle {
-  tray: Tray;
-  refresh: () => Promise<void>;
-  destroy: () => void;
-}
+import { buildMenu } from "./tray-menu";
+import { trayShowsDot } from "./tray-status";
 
 export interface TrayOptions {
   onOpenLibrary: () => void | Promise<void>;
@@ -21,31 +16,32 @@ export interface TrayOptions {
   onMenuAction: (id: MenuActionId) => void | Promise<void>;
 }
 
-let handle: TrayHandle | null = null;
-let lastOpts: TrayOptions | null = null;
-let busyPoll: NodeJS.Timeout | null = null;
+type TrayContents = Awaited<ReturnType<typeof buildMenu>>;
+
+const controller = createTrayController<TrayOptions, TrayContents>({
+  create: createTray,
+  warn: (message, error) => log.warn(message, error),
+  refreshDelayMs: 150,
+  busyPollMs: 1000,
+});
 
 export function isTrayVisible(): boolean {
-  return handle !== null;
+  return controller.isVisible();
 }
 
-export async function setTrayVisible(visible: boolean): Promise<void> {
-  if (visible) {
-    if (handle) return;
-    if (!lastOpts) return;
-    await ensureTray(lastOpts);
-    return;
-  }
-  if (handle) {
-    handle.destroy();
-    handle = null;
-  }
+export function setTrayVisible(visible: boolean): Promise<void> {
+  return controller.setVisible(visible);
 }
 
-export async function ensureTray(opts: TrayOptions): Promise<TrayHandle> {
-  lastOpts = opts;
-  if (handle) return handle;
+export function ensureTray(opts: TrayOptions): Promise<void> {
+  return controller.show(opts);
+}
 
+export function queueTrayRefresh(): void {
+  controller.queueRefresh();
+}
+
+function createTray(opts: TrayOptions): TraySurface<TrayContents> {
   let tray: Tray;
   try {
     tray = new Tray(loadTrayIcon());
@@ -54,9 +50,12 @@ export async function ensureTray(opts: TrayOptions): Promise<TrayHandle> {
     throw error;
   }
   tray.setToolTip("Pond");
+  markStartup("tray-shown");
   log.info("[pond tray] created");
+  /** Only the macOS template icon carries the running-Saves dot. */
+  let dot = false;
 
-  const onThemeUpdated = () => tray.setImage(loadTrayIcon());
+  const onThemeUpdated = () => tray.setImage(loadTrayIcon(dot));
   /**
    * Windows and most Linux trays show the context menu on right-click, so a
    * plain click opens Pond. AppIndicator desktops may not emit `click`; the
@@ -67,56 +66,22 @@ export async function ensureTray(opts: TrayOptions): Promise<TrayHandle> {
     nativeTheme.on("updated", onThemeUpdated);
   }
 
-  const instance: TrayHandle = {
-    tray,
-    async refresh() {
-      try {
-        const inflight = pipelineSnapshot().inflight;
-        const {
-          menu,
-          ingesting,
-          inflight: running,
-        } = await buildMenu(opts, inflight);
-        tray.setContextMenu(menu);
-        tray.setToolTip(await buildTooltip());
-        setTrayCount(tray, running);
-        scheduleBusyPoll(ingesting > 0 || running > 0);
-      } catch (error) {
-        log.warn("[pond tray] refresh failed", error);
+  return {
+    build: () => buildMenu(opts, pipelineSnapshot().inflight),
+    apply({ menu, tooltip, ingesting, inflight }) {
+      tray.setContextMenu(menu);
+      tray.setToolTip(tooltip);
+      const showDot =
+        process.platform === "darwin" && trayShowsDot({ inflight });
+      if (showDot !== dot) {
+        dot = showDot;
+        tray.setImage(loadTrayIcon(dot));
       }
+      return ingesting > 0 || inflight > 0;
     },
     destroy() {
-      clearBusyPoll();
       nativeTheme.off("updated", onThemeUpdated);
-      if (process.platform === "darwin") tray.setTitle("");
       tray.destroy();
-      handle = null;
     },
   };
-
-  handle = instance;
-  await instance.refresh();
-  return instance;
-}
-
-function setTrayCount(tray: Tray, inflight: number): void {
-  if (process.platform !== "darwin") return;
-  tray.setTitle(trayBadge({ inflight }), {
-    fontType: "monospacedDigit",
-  });
-}
-
-function scheduleBusyPoll(busy: boolean): void {
-  clearBusyPoll();
-  if (!busy) return;
-  busyPoll = setTimeout(() => {
-    busyPoll = null;
-    void handle?.refresh();
-  }, BUSY_POLL_MS);
-}
-
-function clearBusyPoll(): void {
-  if (!busyPoll) return;
-  clearTimeout(busyPoll);
-  busyPoll = null;
 }

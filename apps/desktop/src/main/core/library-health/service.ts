@@ -6,6 +6,7 @@ import type {
   HealthCountKey,
   HealthIndexCheck,
   HealthIntegrityIssue,
+  HealthMissingMedia,
   HealthMissingVideo,
   HealthPosterGap,
   HealthUnverifiedSave,
@@ -23,6 +24,7 @@ import type {
 } from "../library-integrity";
 import { mediaWarmCandidates } from "../media-warm/candidates";
 import { expectedVideoDownloads } from "../pipeline/specs";
+import { skippedAtSizeLimit } from "../pipeline/video-size-limit";
 
 interface HealthVideoDownloadFailure {
   error: string;
@@ -53,6 +55,7 @@ export interface LibraryHealthDependencies {
   listSaves(): Promise<Array<HealthSave>>;
   getSave(id: string): Promise<HealthSave | null>;
   listVideoDownloadFailures(): Promise<Array<HealthVideoSave>>;
+  listMissingMedia(): Promise<Array<HealthMissingMedia>>;
   verifyIndex(): Promise<HealthIndexReport>;
   readCheck(libraryId: string): Promise<LibraryHealthCheck | null>;
   writeCheck(libraryId: string, check: LibraryHealthCheck): Promise<void>;
@@ -111,10 +114,11 @@ export function createLibraryHealthService(deps: LibraryHealthDependencies) {
   }
 
   async function overview(): Promise<LibraryHealthOverview> {
-    const [check, media, videoFailures] = await Promise.all([
+    const [check, media, videoFailures, missingMedia] = await Promise.all([
       current(),
       deps.media(),
       deps.listVideoDownloadFailures(),
+      deps.listMissingMedia(),
     ]);
     return {
       check: check ? settled(check) : null,
@@ -124,6 +128,7 @@ export function createLibraryHealthService(deps: LibraryHealthDependencies) {
         const video = missingVideo(row);
         return video ? [video] : [];
       }),
+      missingMedia,
     };
   }
 
@@ -323,6 +328,8 @@ function posterGap(row: HealthSave): HealthPosterGap | null {
 function missingVideo(row: HealthVideoSave): HealthMissingVideo | null {
   if (row.status !== "complete") return null;
   const failure = row.videoDownload;
+  /** The size limit left this video out on purpose. */
+  if (skippedAtSizeLimit(failure.error) !== null) return null;
   const expected = expectedVideoDownloads(row);
   const found = row.files.filter(isVideoFile).length;
   if (expected <= found) return null;

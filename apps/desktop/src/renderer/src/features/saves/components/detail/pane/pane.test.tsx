@@ -2,11 +2,16 @@ import "@/app/effects/save-library-bridge";
 import { PrefsSchema } from "@pond/schema";
 import { EMPTY_QUERY } from "@pond/schema/filters/types";
 import { mediaEmbeddingVersion } from "@shared/embeddings";
+import type { WireSyncAction } from "@shared/wire";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { currentLocation, openLibraryAt } from "@/app/test/library-router";
+import {
+  closeFolderPicker,
+  folderPickerStore,
+} from "@/features/library/state/folder-picker";
 import {
   getViewState,
   resetFilters,
@@ -14,6 +19,7 @@ import {
 } from "@/features/library/state/view-store";
 import { startViewUrlSync } from "@/features/library/state/view-url";
 import { normalise, SavePatchSchema } from "@/features/saves/lib/reconcile";
+import { showInspectorView } from "@/features/saves/state/inspector-view";
 import { pool } from "@/features/saves/state/pool";
 import { setSaveViewerFileIndex } from "@/features/saves/state/save-viewer";
 import { primarySelection } from "@/features/saves/state/selection";
@@ -69,6 +75,8 @@ beforeEach(() => {
         rawJson: pool.get(id)?.rawJson ?? null,
       }),
       "saves.getMany": () => coldRows,
+      "saves.mentionedBy": () => ({ ids: [] }),
+      "excerpts.list": () => [],
     },
   });
   const save = normalise(
@@ -94,6 +102,7 @@ afterEach(async () => {
   host.remove();
   pool.clear();
   setSaveViewerFileIndex(null);
+  showInspectorView("details");
   stopViewUrlSync?.();
   stopViewUrlSync = undefined;
   resetFilters();
@@ -323,6 +332,34 @@ it("hides Modified when it shows the same date as Added", async () => {
   expect(host.textContent).not.toContain("Modified");
 });
 
+it("shows the full caption a post was saved with", async () => {
+  const caption =
+    "Morning light over the harbour\n\nShot on film. Credit: @studio\n#harbour #film";
+  const current = pool.get("a");
+  if (!current) throw new Error("Missing Save fixture");
+  pool.upsert({
+    ...current,
+    source: "instagram",
+    title: "Morning light over the harbour",
+    description: caption,
+    mediaType: "image",
+    files: [
+      {
+        kind: "original",
+        path: "post.jpg",
+        sha256: "0123456789abcdef",
+        size: 1024,
+        mimeType: "image/jpeg",
+      },
+    ],
+  });
+  await act(async () => root.render(<SaveInspector saveId="a" />));
+
+  expect(host.querySelector('[aria-label="Copy Description"]')).not.toBeNull();
+  expect(host.textContent).toContain("Credit: @studio");
+  expect(host.textContent).toContain("#harbour #film");
+});
+
 it("shows enrichment output and suggested tags", async () => {
   const current = pool.get("a");
   if (!current) throw new Error("Missing Save fixture");
@@ -505,11 +542,20 @@ it("adds each folder you tick while the menu stays open", async () => {
   expect(
     document.querySelector('[aria-label="Search Folders"]')?.isConnected,
   ).toBe(true);
+  const multiple = [
+    ...document.querySelectorAll<HTMLElement>('[role="menuitem"]'),
+  ].find((item) => item.textContent === "Select Multiple");
+  if (!multiple) throw new Error("Missing Select Multiple action");
+  const assignsBefore = queryCalls().filter(
+    ([name]) => name === "folders.assign",
+  ).length;
+  await act(async () => multiple.click());
+  expect(folderPickerStore.state.mode).toBe("multiple");
+  expect(folderPickerStore.state.ids).toEqual(["a"]);
+  closeFolderPicker();
   expect(
-    [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].some(
-      (item) => item.textContent === "Select Multiple",
-    ),
-  ).toBe(false);
+    queryCalls().filter(([name]) => name === "folders.assign").length,
+  ).toBe(assignsBefore);
 });
 
 it("assigns a folder created from the folder search", async () => {
@@ -656,6 +702,14 @@ it("explains why Related is empty before the save is indexed", async () => {
   );
 });
 
+it("opens on Related when another surface asks for it", async () => {
+  showInspectorView("related");
+  await act(async () => root.render(<SaveInspector saveId="a" />));
+  const selected = host.querySelector('[role="tab"][aria-selected="true"]');
+  expect(selected?.textContent).toBe("Related");
+  expect(host.textContent).toContain("Not Indexed Yet");
+});
+
 it("loads Related Saves only when its tab opens and opens a selected Save", async () => {
   const current = pool.get("a");
   if (!current) throw new Error("Missing Save fixture");
@@ -713,7 +767,13 @@ it("loads Related Saves only when its tab opens and opens a selected Save", asyn
   });
   expect(
     queryCalls().every(([name]) =>
-      ["saves.rawJson", "saves.related", "saves.getMany"].includes(name),
+      [
+        "saves.rawJson",
+        "saves.related",
+        "saves.getMany",
+        "saves.mentionedBy",
+        "excerpts.list",
+      ].includes(name),
     ),
   ).toBe(true);
   const related = host.querySelector<HTMLButtonElement>(
@@ -754,4 +814,121 @@ it("opens tagged saves from a tag chip without removing the tag", async () => {
   expect(window.pond.query).toHaveBeenCalledTimes(callsBeforeOpen);
   expect(currentLocation(router).pathname).toBe("/tags/One");
   expect(getViewState().query).toEqual(EMPTY_QUERY);
+});
+
+it("lists the Notes that mention the Save and follows a Note that drops its link", async () => {
+  const noteRow = wireSave({
+    id: "note",
+    title: "Moodboard Note",
+    source: "local",
+    url: "pond:local/note",
+    mediaType: "text",
+    description: "[Screenshot](pond://item/a)",
+  });
+  let mentioning = ["note"];
+  bridge.use({
+    query: {
+      "saves.mentionedBy": () => ({ ids: mentioning }),
+      "saves.getMany": () => [noteRow],
+    },
+  });
+
+  await act(async () => root.render(<SaveInspector saveId="a" />));
+  expect(window.pond.query).toHaveBeenCalledWith("saves.mentionedBy", {
+    id: "a",
+  });
+  const list = host.querySelector('[aria-label="Mentioned In"]');
+  expect(list?.textContent).toBe("Moodboard Note");
+
+  const link = list?.querySelector("a");
+  await act(async () => link?.click());
+  expect(primarySelection.get()).toBe("note");
+
+  vi.useFakeTimers();
+  try {
+    mentioning = [];
+    const edited: WireSyncAction = {
+      id: 1,
+      batchId: null,
+      modelName: "save",
+      modelId: "note",
+      action: "U",
+      data: null,
+      prevData: null,
+      actor: "user",
+      actorReason: "user:edit-note",
+      createdAt: 0,
+    };
+    await act(async () => {
+      bridge.emit("onSyncAction", edited);
+      await vi.advanceTimersByTimeAsync(500);
+    });
+  } finally {
+    vi.useRealTimers();
+  }
+  expect(host.querySelector('[aria-label="Mentioned In"]')).toBeNull();
+});
+
+it("lists the passages kept from the Save, with how each stands, and drops one that is deleted", async () => {
+  const kept = {
+    id: "01JD0000000000000000000000",
+    version: 1,
+    kind: "text" as const,
+    source: "a",
+    asset: "note.md",
+    sourceTitle: "Screenshot",
+    sourceSha256: "0".repeat(64),
+    capturedAt: "2026-12-01T00:00:00.000Z",
+    updatedAt: "2026-12-01T00:00:00.000Z",
+    actor: "user" as const,
+    comments: [],
+    selector: {
+      quote: { exact: "The effect held.", prefix: "", suffix: "" },
+      position: { start: 0, end: 16 },
+      heading: null,
+    },
+    body: "The effect held.",
+  };
+  let views = [
+    {
+      excerpt: kept,
+      state: "changed" as const,
+      match: null,
+      sourceTitle: "Screenshot",
+    },
+  ];
+  bridge.use({ query: { "excerpts.list": () => views } });
+
+  await act(async () => root.render(<SaveInspector saveId="a" />));
+  expect(window.pond.query).toHaveBeenCalledWith("excerpts.list", {
+    sourceId: "a",
+    limit: 1000,
+    offset: 0,
+  });
+  const list = host.querySelector('[aria-label="Excerpts"]');
+  expect(list?.textContent).toBe("The effect held.Source Changed");
+
+  vi.useFakeTimers();
+  try {
+    views = [];
+    const deleted: WireSyncAction = {
+      id: 2,
+      batchId: null,
+      modelName: "excerpt",
+      modelId: kept.id,
+      action: "U",
+      data: null,
+      prevData: null,
+      actor: "user",
+      actorReason: null,
+      createdAt: 0,
+    };
+    await act(async () => {
+      bridge.emit("onSyncAction", deleted);
+      await vi.advanceTimersByTimeAsync(500);
+    });
+  } finally {
+    vi.useRealTimers();
+  }
+  expect(host.querySelector('[aria-label="Excerpts"]')).toBeNull();
 });

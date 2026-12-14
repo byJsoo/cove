@@ -149,6 +149,28 @@ describe.skipIf(!nativeSqliteAvailable())("pond database migrations", () => {
     }
   });
 
+  it("adds embedding_input to an existing index with no input recorded, so every vector is rebuilt once", () => {
+    const db = new Database(":memory:");
+    try {
+      migratePond(db);
+      db.exec("ALTER TABLE saves DROP COLUMN embedding_input");
+      db.prepare(
+        "INSERT INTO saves (id, source, source_id, url, embedding_model) VALUES (?, ?, ?, ?, ?)",
+      ).run("a", "twitter", "1", "https://x.com/a/status/1", "text-model");
+
+      migratePond(db);
+      expect(
+        db
+          .prepare("SELECT id, embedding_model, embedding_input FROM saves")
+          .all(),
+      ).toEqual([
+        { id: "a", embedding_model: "text-model", embedding_input: null },
+      ]);
+    } finally {
+      db.close();
+    }
+  });
+
   it("keeps source ids that were deleted after the save row is gone", () => {
     const db = new Database(":memory:");
     try {
@@ -222,6 +244,35 @@ describe.skipIf(!nativeSqliteAvailable())("pond database migrations", () => {
     }
   });
 
+  it("checks a Save's tasks by status without scanning every task in that status", () => {
+    const db = new Database(":memory:");
+    try {
+      migratePond(db);
+      /** Older indexes have the save-only index, which leaves the planner free to scan by status. */
+      db.exec("CREATE INDEX tasks_save_idx ON tasks(save_id)");
+      migratePond(db);
+      const plan = db
+        .prepare(
+          `EXPLAIN QUERY PLAN SELECT id FROM saves WHERE status = ?
+            AND EXISTS (SELECT 1 FROM tasks WHERE tasks.save_id = saves.id AND tasks.status IN (?))`,
+        )
+        .all("ingesting", "done")
+        .map((row) => z.object({ detail: z.string() }).parse(row).detail);
+      expect(plan.join("\n")).toContain(
+        "tasks_save_status_idx (save_id=? AND status=?)",
+      );
+      const indexes = db
+        .prepare(
+          "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'tasks'",
+        )
+        .all()
+        .map((row) => z.object({ name: z.string() }).parse(row).name);
+      expect(indexes).not.toContain("tasks_save_idx");
+    } finally {
+      db.close();
+    }
+  });
+
   it("rebuilds search rows on Save rowids so edits and deletes touch one row", () => {
     const db = new Database(":memory:");
     try {
@@ -263,6 +314,46 @@ describe.skipIf(!nativeSqliteAvailable())("pond database migrations", () => {
         rows("SELECT id FROM saves_fts WHERE saves_fts MATCH 'alpha OR bravo'"),
       ).toEqual([]);
       expect(rows("SELECT id FROM saves_fts")).toEqual(["a"]);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("adds document text to an index built before it existed", () => {
+    const db = new Database(":memory:");
+    try {
+      migratePond(db);
+      db.prepare(
+        "INSERT INTO saves (id, source, source_id, url, title) VALUES ('a', 'web', 'a', 'https://example.com/', 'alpha')",
+      ).run();
+      /** The search table and triggers as they were before document text. */
+      db.exec(`
+        DROP TRIGGER saves_ai; DROP TRIGGER saves_ad; DROP TRIGGER saves_au;
+        DROP TRIGGER save_document_text_ai; DROP TRIGGER save_document_text_au; DROP TRIGGER save_document_text_ad;
+        DROP TABLE saves_fts;
+        DROP TABLE save_document_text;
+        CREATE VIRTUAL TABLE saves_fts USING fts5(id UNINDEXED, title, description, author, tag_names, caption, ocr_text, transcript, notes, url);
+        INSERT INTO saves_fts(rowid, id, title) SELECT rowid, id, title FROM saves;
+        CREATE TRIGGER saves_ad AFTER DELETE ON saves BEGIN
+          DELETE FROM saves_fts WHERE rowid = old.rowid AND id = old.id;
+        END;
+      `);
+
+      migratePond(db);
+      db.prepare(
+        "INSERT INTO save_document_text (save_id, source, version, status, body, updated_at) VALUES ('a', 's', 1, 'ok', 'zeppelin manual', 0)",
+      ).run();
+
+      const match = (query: string) =>
+        db
+          .prepare("SELECT id FROM saves_fts WHERE saves_fts MATCH ?")
+          .all(query)
+          .map((row) => z.object({ id: z.string() }).parse(row).id);
+      expect(match("alpha")).toEqual(["a"]);
+      expect(match("document_text : zeppelin")).toEqual(["a"]);
+      db.prepare("DELETE FROM save_document_text WHERE save_id = 'a'").run();
+      expect(match("zeppelin")).toEqual([]);
+      expect(match("alpha")).toEqual(["a"]);
     } finally {
       db.close();
     }

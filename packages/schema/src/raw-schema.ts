@@ -47,7 +47,7 @@ const CaptureLinkCardSchema = z.object({
   large: z.boolean().optional(),
 });
 
-export const CaptureSchema = z.object({
+const CaptureSchema = z.object({
   id: z.string(),
   source: z.enum(SOURCES),
   url: z.string(),
@@ -161,17 +161,9 @@ const PostCardRepairSchema = z.object({
   attemptedAt: z.string(),
 });
 
-export const RawJsonSchema = z.object({
-  capture: CaptureSchema,
-  extractorId: z.string(),
-  extractedAt: z.string(),
-  ytdlp: z.looseObject({}).optional(),
-  captureTweetVersion: z.number().optional(),
-  renderTextCoverVersion: z.number().optional(),
-  postCardProvenance: PostCardProvenanceSchema.optional().catch(undefined),
-  postCardRepair: PostCardRepairSchema.optional().catch(undefined),
-  importFilter: z.enum(["list", "media", "since"]).optional().catch(undefined),
-  split: RawSplitSchema.optional().catch(undefined),
+const PostCardMediaPendingSchema = z.object({
+  at: z.string(),
+  urls: z.array(z.string()),
 });
 
 /**
@@ -187,11 +179,11 @@ export const StoredRawJsonSchema = z.object({
   renderTextCoverVersion: z.number().optional(),
   postCardProvenance: PostCardProvenanceSchema.optional().catch(undefined),
   postCardRepair: PostCardRepairSchema.optional().catch(undefined),
+  postCardMediaPending: PostCardMediaPendingSchema.optional().catch(undefined),
   importFilter: z.enum(["list", "media", "since"]).optional().catch(undefined),
   split: RawSplitSchema.optional().catch(undefined),
 });
 
-export type StoredRawJson = z.infer<typeof StoredRawJsonSchema>;
 export type StoredRawJsonInput = z.input<typeof StoredRawJsonSchema>;
 
 export function storedAsRawJson(stored: StoredRawJsonInput): RawJson {

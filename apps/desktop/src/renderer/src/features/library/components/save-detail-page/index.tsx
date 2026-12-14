@@ -7,7 +7,7 @@ import type { PreviewStepBinding, ViewerNav } from "@/features/saves";
 import {
   activeVideoShown,
   controlKeepsKey,
-  isTextOnlySave,
+  isNoteSave,
   loadOpenWithApps,
   openWithKind,
   peekOpenWithApps,
@@ -161,8 +161,11 @@ function SaveDetailSession({
 }) {
   const saveId = save?.id;
   const pageRef = useRef<HTMLElement>(null);
+  /** Runs after the viewer's own effects, so it leaves a field that took focus, like a new Note's title, alone. */
   useEffect(() => {
-    if (saveId) pageRef.current?.focus({ preventScroll: true });
+    const page = pageRef.current;
+    if (!saveId || !page || page.contains(document.activeElement)) return;
+    page.focus({ preventScroll: true });
   }, [saveId]);
   const [activeFile, setActiveFile] = useState<{
     saveId?: string;
@@ -252,7 +255,7 @@ function SaveDetailSession({
           <div className={styles.main}>
             {hasArchive(save) ? (
               <SaveArchiveViewer key={save.id} save={save} />
-            ) : isTextOnlySave(save) ? (
+            ) : isNoteSave(save) ? (
               <TextViewer key={save.id} save={save} />
             ) : (
               <SaveViewer

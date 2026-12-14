@@ -191,6 +191,7 @@ beforeEach(async () => {
         recentlyAdded: 2,
         recentlyUsed: 0,
         splitPosts: 0,
+        notes: 0,
         inbox: 1,
         inboxSnoozed: 0,
         trash: 0,
@@ -301,6 +302,14 @@ it("files into several folders chosen from the Folder picker", async () => {
     }
     return found;
   };
+
+  const search = picker.querySelector('[aria-label="Search Folders"]');
+  button("Select Multiple").focus();
+  await act(async () => button("Select Multiple").click());
+  expect(document.activeElement).toBe(search);
+  button("Cancel").focus();
+  await act(async () => button("Cancel").click());
+  expect(document.activeElement).toBe(search);
 
   await act(async () => button("Select Multiple").click());
   await act(async () => row("Inspiration").click());

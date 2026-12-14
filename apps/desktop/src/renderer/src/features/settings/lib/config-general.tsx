@@ -3,7 +3,11 @@ import {
   WhatsNewRow,
 } from "@/features/settings/components/sections/general";
 import { NotificationPreferences } from "@/features/settings/components/sections/general/feedback";
-import { RaycastRow } from "@/features/settings/components/sections/general/raycast";
+import { LocalApiTokenRow } from "@/features/settings/components/sections/general/local-api-token";
+import {
+  MarkdownDefaultAppRow,
+  MarkdownQuickLookRow,
+} from "@/features/settings/components/sections/general/markdown-files";
 import { SidebarPreferences } from "@/features/settings/components/sections/general/sidebar";
 import { SystemPreferences } from "@/features/settings/components/sections/general/system-preferences";
 import {
@@ -17,6 +21,14 @@ import { notify } from "@/shared/lib/toast";
 const IS_MAC = SHORTCUT_PLATFORM === "mac";
 const IS_WINDOWS = SHORTCUT_PLATFORM === "windows";
 
+function applyFailed(): void {
+  notify({
+    id: "settings-apply-error",
+    title: "Couldn't Apply This Setting",
+    description: "Try again or restart Pond.",
+  });
+}
+
 function runApply(
   channel:
     | "quickCapture.applyPrefs"
@@ -24,13 +36,10 @@ function runApply(
     | "window.applyPrefs"
     | "updates.applyPrefs",
 ): void {
-  void window.pond.query(channel, {}).catch(() =>
-    notify({
-      id: "settings-apply-error",
-      title: "Couldn't apply this setting",
-      description: "Try again or restart Pond.",
-    }),
-  );
+  /** Main reports a failed apply as a result, not a rejection. */
+  void window.pond.query(channel, {}).then((result) => {
+    if (!result.ok) applyFailed();
+  }, applyFailed);
 }
 
 export const generalSection = defineCustomSection({
@@ -112,6 +121,20 @@ export const generalSection = defineCustomSection({
             { value: "always", label: "Always Visible" },
           ],
           apply: () => runApply("system.applyPrefs"),
+        },
+        {
+          control: "custom",
+          key: "markdown-default-app",
+          title: "Open Markdown Files with Pond",
+          visible: () => IS_MAC,
+          render: () => <MarkdownDefaultAppRow />,
+        },
+        {
+          control: "custom",
+          key: "markdown-quick-look",
+          title: "Markdown Quick Look",
+          visible: () => IS_MAC,
+          render: () => <MarkdownQuickLookRow />,
         },
       ],
     }),
@@ -248,10 +271,10 @@ export const generalSection = defineCustomSection({
       items: [
         {
           control: "custom",
-          key: "raycast",
-          title: "Raycast",
-          keywords: ["extension", "local API", "token"],
-          render: () => <RaycastRow />,
+          key: "localApiToken",
+          title: "Local API Token",
+          keywords: ["local API", "token", "scripts"],
+          render: () => <LocalApiTokenRow />,
         },
       ],
     }),

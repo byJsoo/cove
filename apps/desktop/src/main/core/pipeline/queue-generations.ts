@@ -1,19 +1,46 @@
 import { CANCEL_REASON, SOURCES } from "@pond/schema/db";
 import type {
+  Op,
   QueueGenerationKind,
   QueueGenerationStatus,
   Source,
 } from "@pond/schema/db";
 import type { JsonValue } from "@pond/schema/json";
+import log from "electron-log/main.js";
 import { ulid } from "ulid";
 import { z } from "zod";
 import { getDb } from "../../db";
+import { isTerminalTaskError } from "./retry-policy";
 import { liftAuthStopSync } from "./source-admission";
 
 const RetryCandidateSchema = z.object({
   id: z.string(),
   source: z.enum(SOURCES),
+  status: z.string(),
+  hasFiles: z.number(),
 });
+
+/**
+ * A complete Save whose last ingest died before finalize, so it has no completion time.
+ * @remarks Pond no longer writes this state, but Libraries hold Saves that older versions left in it.
+ */
+const STRANDED_COMPLETE_SQL = `(
+  saves.status = 'complete'
+  AND saves.ingest_completed_at IS NULL
+  AND EXISTS (
+    SELECT 1 FROM tasks AS critical
+    WHERE
+      critical.save_id = saves.id
+      AND critical.status = 'dead'
+      AND critical.op IN ('harvest_metadata', 'fetch_blobs', 'finalize')
+  )
+  AND NOT EXISTS (
+    SELECT 1 FROM tasks AS stopped
+    WHERE
+      stopped.save_id = saves.id
+      AND (stopped.status = 'cancelled' OR stopped.last_error = '${CANCEL_REASON}')
+  )
+)`;
 
 const GenerationRowSchema = z.object({
   id: z.string(),
@@ -37,6 +64,22 @@ const GenerationCountSchema = z.object({
   ]),
   count: z.number(),
 });
+
+/** An active generation with no work left to run. */
+const SETTLED_GENERATION = `
+  status = 'active'
+  AND NOT EXISTS (
+    SELECT 1 FROM tasks
+    WHERE
+      generation_id = queue_generations.id
+      AND status IN ('pending', 'deferred', 'running', 'blocked')
+  )`;
+
+/**
+ * Generations whose creator is still attaching tasks. They look settled, but completing one
+ * would strand its later tasks, because only active generations are claimed.
+ */
+const fillingGenerations = new Set<string>();
 
 export interface QueueGenerationProgress {
   id: string;
@@ -75,10 +118,17 @@ export async function createRetryGeneration(
       const rows = z.array(RetryCandidateSchema).parse(
         db.$raw
           .prepare(
-            `SELECT DISTINCT saves.id, saves.source
+            `SELECT DISTINCT
+              saves.id,
+              saves.source,
+              saves.status,
+              COALESCE(json_array_length(saves.files), 0) > 0 AS hasFiles
             FROM saves
             WHERE
-              saves.status IN ('failed', 'ingesting')
+              (
+                saves.status IN ('failed', 'ingesting')
+                OR ${STRANDED_COMPLETE_SQL}
+              )
               AND saves.deleted_at IS NULL
               AND (? = 0 OR saves.id IN (SELECT value FROM json_each(?)))
               AND EXISTS (
@@ -99,6 +149,7 @@ export async function createRetryGeneration(
       for (const row of rows) {
         sources[row.source] = (sources[row.source] ?? 0) + 1;
       }
+      const reopened = rows.filter((row) => row.status === "complete");
       db.$raw
         .prepare(
           `INSERT INTO queue_generations (
@@ -110,6 +161,9 @@ export async function createRetryGeneration(
           JSON.stringify({
             saveIds: rows.map((row) => row.id),
             sources,
+            keepComplete: reopened
+              .filter((row) => row.hasFiles === 1)
+              .map((row) => row.id),
           }),
           at,
           at,
@@ -140,6 +194,12 @@ export async function createRetryGeneration(
       for (const row of rows) {
         retry.run(generationId, at, at, row.id, CANCEL_REASON);
       }
+      const reopen = db.$raw.prepare(
+        `UPDATE saves
+        SET status = 'ingesting', ingest_started_at = ?
+        WHERE id = ?`,
+      );
+      for (const row of reopened) reopen.run(at, row.id);
       if (liftAuthStop) {
         for (const source of new Set(rows.map((row) => row.source))) {
           liftAuthStopSync(db.$raw, source, at);
@@ -150,6 +210,68 @@ export async function createRetryGeneration(
     .immediate();
 }
 
+/**
+ * Retries complete Saves whose last ingest died before finalize; nothing else shows them as failed.
+ * @remarks A terminal failure, such as media that is gone, would only fail again. Retry Failed still accepts those Saves.
+ */
+export async function retryStrandedCompleteSaves(): Promise<number> {
+  const db = await getDb();
+  const rows = z
+    .array(z.object({ id: z.string(), lastError: z.string().nullable() }))
+    .parse(
+      db.$raw
+        .prepare(
+          `SELECT saves.id, tasks.last_error AS lastError
+          FROM saves
+          INNER JOIN tasks ON tasks.save_id = saves.id
+          WHERE
+            saves.deleted_at IS NULL
+            AND tasks.status = 'dead'
+            AND tasks.op IN ('harvest_metadata', 'fetch_blobs', 'finalize')
+            AND ${STRANDED_COMPLETE_SQL}`,
+        )
+        .all(),
+    );
+  const lost = new Set(
+    rows.flatMap((row) => (isTerminalTaskError(row.lastError) ? [row.id] : [])),
+  );
+  const ids = [...new Set(rows.map((row) => row.id))].filter(
+    (id) => !lost.has(id),
+  );
+  if (ids.length === 0) return 0;
+  const { queued } = await createRetryGeneration(ids, { liftAuthStop: false });
+  return queued;
+}
+
+/**
+ * Whether a failed retry should leave this Save complete, because it was complete with files before the retry reopened it.
+ * `startedBefore` limits this to retries that began before that time.
+ */
+export async function retryKeepsSaveComplete(
+  saveId: string,
+  failedOp: Op,
+  startedBefore: number = Number.MAX_SAFE_INTEGER,
+): Promise<boolean> {
+  const db = await getDb();
+  return (
+    db.$raw
+      .prepare(
+        `SELECT 1
+        FROM tasks
+        INNER JOIN queue_generations ON queue_generations.id = tasks.generation_id
+        INNER JOIN json_each(queue_generations.scope, '$.keepComplete') AS kept
+          ON kept.value = tasks.save_id
+        WHERE
+          tasks.save_id = ?
+          AND tasks.op = ?
+          AND queue_generations.kind = 'retry'
+          AND queue_generations.created_at < ?`,
+      )
+      .get(saveId, failedOp, startedBefore) !== undefined
+  );
+}
+
+/** Stays open until the caller has attached its tasks and calls `releaseQueueGeneration`. */
 export async function createQueueGeneration(input: {
   kind: Exclude<QueueGenerationKind, "retry">;
   source?: Source;
@@ -172,7 +294,12 @@ export async function createQueueGeneration(input: {
       at,
       at,
     );
+  fillingGenerations.add(id);
   return id;
+}
+
+export function releaseQueueGeneration(generationId: string): void {
+  fillingGenerations.delete(generationId);
 }
 
 export async function setQueueGenerationPaused(
@@ -280,22 +407,38 @@ export async function completeQueueGenerationIfSettled(
 ): Promise<void> {
   if (!generationId) return;
   const db = await getDb();
+  if (fillingGenerations.has(generationId)) return;
   const at = Date.now();
   db.$raw
     .prepare(
       `UPDATE queue_generations
       SET status = 'done', completed_at = ?, updated_at = ?
-      WHERE
-        id = ?
-        AND status = 'active'
-        AND NOT EXISTS (
-          SELECT 1 FROM tasks
-          WHERE
-            generation_id = queue_generations.id
-            AND status IN ('pending', 'deferred', 'running', 'blocked')
-        )`,
+      WHERE id = ? AND ${SETTLED_GENERATION}`,
     )
     .run(at, at, generationId);
+}
+
+/**
+ * Completes generations that no settling task will: ones that lost their tasks to a newer
+ * generation or a deleted Save, and ones that never had any.
+ */
+export async function sweepSettledQueueGenerations(): Promise<void> {
+  const db = await getDb();
+  const at = Date.now();
+  const swept = db.$raw
+    .prepare(
+      `UPDATE queue_generations
+      SET status = 'done', completed_at = ?, updated_at = ?
+      WHERE
+        id NOT IN (SELECT value FROM json_each(?))
+        AND ${SETTLED_GENERATION}`,
+    )
+    .run(at, at, JSON.stringify([...fillingGenerations]));
+  if (swept.changes > 0) {
+    log.info("[pond pipeline:queue] completed settled generations", {
+      count: swept.changes,
+    });
+  }
 }
 
 export async function listQueueGenerations(): Promise<

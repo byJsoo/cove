@@ -1,63 +1,78 @@
-> The web is a sea of information. Everyone deserves their own cove.
+> The web is a sea of information. Everyone deserves their own pond.
 
-Cove is an experimental, performance-focused native desktop architecture for [Pond](https://github.com/raphaelsalaja/pond), exploring issue [#363](https://github.com/raphaelsalaja/pond/issues/363). It is not an official Pond release.
+Pond keeps what you save from the web in a library folder on your computer: posts, images, videos, links, and pages. There's no Pond account and no Pond cloud.
 
-This repository intentionally contains the complete upstream Pond implementation and history. The Electron/TypeScript application is the executable reference implementation while the Rust application is built beside it in vertical slices.
+![The Pond Library: a grid of saved images and videos, with one Save open beside it](.github/assets/library.webp)
 
-## Status
+- **Sources** bring in what you've liked, bookmarked, or saved on X, Instagram, Pinterest, Reddit, YouTube, Are.na, GitHub, and [more](https://github.com/raphaelsalaja/pond/wiki/Supported-Sources), through your own signed-in browser.
+- **The browser extension** saves the page, image, or video you're looking at.
+- **Every Save is a folder** with the original files and a JSON file beside them. Web pages are archived as WARC. Back the Library up, move it, or keep it in iCloud Drive.
+- **Search** by text, tag, Source, or meaning, or ask in a sentence like "night scenes with one warm light". Captions, text in images, and transcripts are made on your computer.
+- **Duplicates** are found by what's in the file, not its name.
+- **Your own tools** reach the Library through a Local API, an MCP server, a CLI, and an Alfred workflow.
 
-Cove is in its first architecture milestone. The current Rust slice is read-only and macOS-led:
+The [wiki](https://github.com/raphaelsalaja/pond/wiki) covers every feature, from [Sources](https://github.com/raphaelsalaja/pond/wiki/Sources) and [Fish](https://github.com/raphaelsalaja/pond/wiki/Fish) to the [Model Context Protocol](https://github.com/raphaelsalaja/pond/wiki/Model-Context-Protocol), the [Local API](https://github.com/raphaelsalaja/pond/wiki/Local-API), and [Troubleshooting](https://github.com/raphaelsalaja/pond/wiki/Troubleshooting).
 
-- Pond `info.json` schema v4 domain types
-- read-only scanning of `items/*.info` and `trash/*.info`
-- read-only parsing of `organization.json`
-- a rebuildable SQLite read-model foundation
-- deterministic synthetic Library generation and scan benchmarks
-- an initial GPUI Library window with a sidebar, searchable virtualized card grid, and system appearance support
+## Install
 
-It does not yet mutate Libraries, ingest URLs, connect Sources, render the complete Pond interface, or reach feature parity. Do not point it at a personal Library except through the read-only `COVE_LIBRARY` path.
-
-## Native development
-
-Requires Rust 1.100.1 or newer. Node.js 24 and pnpm 11 remain necessary only for the upstream Electron reference implementation.
-
-Run the Rust tests:
+Download Pond for macOS, Windows, or Linux from [GitHub Releases](https://github.com/raphaelsalaja/pond/releases). On a Mac, you can also install it with Homebrew:
 
 ```bash
-cargo test --workspace
+brew tap raphaelsalaja/pond https://github.com/raphaelsalaja/pond
+brew install --cask raphaelsalaja/pond/pond
 ```
 
-Generate a deterministic synthetic Library:
+Then add the browser extension from the [Chrome Web Store](https://chromewebstore.google.com/detail/ghigndnldiagchoaifgndleogpkendbc) or [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/desktop%40pond.so/). [Install Pond](https://github.com/raphaelsalaja/pond/wiki/Install-Pond) has system requirements, the Windows SmartScreen prompt, and the Linux packages.
+
+## Your accounts, your responsibility
+
+Sources run through your own browser session on your own computer. There are no Pond scraping servers, and Pond never sends your passwords or cookies anywhere. Pond paces every request, backs off when a site asks it to, and stops a Source if the site shows a challenge.
+
+You're responsible for following each site's terms. Read [Responsible Use](https://pond.raphaelsalaja.com/responsible-use) before you connect an account. If you're writing a source adapter, see "Add a source" in [CONTRIBUTING](.github/CONTRIBUTING.md#add-a-source).
+
+## Development
+
+Requires Node.js 24 (see `.nvmrc`) and pnpm 11.27.0. On Windows, see [Windows development](.github/CONTRIBUTING.md#windows-development) for the extra prerequisites.
 
 ```bash
-cargo run -p cove-harness -- generate /tmp/cove-library --count 1000
+pnpm install
+pnpm dev
 ```
 
-Scan or benchmark it:
+Run each of these in its own terminal for the browser extension and the CLI:
 
 ```bash
-cargo run -p cove-harness -- scan /tmp/cove-library
-cargo run -p cove-harness -- bench /tmp/cove-library --iterations 20
+pnpm --filter @pond/extension dev
+pnpm cli -- --help
+pnpm cli:build
 ```
 
-Open the native shell against that Library:
+If native modules fail after an Electron upgrade:
 
 ```bash
-COVE_LIBRARY=/tmp/cove-library cargo run -p cove-app
+pnpm --filter @pond/desktop rebuild
 ```
 
-Without `COVE_LIBRARY`, the shell uses deterministic in-memory synthetic Saves and does not touch the filesystem.
+See [`apps/desktop/README.md`](apps/desktop/README.md) for architecture and on-disk layout. Before contributing, read the [contributor guide](.github/CONTRIBUTING.md). Run `pnpm check` and `pnpm build` from the repository root to verify a change.
 
-## GPUI dependency policy
+## Support Pond
 
-Cove pins `gpui-kit` exactly while the GPUI ecosystem is pre-1.0. The current slice uses `gpui-kit` 0.12.0 and Rust 1.100.1. Upgrade both deliberately and validate the native shell before taking newer snapshots.
+Pond is free, open source, and made by one person. Support covers the Apple Developer membership, Windows code signing, the website, and time to keep sources working as sites change.
 
-## Reference implementation development
+- [Buy Me a Coffee](https://buymeacoffee.com/raphaelsalaja), once or monthly
+- [GitHub Sponsors](https://github.com/sponsors/raphaelsalaja)
+- [Star the repository](https://github.com/raphaelsalaja/pond) to help others find it
 
-The upstream Pond application remains in this repository for compatibility testing and behavioral comparison. See [`apps/desktop/ARCHITECTURE.md`](apps/desktop/ARCHITECTURE.md), [`apps/desktop/PERFORMANCE.md`](apps/desktop/PERFORMANCE.md), and [`.github/CONTRIBUTING.md`](.github/CONTRIBUTING.md).
+## Documentation
 
-## Upstream attribution
-
-Pond is created and maintained by [Raphael Salaja](https://github.com/raphaelsalaja). Cove preserves the upstream MIT license and copyright notice in [`LICENSE`](LICENSE). The original project is at <https://github.com/raphaelsalaja/pond>.
-
-Cove is an independent experimental fork. Please do not file Cove experiment bugs in the upstream Pond tracker unless the bug has been reproduced in upstream Pond itself.
+- [Wiki](https://github.com/raphaelsalaja/pond/wiki)
+- [License](LICENSE)
+- [Privacy](https://pond.raphaelsalaja.com/privacy)
+- [Responsible Use](https://pond.raphaelsalaja.com/responsible-use)
+- [Roadmap](https://github.com/raphaelsalaja/pond/wiki/Roadmap)
+- [Security](.github/SECURITY.md)
+- [Releasing](.github/RELEASING.md)
+- [Contributing](.github/CONTRIBUTING.md)
+- [Local API Reference](https://github.com/raphaelsalaja/pond/wiki/Local-API-Reference)
+- [Extension](apps/extension/README.md)
+- [Supported File Formats](https://github.com/raphaelsalaja/pond/wiki/Supported-File-Formats)

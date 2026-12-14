@@ -4,11 +4,11 @@ import type {
   AgentMessage,
   ImageDownloadSettings,
   MediaType,
-  Prefs,
   Source,
   SourceOverrides,
   VideoDownloadSettings,
   WatchedAccount,
+  WatchedFolder,
 } from "@pond/schema/db";
 import type { SyncRunEvent } from "@pond/schema/events";
 import { z } from "zod";
@@ -35,7 +35,7 @@ import type {
   LargestSavesResult,
   StorageAttributionResult,
 } from "./storage-insights";
-import type { UpdateNotice } from "./update-notice";
+import type { UpdateNotice, UpdateOutcome } from "./update-notice";
 
 export const MediaUnderstandInputSchema = z.strictObject({
   saveId: z.string().min(1),
@@ -125,7 +125,7 @@ interface RetrievalHit extends RetrievalSave {
   mediaType: MediaType | null;
   savedAt: Date;
   score: number;
-  channels: Array<"fts" | "text" | "media" | "recent">;
+  channels: Array<"fts" | "excerpt" | "text" | "media" | "recent">;
 }
 interface SyncRun {
   id: number;
@@ -209,6 +209,9 @@ export interface SystemQueryResults {
   >;
   "agent.messages": Array<AgentMessage>;
   "agent.newChat": Omit<AgentChat, "canonicalTranscript"> & { fishId: string };
+  "agent.startMemorySetup": Omit<AgentChat, "canonicalTranscript"> & {
+    fishId: string;
+  };
   "agent.deleteChat": OkResult;
   "agent.renameChat": OkResult;
   "agent.exportChat": CancellableResult;
@@ -271,17 +274,26 @@ export interface SystemQueryResults {
   "apiTokens.revoke": { ok: boolean };
   "settings.getOnboarded": { onboarded: boolean };
   "settings.setOnboarded": OkResult;
-  "autoImport.status": Prefs["autoImport"] & {
-    history: Array<{
-      at: number;
-      name: string;
-      mode: "copy" | "move";
-      ok: boolean;
-      id?: string;
-    }>;
+  "autoImport.status": {
+    folders: Array<
+      WatchedFolder & {
+        history: Array<{
+          at: number;
+          name: string;
+          mode: "copy" | "move";
+          ok: boolean;
+          id?: string;
+          folderId?: string;
+        }>;
+      }
+    >;
   };
-  "autoImport.set": OkResult;
-  "autoImport.pickFolder": ReasonResult<"cancelled", { path: string }>;
+  "autoImport.set": ReasonResult<"missing">;
+  "autoImport.remove": ReasonResult<"missing">;
+  "autoImport.pickFolder": ReasonResult<
+    "cancelled" | "missing" | "watched" | "inside" | "contains" | "library",
+    { id: string; path: string }
+  >;
   "autoImport.reveal": ReasonResult<"missing">;
   "library.info": {
     path: string;
@@ -349,8 +361,13 @@ export interface SystemQueryResults {
     appliedAt: string;
   };
   "api.restart": OkResult<{ port?: number }>;
+  /** Whether the Local API is listening, or why it couldn't start. */
+  "api.status":
+    | { running: true; port: number; host: string }
+    | { running: false; error: string | null };
   "updates.applyPrefs": OkResult;
   "updates.currentNotice": UpdateNotice | null;
+  "updates.lastInstall": UpdateOutcome | null;
   "updates.checkNow":
     | OkResult<{ version?: string }>
     | ReasonFailure<"dev_build">;

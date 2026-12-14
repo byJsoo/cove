@@ -39,6 +39,8 @@ export function ShareLinksSection() {
         ? 1500
         : false,
   });
+  /** No host and nothing shared yet: one row says so, instead of two empty lists. */
+  const off = host.data === null && links.data?.length === 0;
   const refresh = () =>
     Promise.all([
       client.invalidateQueries({ queryKey: HOST_KEY }),
@@ -57,48 +59,63 @@ export function ShareLinksSection() {
           </Settings.Description>
         </Settings.HeaderText>
       </Settings.Header>
-      <Settings.Section>
-        <Settings.SectionDetails>
-          <Settings.SectionTitle>Share Host</Settings.SectionTitle>
-        </Settings.SectionDetails>
-        <Settings.List>
-          <HostRow
-            host={host.data ?? null}
-            loading={host.isPending}
-            onEdit={() => setEditing(true)}
-            onRemoved={refresh}
-          />
-        </Settings.List>
-      </Settings.Section>
-      <Settings.Section>
-        <Settings.SectionDetails>
-          <Settings.SectionTitle>Links</Settings.SectionTitle>
-        </Settings.SectionDetails>
-        <Settings.List>
-          {links.data?.length ? (
-            links.data.map((link) => (
-              <LinkRow
-                key={link.id}
-                link={link}
-                canChange={Boolean(host.data)}
-                onChanged={refresh}
+      {off ? (
+        <Settings.Section>
+          <Settings.List>
+            <OffRow onTurnOn={() => setEditing(true)} />
+          </Settings.List>
+        </Settings.Section>
+      ) : (
+        <>
+          <Settings.Section>
+            <Settings.SectionDetails>
+              <Settings.SectionTitle>Share Host</Settings.SectionTitle>
+            </Settings.SectionDetails>
+            <Settings.List>
+              <HostRow
+                host={host.data ?? null}
+                loading={host.isPending}
+                failed={host.isError && host.data === undefined}
+                onEdit={() => setEditing(true)}
+                onRemoved={refresh}
               />
-            ))
-          ) : (
-            <Settings.Item>
-              <Settings.ItemDetails>
-                <Settings.ItemTitle>
-                  {links.isPending ? "Loading Share Links" : "No Share Links"}
-                </Settings.ItemTitle>
-                <Settings.ItemDescription>
-                  Choose Create Share Link from a Save&apos;s or Folder&apos;s
-                  Export menu.
-                </Settings.ItemDescription>
-              </Settings.ItemDetails>
-            </Settings.Item>
-          )}
-        </Settings.List>
-      </Settings.Section>
+            </Settings.List>
+          </Settings.Section>
+          <Settings.Section>
+            <Settings.SectionDetails>
+              <Settings.SectionTitle>Links</Settings.SectionTitle>
+            </Settings.SectionDetails>
+            <Settings.List>
+              {links.data?.length ? (
+                links.data.map((link) => (
+                  <LinkRow
+                    key={link.id}
+                    link={link}
+                    canChange={Boolean(host.data)}
+                    onChanged={refresh}
+                  />
+                ))
+              ) : links.isError && links.data === undefined ? (
+                <LoadFailedRow what="Share Links" onRetry={refresh} />
+              ) : (
+                <Settings.Item>
+                  <Settings.ItemDetails>
+                    <Settings.ItemTitle>
+                      {links.isPending
+                        ? "Loading Share Links"
+                        : "No Share Links"}
+                    </Settings.ItemTitle>
+                    <Settings.ItemDescription>
+                      Choose Create Share Link from a Save&apos;s or
+                      Folder&apos;s Export menu.
+                    </Settings.ItemDescription>
+                  </Settings.ItemDetails>
+                </Settings.Item>
+              )}
+            </Settings.List>
+          </Settings.Section>
+        </>
+      )}
       {editing ? (
         <ShareHostDialog
           host={host.data ?? null}
@@ -110,41 +127,77 @@ export function ShareLinksSection() {
   );
 }
 
+/** A failed read is not an empty list: saying so keeps you from setting up a host you already have. */
+function LoadFailedRow({
+  what,
+  onRetry,
+}: {
+  what: string;
+  onRetry: () => Promise<void>;
+}) {
+  return (
+    <Settings.Item>
+      <Settings.ItemDetails>
+        <Settings.ItemTitle>{`Couldn't Load ${what}`}</Settings.ItemTitle>
+        <Settings.ItemDescription>
+          Try again, or reopen Share Links.
+        </Settings.ItemDescription>
+      </Settings.ItemDetails>
+      <Settings.ItemControl>
+        <Button size="sm" variant="secondary" onClick={() => void onRetry()}>
+          Try Again
+        </Button>
+      </Settings.ItemControl>
+    </Settings.Item>
+  );
+}
+
+/** Share Links have no switch: they're on once there's a Share Host to upload to. */
+function OffRow({ onTurnOn }: { onTurnOn: () => void }) {
+  return (
+    <Settings.Item>
+      <Settings.ItemDetails>
+        <Settings.ItemTitle>Share Links Are Off</Settings.ItemTitle>
+        <Settings.ItemDescription>
+          Set up storage you own to share Saves and Folders as web pages.
+        </Settings.ItemDescription>
+      </Settings.ItemDetails>
+      <Settings.ItemControl>
+        <Button size="sm" variant="secondary" onClick={onTurnOn}>
+          Set Up
+        </Button>
+      </Settings.ItemControl>
+    </Settings.Item>
+  );
+}
+
 function HostRow({
   host,
   loading,
+  failed,
   onEdit,
   onRemoved,
 }: {
   host: ShareHostSummary | null;
   loading: boolean;
+  failed: boolean;
   onEdit: () => void;
   onRemoved: () => Promise<void>;
 }) {
-  if (!host) {
+  if (failed) return <LoadFailedRow what="Share Host" onRetry={onRemoved} />;
+  if (!host && loading) {
     return (
       <Settings.Item>
         <Settings.ItemDetails>
-          <Settings.ItemTitle>
-            {loading ? "Loading" : "No Share Host"}
-          </Settings.ItemTitle>
+          <Settings.ItemTitle>Loading</Settings.ItemTitle>
           <Settings.ItemDescription>
-            A bucket you own, such as Cloudflare R2.
+            Checking for a Share Host.
           </Settings.ItemDescription>
         </Settings.ItemDetails>
-        <Settings.ItemControl>
-          <Button
-            size="sm"
-            variant="secondary"
-            disabled={loading}
-            onClick={onEdit}
-          >
-            Set Up
-          </Button>
-        </Settings.ItemControl>
       </Settings.Item>
     );
   }
+  if (!host) return <OffRow onTurnOn={onEdit} />;
   const expiry = host.expireAfterDays
     ? `New links expire after ${formatPlural(host.expireAfterDays, { one: "day", other: "days" })}.`
     : "New links stay until you stop sharing them.";
@@ -187,7 +240,7 @@ function HostRow({
 }
 
 function linkDetails(link: ShareLink): string {
-  if (link.status === "uploading") return "Uploading…";
+  if (link.status === "uploading") return "Uploading";
   if (link.status === "failed")
     return `Didn't finish: ${link.error ?? "the upload stopped."}`;
   const parts = [
@@ -214,10 +267,18 @@ function LinkRow({
 
   async function update() {
     setBusy(true);
-    const result = await window.pond.query("shareLinks.update", {
-      id: link.id,
-    });
-    setBusy(false);
+    const result = await window.pond
+      .query("shareLinks.update", { id: link.id })
+      .catch(() => {
+        notify({
+          id: "share-link",
+          title: "Couldn't Update the Share Link",
+          description: "Check your connection and try again.",
+        });
+        return null;
+      })
+      .finally(() => setBusy(false));
+    if (!result) return;
     await onChanged();
     if (!result.ok && !("reason" in result)) {
       notify({

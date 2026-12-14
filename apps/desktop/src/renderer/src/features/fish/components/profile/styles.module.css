@@ -67,3 +67,41 @@
   min-height: 64px;
   padding: var(--ds-space-lg);
 }
+
+/* The switches sit in a box like the sections above, one row per switch. */
+.learn {
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--ds-radius-xl);
+  box-shadow: inset 0 0 0 var(--ds-border-width) var(--ds-border-subtle);
+}
+
+.learn-row {
+  display: flex;
+  gap: var(--ds-space-lg);
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--ds-space-lg);
+
+  & + & {
+    border-top: var(--ds-border-width) solid var(--ds-border-subtle);
+  }
+}
+
+.learn-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.learn-label {
+  font-size: var(--ds-text-small);
+  line-height: var(--ds-leading-small);
+  color: var(--ds-foreground-primary);
+}
+
+.learn-description {
+  font-size: var(--ds-text-small);
+  line-height: var(--ds-leading-small);
+  color: var(--ds-foreground-tertiary);
+}

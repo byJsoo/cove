@@ -5,6 +5,7 @@ import {
   ThemeContrastRow,
   ThemePresetRow,
 } from "@/features/settings/components/sections/appearance";
+import { AppearancePreview } from "@/features/settings/components/sections/appearance-preview";
 import { AppIconRow } from "@/features/settings/components/sections/appearance/app-icon";
 import { SoundPreferences } from "@/features/settings/components/sections/general/feedback";
 import {
@@ -15,8 +16,9 @@ import { IS_MAC } from "@/shared/lib/platform";
 
 export const appearanceSection = defineCustomSection({
   title: "Appearance",
-  description:
-    "App icon, theme, window, colors, font, sounds, and accessibility.",
+  description: IS_MAC
+    ? "Theme, window, font, app icon, cards, sounds, and accessibility."
+    : "Theme, font, app icon, cards, sounds, and accessibility.",
   groups: [
     group.prefs("preferences", {
       title: "Theme",
@@ -180,6 +182,13 @@ export const appearanceSection = defineCustomSection({
           min: 14,
           max: 32,
           step: 1,
+        },
+        {
+          control: "custom",
+          key: "appearance-preview",
+          title: "Preview",
+          standalone: true,
+          render: () => <AppearancePreview />,
         },
       ],
     }),

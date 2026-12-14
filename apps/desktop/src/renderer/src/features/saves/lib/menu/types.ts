@@ -29,9 +29,19 @@ export interface SaveMenuContext {
   isPinned: boolean;
   isCover: boolean;
   hasFiles: boolean;
+  /** Some target has a still image `sharp` can turn into WebP. */
+  hasWebpConvertibleImage: boolean;
+  /** Some target has an original image file to search with. */
+  hasImageFile: boolean;
+  /** Every target is a text Save, Notes included: image actions have nothing to work on. */
+  textOnly: boolean;
+  /** Every target is a Note, whose `note.md` must stay Markdown. */
+  allNotes: boolean;
   hasTags: boolean;
   allTrashed: boolean;
   hasUrl: boolean;
+  /** Some Save came from a web address, so Copy URL has something to copy. */
+  hasSourceUrl: boolean;
   hasHttpUrl: boolean;
   targetFile: SaveFile | null;
   isGif: boolean;

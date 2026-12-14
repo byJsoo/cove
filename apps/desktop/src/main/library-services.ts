@@ -1,12 +1,15 @@
 /** Background work bound to the open Library. Launch starts it once; a Library switch stops it and starts it again. */
 import log from "electron-log/main.js";
 import { registerSyncActionListener } from "./core/executor";
-import { libraryRoot } from "./paths";
+import { UNBOUND_LIBRARY_ID } from "./lib/library-id";
+import { labelWork } from "./lib/main-thread-work";
+import { libraryId, libraryRoot } from "./paths";
 
 let generation = 0;
 let stopDisplacementWatch: (() => void) | null = null;
 let stopMediaWarmer: (() => void) | null = null;
 let stopFingerprintWorker: (() => void) | null = null;
+let stopDocumentTextWorker: (() => void) | null = null;
 let stopLibraryWatch: (() => void) | null = null;
 let fingerprintKickRegistered = false;
 
@@ -36,21 +39,35 @@ export function watchLibraryFolder(): void {
 export async function startLibraryBackgroundWork(): Promise<void> {
   const current = generation;
   const live = () => current === generation;
-  const [scanModule, mediaModule, enrichmentModule, fingerprintModule] =
-    await Promise.all([
-      import("./core/scan"),
-      import("./core/media-warm/service"),
-      import("./core/enrichment-sidecar"),
-      import("./core/duplicates/fingerprint-worker"),
-    ]);
+  const [
+    scanModule,
+    mediaModule,
+    enrichmentModule,
+    fingerprintModule,
+    documentTextModule,
+    assetModule,
+  ] = await Promise.all([
+    import("./core/scan"),
+    import("./core/media-warm/service"),
+    import("./core/enrichment-sidecar"),
+    import("./core/duplicates/fingerprint-worker"),
+    import("./core/document-text/document-text-worker"),
+    import("./core/duplicates/asset-index"),
+  ]);
   if (!live()) {
     return;
   }
   stopMediaWarmer = mediaModule.stopMediaWarmer;
   stopFingerprintWorker = fingerprintModule.stopFingerprintWorker;
+  stopDocumentTextWorker = documentTextModule.stopDocumentTextWorker;
   if (!fingerprintKickRegistered) {
     fingerprintKickRegistered = true;
-    registerSyncActionListener(() => fingerprintModule.kickFingerprintWorker());
+    registerSyncActionListener((action) => {
+      if (assetModule.changesAssets(action)) {
+        fingerprintModule.kickFingerprintWorker();
+        documentTextModule.kickDocumentTextWorker();
+      }
+    });
   }
 
   const step =
@@ -58,17 +75,32 @@ export async function startLibraryBackgroundWork(): Promise<void> {
       if (!live()) {
         return;
       }
-      await run().catch((cause: unknown) =>
+      await labelWork(label, run).catch((cause: unknown) =>
         log.warn(`[pond] ${label} failed`, cause),
       );
     };
+
+  /**
+   * Makes the Saves a phone asked for in the Library folder, such as one in iCloud Drive that
+   * the phone writes to directly. A Library synced through a bucket gets them after each sync too.
+   */
+  const phoneRequests = step("library:requests", async () => {
+    const [{ processRequests }, { requestHandlers }] = await Promise.all([
+      import("./core/library-sync/requests"),
+      import("./core/library-sync/request-handlers"),
+    ]);
+    await processRequests(libraryRoot(), requestHandlers);
+  });
 
   /** Starts before the full scan, so a record that changes while it walks is read again. */
   await import("./core/scan").then((module) => {
     if (!live()) return;
     stopLibraryWatch?.();
-    stopLibraryWatch = module.watchLibraryChanges(libraryRoot());
+    stopLibraryWatch = module.watchLibraryChanges(libraryRoot(), () => {
+      void phoneRequests();
+    });
   });
+  void phoneRequests();
 
   void scanModule
     .reconcileLibrary()
@@ -78,6 +110,7 @@ export async function startLibraryBackgroundWork(): Promise<void> {
         return;
       }
       mediaModule.startMediaWarmer();
+      documentTextModule.startDocumentTextWorker();
       void fingerprintModule
         .startFingerprintWorker()
         .catch((cause: unknown) =>
@@ -97,6 +130,12 @@ export async function startLibraryBackgroundWork(): Promise<void> {
         await module.startThreadsCardBackfill();
       })();
     })
+    .then(
+      step("profile card backfill", async () => {
+        const module = await import("./core/refresh/profile-card-backfill");
+        await module.startProfileCardBackfill();
+      }),
+    )
     .then(
       step("source icon backfill", async () => {
         const module = await import("./core/refresh/source-icon-backfill");
@@ -121,22 +160,42 @@ export async function startLibraryBackgroundWork(): Promise<void> {
         const module = await import("./core/refresh/media-cover-backfill");
         await module.startMediaCoverBackfill();
       }),
+    )
+    .then(
+      step("artifact retry", async () => {
+        const module = await import("./core/refresh/artifact-retry");
+        await module.retryFailedArtifacts();
+      }),
+    );
+  void import("./core/library-sync/runtime")
+    .then(({ librarySync }) => {
+      const id = libraryId();
+      if (!live() || id === UNBOUND_LIBRARY_ID) return;
+      return librarySync.start(libraryRoot(), id);
+    })
+    .catch((cause: unknown) =>
+      log.warn("[pond] library sync failed to start", cause),
     );
   void import("./core/rules/service")
     .then((module) => (live() ? module.startRules() : undefined))
     .catch((cause: unknown) => log.warn("[pond] rules failed to start", cause));
-  void enrichmentModule
-    .backfillEnrichmentSidecars()
-    .catch((cause: unknown) =>
-      log.warn("[pond] enrichment sidecar backfill failed", cause),
-    );
+  void labelWork(
+    "enrichment sidecar backfill",
+    enrichmentModule.backfillEnrichmentSidecars,
+  ).catch((cause: unknown) =>
+    log.warn("[pond] enrichment sidecar backfill failed", cause),
+  );
 }
 
 export function stopLibraryBackgroundWork(): void {
   generation += 1;
   void import("./core/rules/service").then((module) => module.stopRules());
+  void import("./core/library-sync/runtime").then(({ librarySync }) =>
+    librarySync.stop(),
+  );
   stopMediaWarmer?.();
   stopFingerprintWorker?.();
+  stopDocumentTextWorker?.();
   stopDisplacementWatch?.();
   stopDisplacementWatch = null;
   stopLibraryWatch?.();

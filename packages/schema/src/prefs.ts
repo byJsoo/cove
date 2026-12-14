@@ -31,7 +31,7 @@ import { ViewerPrefsSchema } from "./viewer-prefs";
 export * from "./prefs.types";
 
 /** The default accent before #0090FF. Nobody could pick it apart from the default, so a theme still holding it moves to the new one. */
-export const LEGACY_DEFAULT_ACCENT = "#5e6ad2";
+const LEGACY_DEFAULT_ACCENT = "#5e6ad2";
 
 const themeDefSchema = (fallback: typeof DEFAULT_LIGHT_THEME) =>
   z
@@ -78,6 +78,7 @@ export const SIDEBAR_DESTINATIONS = [
   "tags",
   "random",
   "splitPosts",
+  "notes",
   "trash",
   "sources",
   "downloads",
@@ -85,7 +86,7 @@ export const SIDEBAR_DESTINATIONS = [
 
 export type SidebarDestination = (typeof SIDEBAR_DESTINATIONS)[number];
 
-export const LOCKED_SIDEBAR_DESTINATIONS = [
+const LOCKED_SIDEBAR_DESTINATIONS = [
   "all",
   "trash",
 ] as const satisfies ReadonlyArray<SidebarDestination>;
@@ -172,6 +173,7 @@ const sidebar = z.object({
       tags: z.boolean().catch(true),
       random: z.boolean().catch(true),
       splitPosts: z.boolean().catch(true),
+      notes: z.boolean().catch(true),
       trash: z.boolean().catch(true),
       downloads: z.boolean().catch(true),
       sources: z.boolean().catch(true),
@@ -186,6 +188,7 @@ const sidebar = z.object({
       tags: true,
       random: true,
       splitPosts: true,
+      notes: true,
       trash: true,
       downloads: true,
       sources: true,
@@ -227,7 +230,6 @@ const feedback = z.object({
 
 const trash = z.object({
   autoEmptyDays: z.number().nullable().catch(null),
-  confirmBeforeEmpty: z.boolean().catch(true),
 });
 
 const inbox = z.object({
@@ -286,11 +288,52 @@ const system = z.object({
   dockVisibility: z.enum(["automatic", "always"]).catch("automatic"),
 });
 
-const autoImport = z.object({
-  enabled: z.boolean().catch(false),
-  path: z.string().catch(""),
+export const WatchedFolderSchema = z.object({
+  /** Stays the same for the folder's life, so rules and history can point at it. */
+  id: z.string().min(1),
+  path: z.string().min(1),
+  enabled: z.boolean().catch(true),
   mode: z.enum(["copy", "move"]).catch("copy"),
+  /** The nickname shown in place of the folder's name. */
+  label: z.string().trim().min(1).max(80).nullable().catch(null),
 });
+
+export type WatchedFolder = z.infer<typeof WatchedFolderSchema>;
+
+/** The id the one watched folder from before Pond watched several keeps. */
+export const LEGACY_WATCHED_FOLDER_ID = "watched-folder";
+
+/**
+ * Before Pond watched several folders it stored one `{ enabled, path, mode }`.
+ * A value without `folders` still in that shape becomes a list holding that folder.
+ */
+const autoImport = z
+  .object({
+    folders: z
+      .array(WatchedFolderSchema.nullable().catch(null))
+      .catch([])
+      .optional(),
+    enabled: z.boolean().catch(false),
+    path: z.string().catch(""),
+    mode: z.enum(["copy", "move"]).catch("copy"),
+  })
+  .transform(({ folders, enabled, path, mode }) => {
+    if (!folders) {
+      return {
+        folders: path
+          ? [{ id: LEGACY_WATCHED_FOLDER_ID, path, enabled, mode, label: null }]
+          : [],
+      };
+    }
+    const seen = new Set<string>();
+    return {
+      folders: folders.filter((folder): folder is WatchedFolder => {
+        if (!folder || seen.has(folder.id)) return false;
+        seen.add(folder.id);
+        return true;
+      }),
+    };
+  });
 
 const quickCapture = z.object({
   menuBarIcon: z.boolean().catch(true),
@@ -480,6 +523,8 @@ const agent = z.object({
   mcpSearch: z.boolean().catch(true),
   mcpOpen: z.boolean().catch(true),
   mcpExport: z.boolean().catch(true),
+  /** Off until the person turns it on: an agent that writes memory shapes what every other agent reads. */
+  mcpRemember: z.boolean().catch(false),
 });
 
 const ai = z.object({
@@ -511,6 +556,13 @@ export type RecentSaveVisit = z.infer<typeof recentSaveVisit>;
 
 const saveRecents = z.object({
   entries: z.array(recentSaveVisit).catch([]),
+});
+
+/** The Note docked beside the Library and the pane's width, which come back with the Library. */
+const noteDock = z.object({
+  noteId: z.string().min(1).nullable().catch(null),
+  /** In pixels; `null` keeps the pane's default share of the window. */
+  width: z.number().int().positive().nullable().catch(null),
 });
 
 const notices = z.object({
@@ -559,6 +611,7 @@ const PrefsObject = z.object({
   agent: agent.catch(agent.parse({})),
   saveRecents: saveRecents.catch(saveRecents.parse({})),
   notices: notices.catch(notices.parse({})),
+  noteDock: noteDock.catch(noteDock.parse({})),
   extension: ExtensionSettingsSchema.catch(ExtensionSettingsSchema.parse({})),
 });
 
@@ -567,10 +620,6 @@ export type Prefs = z.infer<typeof PrefsObject>;
 export const DEFAULT_PREFS: Prefs = PrefsObject.parse({});
 
 export const PrefsSchema = PrefsObject.catch(DEFAULT_PREFS);
-
-export const PrefsPatchSchema = PrefsObject.partial();
-
-export type PrefsPatch = z.infer<typeof PrefsPatchSchema>;
 
 export type PrefsPatchDeep = DeepPartial<Prefs>;
 
@@ -583,5 +632,3 @@ export interface StoredPrefsEnvelope {
   app: PrefsPatchDeep;
   pending: PrefsPatchDeep | null;
 }
-
-export type PrefsParsed = z.infer<typeof PrefsSchema>;

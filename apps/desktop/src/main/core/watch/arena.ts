@@ -1,8 +1,14 @@
-import { setTimeout as delay } from "node:timers/promises";
 import type { WatchKind } from "@pond/schema/db";
 import log from "electron-log/main.js";
 import { z } from "zod";
-import type { WatchEntry, WatchHarvestResult } from "./types";
+import { governed } from "../pipeline/request-pace";
+import type { RequestPace } from "../pipeline/request-pace";
+import type {
+  FetchWatchPage,
+  WatchDepth,
+  WatchEntry,
+  WatchHarvestResult,
+} from "./types";
 
 /**
  * Are.na watch listing via the public v3 API. No auth, no window.
@@ -12,6 +18,8 @@ import type { WatchEntry, WatchHarvestResult } from "./types";
 const API_BASE = "https://api.are.na/v3";
 const REQUEST_TIMEOUT_MS = 15_000;
 const PER_PAGE = 60;
+/** Bounds an older-posts walk at 6,000 blocks. */
+const MAX_OLDER_PAGES = 100;
 
 const ArenaV3ItemSchema = z.object({
   id: z.union([z.number(), z.string()]).nullish().catch(null),
@@ -26,6 +34,10 @@ const ArenaV3ItemSchema = z.object({
 
 const ArenaContentsSchema = z.object({
   data: z.array(ArenaV3ItemSchema).nullish().catch(null),
+  meta: z
+    .object({ has_more_pages: z.boolean().nullish().catch(null) })
+    .nullish()
+    .catch(null),
 });
 
 type ArenaContentsResponse = z.infer<typeof ArenaContentsSchema>;
@@ -34,24 +46,23 @@ type FetchResult =
   | { ok: true; value: ArenaContentsResponse }
   | { ok: false; status: number };
 
-async function fetchContents(url: string, attempt = 0): Promise<FetchResult> {
+async function fetchContents(
+  url: string,
+  pace: RequestPace,
+  fetchPage: FetchWatchPage,
+): Promise<FetchResult> {
   let res: Response;
   try {
-    res = await fetch(url, {
-      credentials: "omit",
-      headers: { accept: "application/json" },
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    });
+    res = await pace(() =>
+      fetchPage(url, {
+        credentials: "omit",
+        headers: { accept: "application/json" },
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      }),
+    );
   } catch (error) {
     log.warn("[pond watch:arena] fetch failed", url, error);
     return { ok: false, status: 0 };
-  }
-  if (res.status === 429 && attempt === 0) {
-    const retryAfter = Number(res.headers.get("retry-after") ?? "1");
-    await delay(
-      Number.isFinite(retryAfter) ? Math.max(1000, retryAfter * 1000) : 1000,
-    );
-    return fetchContents(url, attempt + 1);
   }
   if (!res.ok) return { ok: false, status: res.status };
   try {
@@ -81,20 +92,60 @@ function entriesFromContents(value: ArenaContentsResponse): Array<WatchEntry> {
   return withTime.map((x) => x.entry);
 }
 
-function contentsUrl(kind: "channel" | "user" | "group", slug: string): string {
+type ContentsKind = "channel" | "user" | "group";
+
+function contentsUrl(kind: ContentsKind, slug: string, page = 1): string {
   const s = encodeURIComponent(slug);
+  const paging = page > 1 ? `&page=${page}` : "";
   if (kind === "channel") {
-    return `${API_BASE}/channels/${s}/contents?per=${PER_PAGE}&sort=position_desc`;
+    return `${API_BASE}/channels/${s}/contents?per=${PER_PAGE}&sort=position_desc${paging}`;
   }
   const path = kind === "user" ? "users" : "groups";
-  return `${API_BASE}/${path}/${s}/contents?per=${PER_PAGE}&sort=created_at_desc`;
+  return `${API_BASE}/${path}/${s}/contents?per=${PER_PAGE}&sort=created_at_desc${paging}`;
+}
+
+/** Reads the pages after the first until Are.na says there are no more; a failed page ends the walk with what it has. */
+async function olderPages(
+  kind: ContentsKind,
+  slug: string,
+  first: ArenaContentsResponse,
+  pace: RequestPace,
+  fetchPage: FetchWatchPage,
+): Promise<Array<WatchEntry>> {
+  const entries = entriesFromContents(first);
+  const seen = new Set(entries.map((entry) => entry.sourceId));
+  let current = first;
+  for (let page = 2; page <= MAX_OLDER_PAGES; page += 1) {
+    const rows = current.data ?? [];
+    const hasMore = current.meta?.has_more_pages;
+    if (hasMore === false || (hasMore !== true && rows.length < PER_PAGE)) {
+      break;
+    }
+    const res = await fetchContents(
+      contentsUrl(kind, slug, page),
+      pace,
+      fetchPage,
+    );
+    if (!res.ok) break;
+    current = res.value;
+    for (const entry of entriesFromContents(current)) {
+      if (seen.has(entry.sourceId)) continue;
+      seen.add(entry.sourceId);
+      entries.push(entry);
+    }
+  }
+  return entries;
 }
 
 export async function listArenaWatch(
   handle: string,
   kind?: WatchKind,
+  signal?: AbortSignal,
+  fetchPage: FetchWatchPage = fetch,
+  depth: WatchDepth = "latest",
+  pace: RequestPace = governed("arena", signal),
 ): Promise<WatchHarvestResult> {
-  const order: Array<"channel" | "user" | "group"> =
+  const order: Array<ContentsKind> =
     kind === "user"
       ? ["user"]
       : kind === "group"
@@ -103,15 +154,21 @@ export async function listArenaWatch(
           ? ["channel"]
           : ["channel", "user"];
 
-  let sawRateLimit = false;
   let allNotFound = true;
   for (const k of order) {
-    const res = await fetchContents(contentsUrl(k, handle));
-    if (res.ok) return { ok: true, entries: entriesFromContents(res.value) };
-    if (res.status === 429) sawRateLimit = true;
+    const res = await fetchContents(contentsUrl(k, handle), pace, fetchPage);
+    if (res.ok) {
+      return {
+        ok: true,
+        entries:
+          depth === "older"
+            ? await olderPages(k, handle, res.value, pace, fetchPage)
+            : entriesFromContents(res.value),
+      };
+    }
+    if (res.status === 429) return { ok: false, reason: "rate_limited" };
     if (res.status !== 404) allNotFound = false;
   }
-  if (sawRateLimit) return { ok: false, reason: "rate_limited" };
   if (allNotFound) return { ok: false, reason: "not_found" };
   return { ok: false, reason: "unavailable" };
 }

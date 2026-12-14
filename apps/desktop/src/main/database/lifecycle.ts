@@ -3,11 +3,14 @@ import type Database from "better-sqlite3";
 import log from "electron-log/main.js";
 import { recoverBatchJournal } from "../core/batch-journal";
 import { syncDeletedSources } from "../core/deleted-sources-bundle";
+import { dismissalsFile, readDismissals } from "../core/duplicates/dismissals";
 import { backfillFontActivationIndex } from "../core/font-activation";
 import { hydrateOrganizationBundle } from "../core/organization-bundle";
-import { backfillVecBatch } from "../core/vec-index";
+import { syncSeparateRelations } from "../core/relations/save-relations";
+import { backfillVecBatch, pruneStaleVecRows } from "../core/vec-index";
 import { readOrCreateLibraryId } from "../lib/library-id";
 import { pinOpenLibrary } from "../lib/library-placement";
+import { labelWork } from "../lib/main-thread-work";
 import { resolvePaths } from "../paths";
 import { markStartup } from "../startup-timing";
 import { GLOBAL_CACHE_KIB, openSqlite, wrapSqlite } from "./client";
@@ -34,7 +37,7 @@ export async function getDb(): Promise<Db> {
   if (cachedPond) return cachedPond;
   if (pondDbInflight) return pondDbInflight;
 
-  pondDbInflight = openPondDb().finally(() => {
+  pondDbInflight = labelWork("library:open", openPondDb).finally(() => {
     pondDbInflight = null;
   });
   return pondDbInflight;
@@ -76,6 +79,15 @@ async function openPondDb(): Promise<Db> {
     sqlite.close();
     throw error;
   }
+  try {
+    syncSeparateRelations(
+      sqlite,
+      readDismissals(dismissalsFile(paths.libraryRoot)),
+    );
+  } catch (error) {
+    /** Only Duplicates reads these rows, and it refreshes them before each scan. */
+    log.warn("[pond db] indexing Keep Separate pairs failed", error);
+  }
   cachedPond = opened;
   markStartup("index-open");
 
@@ -94,7 +106,9 @@ function scheduleDataMigrations(
   setImmediate(() => {
     if (!sqlite.open || cachedPond?.$raw !== sqlite) return;
     try {
-      const updated = backfillFontActivationIndex(sqlite);
+      const updated = labelWork("font-backfill", () =>
+        backfillFontActivationIndex(sqlite),
+      );
       if (updated > 0) {
         log.info("[pond db] font activation backfill", { updated });
       }
@@ -106,7 +120,9 @@ function scheduleDataMigrations(
   const runVecBatch = (): void => {
     if (!sqlite.open || cachedPond?.$raw !== sqlite) return;
     try {
-      const result = backfillVecBatch(sqlite);
+      const result = labelWork("vector-backfill", () =>
+        backfillVecBatch(sqlite),
+      );
       if (result.processed > 0) {
         log.info("[pond db] vec backfill batch", result);
       }
@@ -117,7 +133,26 @@ function scheduleDataMigrations(
       log.warn("[pond db] vec backfill failed", error);
     }
   };
-  if (vectorEnabled) setImmediate(runVecBatch);
+  const pruneThenBackfill = (): void => {
+    if (!sqlite.open || cachedPond?.$raw !== sqlite) return;
+    try {
+      const removed = labelWork("vector-prune", () =>
+        pruneStaleVecRows(sqlite),
+      );
+      if (removed > 0) log.info("[pond db] vec prune", { removed });
+    } catch (error) {
+      log.warn("[pond db] vec prune failed", error);
+    }
+    runVecBatch();
+  };
+  if (vectorEnabled) setImmediate(pruneThenBackfill);
+}
+
+/** Hands back each open connection's page cache; reads refill it from the mapped file. */
+export function shrinkDbMemory(): void {
+  for (const db of [cachedPond, cachedGlobal]) {
+    if (db?.$raw.open) db.$raw.pragma("shrink_memory");
+  }
 }
 
 export function closeDb(): void {

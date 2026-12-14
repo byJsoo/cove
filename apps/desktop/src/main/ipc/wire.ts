@@ -10,6 +10,7 @@ import type {
 } from "@shared/wire";
 import { z } from "zod";
 import { isInteractiveTask } from "../core/pipeline/priority";
+import { isObject } from "../lib/is-object";
 import { slimRawJson } from "../lib/raw-slim";
 
 export type { WireSaveRow as SaveListRow } from "@shared/wire";
@@ -29,6 +30,7 @@ export function toWireSave(
     savedAt: toMs(row.savedAt) ?? 0,
     createdAt: toMs(row.createdAt) ?? 0,
     deletedAt: toMs(row.deletedAt),
+    editedAt: toMs(row.editedAt),
     publishedAt: toMs(row.publishedAt),
     takenAt: toMs(row.takenAt),
     ingestStartedAt: toMs(row.ingestStartedAt),
@@ -64,12 +66,6 @@ function toWireTask(task: Task): WireTask {
   };
 }
 
-function isObject(value: unknown): value is object {
-  return (
-    (typeof value === "object" && value !== null) || typeof value === "function"
-  );
-}
-
 const WireRowSchema = z.custom<WireRow>(
   (value) => isObject(value) && !Array.isArray(value),
 );
@@ -91,6 +87,7 @@ const TIMESTAMP_KEYS = [
   "savedAt",
   "createdAt",
   "deletedAt",
+  "editedAt",
   "publishedAt",
 ] as const;
 

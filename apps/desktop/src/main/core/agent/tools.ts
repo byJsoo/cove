@@ -1,7 +1,17 @@
 import { saves, tags } from "@pond/schema/db";
 import { tagsEmpty } from "@pond/schema/filters/fields";
 import { FIELD_IDS } from "@pond/schema/filters/meta";
-import { and, count, desc, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
+import {
+  and,
+  count,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  or,
+  sql,
+} from "drizzle-orm";
 import type { SQL } from "drizzle-orm";
 import { z } from "zod";
 import { IPC } from "../../../shared/constants";
@@ -132,6 +142,10 @@ const GrepRowsSchema = z.array(
     ocr: emptySnippet,
     transcript: emptySnippet,
     notes: emptySnippet,
+    document: z
+      .string()
+      .nullish()
+      .transform((value) => value ?? ""),
   }),
 );
 
@@ -175,7 +189,8 @@ export const toolDependencies = {
               snippet(saves_fts, 5, '', '', '…', 24) AS caption,
               snippet(saves_fts, 6, '', '', '…', 24) AS ocr,
               snippet(saves_fts, 7, '', '', '…', 24) AS transcript,
-              snippet(saves_fts, 8, '', '', '…', 24) AS notes
+              snippet(saves_fts, 8, '', '', '…', 24) AS notes,
+              snippet(saves_fts, 10, '', '', '…', 24) AS document
        FROM saves_fts f
        JOIN saves s ON s.id = f.id
        WHERE saves_fts MATCH ? AND s.deleted_at IS NULL ${idClause}
@@ -190,6 +205,7 @@ export const toolDependencies = {
   folderIdsForSave,
 };
 
+/** The model decides when to search. Nothing routes a message by keyword or searches before the model asks. */
 export async function searchLibrary(
   input: z.infer<typeof searchLibraryInput>,
   scope: LibraryScope = {},
@@ -323,9 +339,23 @@ export async function grepLibrary(
           row.ocr,
           row.transcript,
           row.notes,
+          row.document,
         ].filter((value) => value && !value.includes("\uFFFD")),
       })),
   };
+}
+
+/** Which of these Saves are live and inside `scope`. */
+export async function admittedSaveIds(
+  ids: ReadonlyArray<string>,
+  scope: LibraryScope = {},
+  deps = toolDependencies,
+): Promise<Set<string>> {
+  if (!ids.length) return new Set();
+  const rows = await deps.admittedIds(
+    and(...libraryScopeClauses(scope), inArray(saves.id, [...ids])),
+  );
+  return new Set(rows.map((row) => row.id));
 }
 
 function countOf(row?: { n?: unknown }) {

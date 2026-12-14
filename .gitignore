@@ -46,17 +46,15 @@ Thumbs.db
 apps/extension/dist
 apps/extension/.output
 apps/extension/.wxt
-apps/raycast/raycast-env.d.ts
 # vercel
 .vercel
 
-# agent skills, installed from skills-lock.json
+# agent skills
 .agents
 .claude/skills/
 
-# cursor local config; project rules are shared
-.cursor/*
-!.cursor/rules/
+# cursor local config
+.cursor
 
 # codex local state
 .codex/
@@ -84,6 +82,8 @@ packages/render/target/
 apps/desktop/vendor/
 apps/desktop/resources/bin/pond-icon-style
 apps/desktop/resources/bin/pond-haptics
+apps/desktop/resources/bin/pond-note-lock
+apps/desktop/resources/bin/pond-default-app
 apps/desktop/resources/DockTile/
 
 # Safari App Extension compiled by apps/desktop/scripts/build-safari-extension.mjs
@@ -93,6 +93,8 @@ apps/desktop/.safari-build/
 # Share extension and Finder Quick Action compiled by apps/desktop/scripts/lib/build-appex.mjs
 apps/desktop/resources/ShareExtension/
 apps/desktop/resources/FinderAction/
+apps/desktop/resources/QuickLook/
+apps/desktop/quick-look/allo-variable.woff2
 apps/desktop/.appex-build/
 
 # Alfred workflow staging from apps/alfred/scripts/pack.mjs

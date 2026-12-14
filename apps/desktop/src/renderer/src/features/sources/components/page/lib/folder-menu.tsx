@@ -1,13 +1,17 @@
 import {
+  IconCopy,
+  IconCopyId,
   IconFolderOpen,
   IconFolderPen,
   IconFolderXmark,
+  IconGrid,
   IconMediaPause,
   IconMediaPlay,
   IconTrash,
 } from "@pond/icons";
 import { Dialog } from "@pond/ui";
 import type { MenuItemSpec } from "@pond/ui";
+import { viewAccountItems } from "@/features/library";
 import type { SourceActionSections } from "@/features/sources/lib/source-menu";
 import { pickWatchedFolder } from "@/features/sources/lib/watched-folder";
 import { formatPlural } from "@/shared/lib/format";
@@ -15,26 +19,43 @@ import { REVEAL_LABEL } from "@/shared/lib/platform";
 import { notify } from "@/shared/lib/toast";
 
 interface FolderMenuTarget {
+  id: string;
   name: string;
+  path: string;
   imported: number;
   watching: boolean;
   mode: "copy" | "move";
 }
 
-async function revealFolder(name: string): Promise<void> {
-  const result = await window.pond.query("autoImport.reveal", {});
+async function revealFolder(target: FolderMenuTarget): Promise<void> {
+  const result = await window.pond.query("autoImport.reveal", {
+    id: target.id,
+  });
   if (result.ok) return;
   notify({
     id: "folder-reveal",
-    title: `Couldn't find ${name}. Change the folder to keep importing.`,
+    title: `Couldn't find ${target.name}. Change the folder to keep importing.`,
+  });
+}
+
+async function copyText(
+  text: string,
+  id: string,
+  successTitle: string,
+): Promise<void> {
+  const result = await window.pond.query("clipboard.writeText", { text });
+  notify({
+    id,
+    title: result.ok ? successTitle : "Couldn't copy. Try again.",
   });
 }
 
 async function setWatching(
+  target: FolderMenuTarget,
   enabled: boolean,
   onChanged: () => void,
 ): Promise<void> {
-  await window.pond.query("autoImport.set", { enabled });
+  await window.pond.query("autoImport.set", { id: target.id, enabled });
   onChanged();
 }
 
@@ -45,6 +66,7 @@ function setDeleteAfterImport(
 ): void {
   const apply = async () => {
     await window.pond.query("autoImport.set", {
+      id: target.id,
       mode: enabled ? "move" : "copy",
     });
     onChanged();
@@ -70,7 +92,7 @@ function confirmStop(target: FolderMenuTarget, onChanged: () => void): void {
     description: `Pond stops importing new files from ${target.name}. The ${fileCount} already imported stay in your library.`,
     confirmLabel: "Stop",
     onConfirm: async () => {
-      await window.pond.query("autoImport.set", { enabled: false, path: "" });
+      await window.pond.query("autoImport.remove", { id: target.id });
       onChanged();
     },
   });
@@ -78,7 +100,7 @@ function confirmStop(target: FolderMenuTarget, onChanged: () => void): void {
 
 /** The folder menu as Settings rows, for the details dialog. */
 export function buildFolderRows(
-  target: FolderMenuTarget & { path: string },
+  target: FolderMenuTarget,
   onChanged: () => void,
 ): SourceActionSections {
   return {
@@ -91,12 +113,12 @@ export function buildFolderRows(
         actions: [
           {
             label: REVEAL_LABEL,
-            onClick: () => void revealFolder(target.name),
+            onClick: () => void revealFolder(target),
           },
           {
             label: "Change",
             name: "Change Folder",
-            onClick: () => void pickWatchedFolder(),
+            onClick: () => void pickWatchedFolder(target.id).then(onChanged),
           },
         ],
       },
@@ -127,7 +149,8 @@ export function buildFolderRows(
           {
             label: target.watching ? "Pause" : "Resume",
             name: target.watching ? "Pause Watching" : "Resume Watching",
-            onClick: () => void setWatching(!target.watching, onChanged),
+            onClick: () =>
+              void setWatching(target, !target.watching, onChanged),
           },
         ],
       },
@@ -158,12 +181,43 @@ export function buildFolderMenu(
         {
           label: REVEAL_LABEL,
           icon: <IconFolderOpen />,
-          onClick: () => void revealFolder(target.name),
+          onClick: () => void revealFolder(target),
         },
         {
           label: "Change Folder",
           icon: <IconFolderPen />,
-          onClick: () => void pickWatchedFolder(),
+          onClick: () => void pickWatchedFolder(target.id).then(onChanged),
+        },
+        {
+          label: "Show Saved Items",
+          icon: <IconGrid />,
+          onClick: () => viewAccountItems(target.id),
+        },
+      ],
+    },
+    { type: "separator" },
+    {
+      type: "group",
+      items: [
+        {
+          label: "Copy Folder Path",
+          icon: <IconCopy />,
+          onClick: () =>
+            void copyText(
+              target.path,
+              "source-copy-folder-path",
+              "Folder path copied",
+            ),
+        },
+        {
+          label: "Copy Connection ID",
+          icon: <IconCopyId />,
+          onClick: () =>
+            void copyText(
+              target.id,
+              "source-copy-connection-id",
+              "Connection ID copied",
+            ),
         },
       ],
     },
@@ -174,7 +228,7 @@ export function buildFolderMenu(
         {
           label: target.watching ? "Pause Watching" : "Resume Watching",
           icon: target.watching ? <IconMediaPause /> : <IconMediaPlay />,
-          onClick: () => void setWatching(!target.watching, onChanged),
+          onClick: () => void setWatching(target, !target.watching, onChanged),
         },
         {
           label: "Stop Watching",

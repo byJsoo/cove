@@ -8,6 +8,7 @@ import log from "electron-log/renderer";
 import { enrichmentMonitor } from "@/features/enrichment/state/enrichment-monitor";
 import {
   ensureSaves,
+  librarySavePages,
   onPoolDirty,
   pool,
   upsertSave,
@@ -323,40 +324,25 @@ function startDrain(): void {
   });
 }
 
+/**
+ * Checking every original walks the whole Library on disk. The startup scan already marks Saves
+ * with missing files as failed, so a sweep repeats it only when someone asks.
+ */
+let originalsCheckDue = false;
 let mutationGeneration = 0;
 let lastFullScanGeneration = -1;
 
-async function scan(ids?: ReadonlyArray<string>): Promise<void> {
-  if (suspended()) {
-    return;
-  }
-  const prefs = getPrefsSnapshot();
-  const scope = ids && ids.length > 0 ? new Set(ids) : null;
-  let missingIds: ReadonlySet<string> = new Set(
-    enrichmentMonitor.snapshot().missingOriginals.map((save) => save.id),
-  );
-  if (!scope) {
-    try {
-      missingIds = await refreshMissingOriginals();
-    } catch (error) {
-      log.warn("[enrichment] missing-file check failed", error);
-    }
-  }
-  const candidates: Array<Save> = [];
-  if (scope) {
-    for (const id of scope) {
-      const save = pool.get(id);
-      if (save) candidates.push(save);
-    }
-  } else {
-    for (const save of pool.snapshot()) candidates.push(save);
-  }
-  const saves = candidates
-    .filter((s) => saveNeedsEnrichment(s, missingIds))
-    .sort((a, b) => b.savedAt - a.savedAt);
-  if (scope) backlog.forget(scope);
-  else backlog.clear();
-  const pending: Array<string> = [];
+/** Rows a full scan reads per page. Each page is checked and dropped, so the scan holds this many rows, not the Library. */
+const SCAN_PAGE_SIZE = 250;
+
+/** Adds every eligible pair for these Saves to the backlog and counts eligible Saves per enricher. */
+function queueEligible(
+  candidates: ReadonlyArray<Save>,
+  prefs: PrefsSnapshot,
+  missingIds: ReadonlySet<string>,
+  eligibleCounts: Map<string, number>,
+): void {
+  const saves = candidates.filter((s) => saveNeedsEnrichment(s, missingIds));
   for (const enricher of ENRICHERS) {
     if (!enricher.enabled(prefs)) continue;
     let eligible = 0;
@@ -368,21 +354,84 @@ async function scan(ids?: ReadonlyArray<string>): Promise<void> {
       if (!dependenciesSatisfied(enricher, save, prefs)) continue;
       backlog.add(enricher.id, save.id);
     }
-    if (eligible > 0) pending.push(`${enricher.id}=${eligible}`);
+    if (eligible > 0) {
+      eligibleCounts.set(
+        enricher.id,
+        (eligibleCounts.get(enricher.id) ?? 0) + eligible,
+      );
+    }
+  }
+}
+
+/** Walks the whole Library a page at a time from the main process, not the pool, which holds only the rows the UI has paged in. Resolves false when a page failed to load, so the scan did not see every Save. */
+async function queueLibrary(
+  prefs: PrefsSnapshot,
+  missingIds: ReadonlySet<string>,
+  eligibleCounts: Map<string, number>,
+): Promise<boolean> {
+  try {
+    for await (const page of librarySavePages(SCAN_PAGE_SIZE)) {
+      if (suspended()) return false;
+      /** The pool's copy carries optimistic results the database may not have yet. */
+      const candidates = page.map((row) => pool.get(row.id) ?? row);
+      queueEligible(candidates, prefs, missingIds, eligibleCounts);
+      startDrain();
+    }
+    return true;
+  } catch (error) {
+    log.warn("[enrichment] library page failed", error);
+    return false;
+  }
+}
+
+async function scan(ids?: ReadonlyArray<string>): Promise<void> {
+  if (suspended()) {
+    return;
+  }
+  const prefs = getPrefsSnapshot();
+  const scope = ids && ids.length > 0 ? new Set(ids) : null;
+  let missingIds: ReadonlySet<string> = new Set(
+    enrichmentMonitor.snapshot().missingOriginals.map((save) => save.id),
+  );
+  if (!scope && originalsCheckDue) {
+    originalsCheckDue = false;
+    try {
+      missingIds = await refreshMissingOriginals();
+    } catch (error) {
+      log.warn("[enrichment] missing-file check failed", error);
+    }
+  }
+  const eligibleCounts = new Map<string, number>();
+  let complete = true;
+  if (scope) {
+    backlog.forget(scope);
+    const candidates: Array<Save> = [];
+    for (const id of scope) {
+      const save = pool.get(id);
+      if (save) candidates.push(save);
+    }
+    candidates.sort((a, b) => b.savedAt - a.savedAt);
+    queueEligible(candidates, prefs, missingIds, eligibleCounts);
+  } else {
+    backlog.clear();
+    complete = await queueLibrary(prefs, missingIds, eligibleCounts);
   }
   publishActivity();
-  if (pending.length > 0) {
+  if (eligibleCounts.size > 0) {
+    const pending = [...eligibleCounts].map(([id, count]) => `${id}=${count}`);
     log.info(
       `[enrichment] scan backlog ${pending.join(" ")} (queued=${backlog.size})`,
     );
   }
   startDrain();
-  if (!scope) lastFullScanGeneration = mutationGeneration;
+  if (!scope && complete) lastFullScanGeneration = mutationGeneration;
 }
 
 let sweepStarted = false;
 let scanScheduled = false;
 let pendingScope: Set<string> | null = null;
+/** A full scan awaits page loads, so scans run one after another instead of interleaving their backlog changes. */
+let scanQueue: Promise<void> = Promise.resolve();
 const FULL_SCAN_MS = 15 * 60_000;
 
 function scheduleScan(ids?: ReadonlyArray<string>): void {
@@ -400,7 +449,12 @@ function scheduleScan(ids?: ReadonlyArray<string>): void {
       scanScheduled = false;
       const scope = pendingScope ? [...pendingScope] : undefined;
       pendingScope = null;
-      await scan(scope);
+      scanQueue = scanQueue
+        .then(() => scan(scope))
+        .catch((cause: unknown) => {
+          log.warn("[enrichment] scan failed", cause);
+        });
+      await scanQueue;
     });
   }, 250);
 }
@@ -417,6 +471,11 @@ export function rescanEnrichment(ids?: ReadonlyArray<string>): void {
     scheduleScan(ids);
     return;
   }
+  originalsCheckDue = true;
+  retryEverything();
+}
+
+function retryEverything(): void {
   failed.clear();
   failureRecords.clear();
   publishActivity();
@@ -439,7 +498,7 @@ export function startEnrichmentSweep(): () => void {
   const detachPrefs = subscribeMediaUnderstandingRefresh({
     getPrefs: getPrefsSnapshot,
     subscribe: subscribePrefsSnapshot,
-    refresh: () => rescanEnrichment(),
+    refresh: retryEverything,
   });
   const detachDirty = onPoolDirty((ids) => {
     mutationGeneration += 1;

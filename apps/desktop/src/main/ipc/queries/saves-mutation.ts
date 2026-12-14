@@ -12,6 +12,10 @@ import { z } from "zod";
 import { DUPLICATE_RELATIONS } from "../../../shared/duplicate-contracts";
 import type { QueryResult } from "../../../shared/query-contracts";
 import type { OkFailure } from "../../../shared/query-contracts-shared";
+import {
+  embeddingInputFingerprint,
+  readEmbeddingInputSave,
+} from "../../core/embedding-input";
 import { executeBatch } from "../../core/executor";
 import { extractImageMetadata } from "../../core/image-metadata";
 import { extractMediaMetadata } from "../../core/media-metadata";
@@ -29,7 +33,7 @@ import {
 import { replaceSaveFile } from "../../core/replace-file";
 import { readLibraryMedia } from "../../core/storage/library-media-storage";
 import { recordForUndo } from "../../core/undo";
-import { parseJsonVector, upsertVec } from "../../core/vec-index";
+import { parseJsonVector, syncVec } from "../../core/vec-index";
 import { getDb } from "../../db";
 import { saveFile } from "../../paths";
 import {
@@ -172,20 +176,45 @@ export const savesMutationQueries = {
         .nullable()
         .catch(null),
       embeddingModel: NullableStringParam,
+      embeddingInput: NullableStringParam,
     }),
     async (params): Promise<QueryResult<"saves.setEmbedding">> => {
       if (!params.id) return SAVE_NOT_FOUND;
       const db = await getDb();
+      const current = readEmbeddingInputSave(db, params.id);
+      /** Text that changed while the vector was built leaves no input recorded, so the Save is embedded again. */
+      const embeddingInput =
+        current &&
+        params.embeddingModel !== null &&
+        params.embeddingInput === embeddingInputFingerprint(current)
+          ? params.embeddingInput
+          : null;
+      /** A vector built before a Note was locked came from its words; one built since matches what the row holds now. */
+      if (
+        params.embedding !== null &&
+        embeddingInput === null &&
+        (await (
+          await import("../../core/note-lock/locked-notes")
+        ).isLockedNoteId(params.id))
+      ) {
+        return { ok: true, embeddingInput };
+      }
       await db
         .update(saves)
         .set({
           embedding: params.embedding,
           embeddingModel: params.embeddingModel,
+          embeddingInput,
         })
         .where(eq(saves.id, params.id));
-      const vector = parseJsonVector(params.embedding);
-      if (vector) upsertVec(db.$raw, "text", params.id, vector);
-      return { ok: true };
+      syncVec(
+        db.$raw,
+        "text",
+        params.id,
+        parseJsonVector(params.embedding),
+        params.embeddingModel,
+      );
+      return { ok: true, embeddingInput };
     },
   ),
 
@@ -204,8 +233,13 @@ export const savesMutationQueries = {
       if (!updated) return SAVE_NOT_FOUND;
       if (params.patch.clipEmbedding) {
         const db = await getDb();
-        const vector = parseJsonVector(params.patch.clipEmbedding);
-        if (vector) upsertVec(db.$raw, "clip", params.id, vector);
+        syncVec(
+          db.$raw,
+          "clip",
+          params.id,
+          parseJsonVector(params.patch.clipEmbedding),
+          updated.clipModel,
+        );
       }
       return { ok: true };
     },
@@ -305,6 +339,157 @@ export const savesMutationQueries = {
     },
   ),
 
+  "saves.readNote": query(z.object({ id: StringParam }), async ({ id }) =>
+    (await import("../../core/note-file")).readNoteResult(id),
+  ),
+
+  "saves.writeNote": query(
+    z.union([
+      z.object({
+        id: StringParam,
+        markdown: z.string(),
+        base: z
+          .object({ revision: z.string().nullable(), markdown: z.string() })
+          .optional(),
+      }),
+      z.object({ id: StringParam, source: z.string() }),
+    ]),
+    async (params) =>
+      (await import("../../core/note-file")).writeNoteFrom(params),
+  ),
+
+  "saves.retitleNote": query(
+    z.object({ id: StringParam, previous: NullableStringParam }),
+    async ({ id, previous }) =>
+      (await import("../../core/note-file")).retitleNoteResult(id, previous),
+  ),
+
+  "saves.addNoteFiles": query(
+    z.union([
+      z.object({ id: StringParam, paths: z.array(z.string()).min(1).max(50) }),
+      z.object({ id: StringParam, clipboard: z.literal(true) }),
+      z.object({ id: StringParam, screenshot: z.literal(true) }),
+    ]),
+    async (params) => {
+      const { addNoteFilesFrom } = await import("../../core/note-file");
+      return addNoteFilesFrom(params, async () => {
+        const { readClipboardImage } = await import("./saves-import-clipboard");
+        const image = await readClipboardImage();
+        return image.isEmpty() ? null : image.toPNG();
+      });
+    },
+  ),
+
+  "saves.extractNote": query(
+    z.object({
+      sourceId: StringParam,
+      markdown: z.string().min(1),
+      assets: z
+        .array(
+          z.object({
+            token: z.string().regex(/^pond-extract-[a-z0-9]+-\d+$/),
+            href: z.string().min(1),
+            path: z.string().min(1),
+          }),
+        )
+        .max(500),
+    }),
+    async (params) =>
+      (await import("../../core/note-extract")).extractNote(params),
+  ),
+
+  "saves.appendNote": query(
+    z.object({
+      sourceId: StringParam,
+      targetId: StringParam,
+      markdown: z.string().min(1),
+      assets: z
+        .array(
+          z.object({
+            token: z.string().regex(/^pond-extract-[a-z0-9]+-\d+$/),
+            href: z.string().min(1),
+            path: z.string().min(1),
+          }),
+        )
+        .max(500),
+    }),
+    async (params) =>
+      (await import("../../core/note-extract")).appendToNote(params),
+  ),
+
+  "saves.listNoteVersions": query(
+    z.object({ id: StringParam }),
+    async ({ id }) => {
+      const { listNoteVersions } = await import("../../core/note-versions");
+      return { ok: true, versions: await listNoteVersions(id) } as const;
+    },
+  ),
+
+  "saves.readNoteVersion": query(
+    z.object({ id: StringParam, name: StringParam }),
+    async ({ id, name }) =>
+      (await import("../../core/note-file")).readNoteVersionResult(id, name),
+  ),
+
+  "saves.restoreNoteVersion": query(
+    z.object({ id: StringParam, name: StringParam }),
+    async ({ id, name }) =>
+      (await import("../../core/note-file")).restoreNoteVersion(id, name),
+  ),
+
+  "saves.noteLockStatus": query(z.object({}), async () =>
+    (await import("../../core/note-lock/session")).noteLockStatus(),
+  ),
+
+  "saves.createLockPassword": query(
+    z.object({ password: z.string().min(1).max(1024) }),
+    async ({ password }) =>
+      lockSessionResult(async () =>
+        (await import("../../core/note-lock/session")).createLockPassword(
+          password,
+        ),
+      ),
+  ),
+
+  "saves.unlockNotes": query(
+    z.object({ password: z.string().min(1).max(1024) }),
+    async ({ password }) =>
+      lockSessionResult(async () =>
+        (await import("../../core/note-lock/session")).unlockWithPassword(
+          password,
+        ),
+      ),
+  ),
+
+  "saves.noteLockTouchId": query(z.object({}), async () =>
+    (await import("../../core/note-lock/touch-id")).touchIdStatus(),
+  ),
+
+  "saves.unlockNotesWithTouchId": query(z.object({}), async () =>
+    (await import("../../core/note-lock/touch-id")).unlockWithTouchId(),
+  ),
+
+  "saves.setNoteLockTouchId": query(
+    z.object({ enabled: z.boolean() }),
+    async ({ enabled }) => {
+      const touchId = await import("../../core/note-lock/touch-id");
+      return enabled ? touchId.turnOnTouchId() : touchId.turnOffTouchId();
+    },
+  ),
+
+  "saves.lockNotesNow": query(z.object({}), async () => {
+    (await import("../../core/note-lock/session")).lockNotesNow();
+    return { ok: true } as const;
+  }),
+
+  "saves.lockNote": query(z.object({ id: StringParam }), async ({ id }) =>
+    (await import("../../core/note-lock/lock-note")).lockNote(id),
+  ),
+
+  "saves.removeNoteLock": query(z.object({ id: StringParam }), async ({ id }) =>
+    (await import("../../core/note-lock/lock-note")).removeNoteLock(id),
+  ),
+
   "saves.regeneratePoster": query(
     z.object({ id: StringParam }),
     async ({ id }) => {
@@ -341,7 +526,7 @@ export const savesMutationQueries = {
   ),
 
   "saves.ensureTextCover": query(
-    z.object({ id: StringParam, force: FlagParam.default(false) }),
+    z.object({ id: StringParam, force: FlagParam }),
     async (params) => {
       if (!params.id) return SAVE_NOT_FOUND;
       const captured = await runRenderTextCover(params.id, {
@@ -393,9 +578,14 @@ export const savesMutationQueries = {
         .max(10_000),
     }),
     async ({ pairs }) => {
-      const { addDismissals } =
-        await import("../../core/duplicates/dismissals");
-      return { ok: true as const, dismissed: addDismissals(pairs) };
+      const [{ addDismissals, readDismissals }, { syncSeparateRelations }] =
+        await Promise.all([
+          import("../../core/duplicates/dismissals"),
+          import("../../core/relations/save-relations"),
+        ]);
+      const dismissed = addDismissals(pairs);
+      syncSeparateRelations((await getDb()).$raw, readDismissals());
+      return { ok: true as const, dismissed };
     },
   ),
 
@@ -431,3 +621,24 @@ export const savesMutationQueries = {
     return splitAllStatus();
   }),
 } satisfies QueryHandlerMap;
+
+/** A wrong password or a damaged lock file is an answer for the person typing, not an error to log. */
+async function lockSessionResult(
+  run: () => Promise<void>,
+): Promise<{ ok: true } | OkFailure> {
+  try {
+    await run();
+    return { ok: true };
+  } catch (error) {
+    const { LockFileError, LockPasswordError } =
+      await import("../../core/note-lock/library-key");
+    if (
+      error instanceof LockPasswordError ||
+      error instanceof LockFileError ||
+      error instanceof RangeError
+    ) {
+      return { ok: false, error: error.message };
+    }
+    throw error;
+  }
+}

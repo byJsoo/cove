@@ -25,6 +25,8 @@ The extension talks to Pond through Chrome native messaging (`so.pond.host`). Th
 
 The [Local API](https://github.com/raphaelsalaja/pond/wiki/Local-API) listens on `127.0.0.1:41610` unless you turn on LAN access. Every route except `/app/info` requires a token.
 
+The [headless server](../apps/desktop/SERVER.md) (`--server`) listens on `127.0.0.1:41620` unless started with `--host`. It accepts only its own server token, answers only to loopback names and hosts named with `--allow-host`, and refuses browser `Origin`s unless named with `--allow-origin`.
+
 ### IPC
 
 Renderer ↔ main IPC handlers validate the sending frame. Untrusted web content cannot invoke privileged channels.
@@ -55,6 +57,6 @@ Run the documented `pnpm check` and `pnpm build` checks. Before signing installe
 
 ## Best practices for users
 
-- Rotate the Local API Token if you suspect it was exposed (**Settings → Preferences → Integrations → Raycast**), and revoke scoped tokens in **Settings → Local API**.
+- Rotate the Local API Token if you suspect it was exposed (**Settings → Preferences → Integrations → Local API Token**), and revoke scoped tokens in **Settings → Local API**.
 - Pond for Windows is not code-signed unless a release says otherwise. Download the installer only from [official GitHub Releases](https://github.com/raphaelsalaja/pond/releases) and expect a SmartScreen prompt.
 - Only load the Pond extension from [official GitHub Releases](https://github.com/raphaelsalaja/pond/releases) or a build you compiled yourself.

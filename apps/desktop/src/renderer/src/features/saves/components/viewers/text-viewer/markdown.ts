@@ -21,6 +21,7 @@ import {
   configExtension,
 } from "lexical";
 import type { LexicalEditor, LexicalNode, TextNode } from "lexical";
+import { $createCalloutNode, $exportCallout, calloutKind } from "./callout";
 import {
   $createCollapsibleContainerNode,
   $createCollapsibleContentNode,
@@ -31,6 +32,15 @@ import {
 } from "./collapsible";
 import { $createFileNode, $isFileNode } from "./file-node";
 import { $createImageNode, $isImageNode } from "./image-node";
+import { isNoteFolderPath } from "./note-folder";
+import { $createSaveEmbedNode, $isSaveEmbedNode } from "./save-embed";
+import {
+  SAVE_EMBED_TITLE,
+  saveIdFromEmbedLink,
+  saveIdFromLink,
+  saveLink,
+} from "./save-link";
+import { $createSaveMentionNode, $isSaveMentionNode } from "./save-mention";
 import {
   $createYouTubeNode,
   $isYouTubeNode,
@@ -45,7 +55,14 @@ type CollapseSegment = {
   body: string;
 };
 
-type MarkdownSegment = { kind: "md"; value: string } | CollapseSegment;
+type CalloutSegment = { kind: "callout"; callout: string; body: string };
+
+type MarkdownSegment =
+  | { kind: "md"; value: string }
+  | CollapseSegment
+  | CalloutSegment;
+
+const ALERT_START = /^>[ \t]*\[!(note|tip|important|warning|caution)\][ \t]*$/i;
 
 function splitPondMarkdown(source: string): Array<MarkdownSegment> {
   const lines = source.split("\n");
@@ -58,6 +75,21 @@ function splitPondMarkdown(source: string): Array<MarkdownSegment> {
     segments.push({ kind: "md", value });
   };
   for (let i = 0; i < lines.length; i++) {
+    const alert = ALERT_START.exec(lines[i] ?? "");
+    if (alert) {
+      flush();
+      const body: Array<string> = [];
+      while (i + 1 < lines.length && /^>/.test(lines[i + 1] ?? "")) {
+        i += 1;
+        body.push((lines[i] ?? "").replace(/^> ?/, ""));
+      }
+      segments.push({
+        kind: "callout",
+        callout: alert[1] ?? "note",
+        body: body.join("\n").trim(),
+      });
+      continue;
+    }
     const start = /^:::collapse( closed)?\s*$/.exec(lines[i] ?? "");
     if (!start) {
       buf.push(lines[i] ?? "");
@@ -149,6 +181,17 @@ export function $writeMarkdown(markdown: string): void {
       $appendMarkdown(segment.value);
       continue;
     }
+    if (segment.kind === "callout") {
+      const inner = segment.body
+        ? $generateNodesFromMarkdownString(segment.body)
+        : [];
+      root.append(
+        $createCalloutNode(calloutKind(segment.callout)).append(
+          ...(inner.length ? inner : [$createParagraphNode()]),
+        ),
+      );
+      continue;
+    }
     const title = $createParagraphNode();
     if (segment.title) title.append($createTextNode(segment.title));
     const content = $createCollapsibleContentNode();
@@ -210,6 +253,19 @@ function $importImage(node: { url?: string; alt?: string | null }) {
   return $createImageNode({ src, alt: node.alt ?? "" });
 }
 
+/** A paragraph holding only a Save link titled `"embed"` is an embedded Save. */
+function $importParagraph(node: MdastParent, ctx: MdastImportContext) {
+  const only = node.children.length === 1 ? node.children[0] : undefined;
+  if (only?.type === "link") {
+    const saveId = saveIdFromEmbedLink(only.url, only.title);
+    if (saveId) return $createSaveEmbedNode(saveId, linkLabel(only));
+  }
+  const paragraph = $createParagraphNode();
+  const children = ctx.importChildren(node);
+  if (children.length) paragraph.append(...children);
+  return paragraph;
+}
+
 function $importLink(
   node: MdastParent & { url?: string; title?: string | null },
   ctx: MdastImportContext,
@@ -218,10 +274,12 @@ function $importLink(
   if (!href) return null;
   const video = parseYouTubeId(href);
   if (video) return $createYouTubeNode(video);
+  const saveId = saveIdFromLink(href);
+  if (saveId) return $createSaveMentionNode(saveId, linkLabel(node));
   if (IMAGE_HREF.test(href)) {
     return $createImageNode({ src: href, alt: linkLabel(node) });
   }
-  if (href.startsWith("file:")) {
+  if (href.startsWith("file:") || isNoteFolderPath(href)) {
     return $createFileNode({ href, name: linkLabel(node) || fileName(href) });
   }
   const link = $createLinkNode(
@@ -244,6 +302,30 @@ function $exportFile(node: LexicalNode): MdastNode | null {
     type: "link",
     url: node.getHref(),
     children: [{ type: "text", value: node.getName() }],
+  };
+}
+
+function $exportSaveMention(node: LexicalNode): MdastNode | null {
+  if (!$isSaveMentionNode(node)) return null;
+  return {
+    type: "link",
+    url: saveLink(node.getSaveId()),
+    children: [{ type: "text", value: node.getTitle() || "Untitled" }],
+  };
+}
+
+function $exportSaveEmbed(node: LexicalNode): MdastNode | null {
+  if (!$isSaveEmbedNode(node)) return null;
+  return {
+    type: "paragraph",
+    children: [
+      {
+        type: "link",
+        url: saveLink(node.getSaveId()),
+        title: SAVE_EMBED_TITLE,
+        children: [{ type: "text", value: node.getTitle() || "Untitled" }],
+      },
+    ],
   };
 }
 
@@ -281,6 +363,7 @@ function linkLabel(node: MdastParent & { alt?: string | null }): string {
 }
 
 const importRules: Array<MdastImportRule> = [
+  { type: "paragraph", $import: $importParagraph },
   { type: "image", $import: $importImage },
   { type: "link", $import: $importLink },
 ];
@@ -288,9 +371,12 @@ const importRules: Array<MdastImportRule> = [
 const exportRules: Array<MdastExportRule> = [
   { type: "text", $export: $exportUnderline },
   { type: "collapsible-container", $export: $exportCollapse },
+  { type: "callout", $export: $exportCallout },
   { type: "image", $export: $exportImage },
   { type: "file", $export: $exportFile },
   { type: "youtube", $export: $exportYouTube },
+  { type: "save-mention", $export: $exportSaveMention },
+  { type: "save-embed", $export: $exportSaveEmbed },
 ];
 
 export const pondMdastExtension = configExtension(MdastImportExtension, {

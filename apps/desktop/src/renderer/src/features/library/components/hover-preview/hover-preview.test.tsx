@@ -61,7 +61,11 @@ it("hydrates and previews the next logical save beyond loaded grid rows", async 
         }),
       ),
     );
-    expect(document.body.textContent).toContain("First reference");
+    expect(
+      document
+        .querySelector("[data-quick-preview]")
+        ?.getAttribute("aria-label"),
+    ).toBe("First reference");
     expect(
       document.querySelector("[data-quick-preview][data-open]"),
     ).not.toBeNull();
@@ -81,7 +85,11 @@ it("hydrates and previews the next logical save beyond loaded grid rows", async 
     expect(window.pond.query).toHaveBeenCalledWith("saves.getMany", {
       ids: ["quick-next"],
     });
-    expect(document.body.textContent).toContain("Next reference");
+    expect(
+      document
+        .querySelector("[data-quick-preview]")
+        ?.getAttribute("aria-label"),
+    ).toBe("Next reference");
     await act(async () =>
       document.dispatchEvent(
         new KeyboardEvent("keydown", {
@@ -201,6 +209,62 @@ it("opens the save details from the expand button and closes the preview", async
   } finally {
     await act(async () => root.unmount());
     resultNavigation.setSource({ ids: [] });
+    selection.clear();
+    host.remove();
+  }
+});
+
+it("leaves Open With to the actions menu instead of a title bar button", async () => {
+  const save = normalise({
+    id: "quick-open-with",
+    source: "web",
+    sourceId: "open-with",
+    url: "https://fixture.test/open-with",
+    title: "Open With reference",
+    mediaType: "image",
+    files: [
+      {
+        path: "reference.png",
+        kind: "image",
+        mimeType: "image/png",
+        sha256: "open-with-fixture",
+        size: 1,
+      },
+    ],
+  });
+  if (!save) throw new Error("Invalid fixture");
+  pool.upsert(save);
+  bridge.use({
+    query: {
+      "settings.getPrefs": () => PrefsSchema.parse({}),
+      "saves.listOpenWith": () => ({
+        apps: [
+          {
+            name: "Preview.app",
+            path: "/System/Applications/Preview.app",
+            icon: null,
+            isDefault: true,
+          },
+        ],
+      }),
+    },
+  });
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<HoverPreview />));
+    await act(async () => requestQuickPreview(save.id));
+    const preview = document.querySelector("[data-quick-preview][data-open]");
+    expect(
+      preview?.querySelector("[aria-label='Save Actions']"),
+    ).not.toBeNull();
+    const labels = [...(preview?.querySelectorAll("button") ?? [])].map(
+      (button) => button.textContent ?? "",
+    );
+    expect(labels.some((label) => label.startsWith("Open with"))).toBe(false);
+  } finally {
+    await act(async () => root.unmount());
     selection.clear();
     host.remove();
   }

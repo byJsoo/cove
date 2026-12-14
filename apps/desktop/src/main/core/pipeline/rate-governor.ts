@@ -29,8 +29,10 @@ import type { AtRiskKind } from "./rate-governor-state";
 import { parseRateSignal } from "./rate-headers";
 import type { HeaderBag } from "./rate-headers";
 import {
+  currentSourceTaskLease,
   liftSourceAuthStop,
   noteDurableSourceFailure,
+  noteDurableSourceSuccess,
   recordSourceRequest,
   transitionSourceGate,
 } from "./source-admission";
@@ -61,6 +63,8 @@ export function sourcePausedUntil(source: Source): number {
   if (ar) {
     const parkUntil = ar.since + AT_RISK_PARK_MS;
     if (parkUntil > until) until = parkUntil;
+    /** A mark that outlives its pause would keep the next success from closing the gate. */
+    if (parkUntil <= t) atRisk.delete(source);
   }
   const budget = budgetUntil(source);
   if (budget > until) {
@@ -98,10 +102,13 @@ export function setSourceCooldown(source: Source, ms: number): void {
   schedulePersist(true);
 }
 
-export function noteTransientFailure(source: Source): void {
+export function noteTransientFailure(
+  source: Source,
+  leaseToken: string | null,
+): void {
   loadState();
   const t = now();
-  void noteDurableSourceFailure(source, {
+  void noteDurableSourceFailure(source, leaseToken, {
     threshold: BREAKER_THRESHOLD,
     windowMs: BREAKER_WINDOW_MS,
     openMs: BREAKER_TRIP_MS,
@@ -124,20 +131,14 @@ export function noteTransientFailure(source: Source): void {
   }
 }
 
-export function noteSuccess(source: Source): void {
+export function noteSuccess(source: Source, leaseToken: string | null): void {
   breakerCounters.delete(source);
   const m = multiplier.get(source) ?? MULTIPLIER_MIN;
   if (m > MULTIPLIER_MIN) {
     multiplier.set(source, Math.max(MULTIPLIER_MIN, m - MULTIPLIER_DECREASE));
   }
   if (!manualPaused.has(source) && !atRisk.has(source)) {
-    void transitionSourceGate({
-      source,
-      state: "closed",
-      reason: null,
-      retryAt: null,
-      resetFailures: true,
-    });
+    void noteDurableSourceSuccess(source, leaseToken);
   }
 }
 
@@ -302,13 +303,15 @@ export async function acquire(
     await wait(Math.max(50, Math.min(waitMs, 5000)), opts.signal);
   }
 
-  const last = lastRequestAt.get(source) ?? 0;
   const gap = effectiveDelay(source, opts.firstSync ?? false);
-  const spacingWait = last + gap - now();
-  if (spacingWait > 0) {
+  for (;;) {
+    const spacingWait = (lastRequestAt.get(source) ?? 0) + gap - now();
+    if (spacingWait <= 0) break;
     if (now() + spacingWait > deadline) throw new GovernorAbortError();
     await wait(spacingWait, opts.signal);
   }
+  /** Taken before the next await, so two harvests waiting together don't send together. */
+  lastRequestAt.set(source, now());
 
   for (;;) {
     const admission = await recordSourceRequest(source);
@@ -377,7 +380,7 @@ export function report(source: Source, input: ReportInput): ReportResult {
     return { cooldownMs: ms };
   }
 
-  if (input.ok) noteSuccess(source);
+  if (input.ok) noteSuccess(source, currentSourceTaskLease());
   return { cooldownMs: 0 };
 }
 

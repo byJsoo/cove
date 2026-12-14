@@ -27,6 +27,19 @@ describe("canonicalCaptureUrl", () => {
       "https://www.reddit.com/r/a/comments/b1/c/",
       "reddit.com/r/a/comments/b1/c",
     ],
+    [
+      "https://www.youtube.com/watch?v=AAAAAAAAAAA",
+      "youtube.com/watch?v=AAAAAAAAAAA",
+    ],
+    [
+      "https://www.youtube.com/watch?t=42s&v=AAAAAAAAAAA#chapter",
+      "youtube.com/watch?v=AAAAAAAAAAA",
+    ],
+    [
+      "https://m.youtube.com/watch?v=AAAAAAAAAAA",
+      "m.youtube.com/watch?v=AAAAAAAAAAA",
+    ],
+    ["https://www.youtube.com/watch?t=42s", "youtube.com/watch"],
   ])("maps %s to %s", (url, key) => {
     expect(canonicalCaptureUrl(url)).toBe(key);
   });
@@ -63,6 +76,43 @@ describe("capture", () => {
     capture("https://www.threads.com/t/AGAIN", "threads:save", 6000, send);
     expect(urls).toHaveLength(2);
   });
+
+  it("saves distinct YouTube videos inside the repeat window", () => {
+    const { urls, send } = recorder();
+    capture(
+      "https://www.youtube.com/watch?v=AAAAAAAAAAA",
+      "youtube:save",
+      1000,
+      send,
+    );
+    capture(
+      "https://www.youtube.com/watch?v=BBBBBBBBBBB",
+      "youtube:save",
+      1100,
+      send,
+    );
+    expect(urls).toEqual([
+      "https://www.youtube.com/watch?v=AAAAAAAAAAA",
+      "https://www.youtube.com/watch?v=BBBBBBBBBBB",
+    ]);
+  });
+
+  it("deduplicates repeat reports of one YouTube video", () => {
+    const { urls, send } = recorder();
+    capture(
+      "https://www.youtube.com/watch?v=CCCCCCCCCCC",
+      "youtube:save",
+      1000,
+      send,
+    );
+    capture(
+      "https://www.youtube.com/watch?utm_source=feed&v=CCCCCCCCCCC",
+      "youtube:save",
+      1100,
+      send,
+    );
+    expect(urls).toEqual(["https://www.youtube.com/watch?v=CCCCCCCCCCC"]);
+  });
 });
 
 const ELEMENT = "https://www.cosmos.so/e/123";
@@ -78,7 +128,14 @@ function payloads() {
 describe("captureToCollections", () => {
   it("sends the collections the item was added to", () => {
     const { sent, send } = payloads();
-    captureToCollections(ELEMENT, "cosmos:save", ["7", "9"], 1000, send);
+    captureToCollections(
+      ELEMENT,
+      "cosmos:save",
+      ["7", "9"],
+      undefined,
+      1000,
+      send,
+    );
     expect(sent).toEqual([
       { url: ELEMENT, trigger: "cosmos:save", collectionIds: ["7", "9"] },
     ]);
@@ -86,9 +143,9 @@ describe("captureToCollections", () => {
 
   it("sends an add to another collection inside the repeat window", () => {
     const { sent, send } = payloads();
-    captureToCollections(ELEMENT, "cosmos:save", ["7"], 1000, send);
-    captureToCollections(ELEMENT, "cosmos:save", ["9"], 1500, send);
-    captureToCollections(ELEMENT, "cosmos:save", ["9"], 1600, send);
+    captureToCollections(ELEMENT, "cosmos:save", ["7"], undefined, 1000, send);
+    captureToCollections(ELEMENT, "cosmos:save", ["9"], undefined, 1500, send);
+    captureToCollections(ELEMENT, "cosmos:save", ["9"], undefined, 1600, send);
     expect(sent.map((payload) => payload.collectionIds)).toEqual([
       ["7"],
       ["9"],

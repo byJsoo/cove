@@ -32,6 +32,35 @@ describe("libraryChangeAt", () => {
     expect(libraryChangeAt("tags.json")).toBeNull();
     expect(libraryChangeAt(".organization.json.tmp")).toBeNull();
   });
+
+  it("maps any visible path under requests/ to a requests change", () => {
+    expect(libraryChangeAt("requests/a1/request.json")).toEqual({
+      kind: "requests",
+    });
+    expect(libraryChangeAt("requests/a1")).toEqual({ kind: "requests" });
+    expect(libraryChangeAt("requests/a1/.request.json.icloud")).toBeNull();
+  });
+
+  it("maps any visible path under memory/ to a memory change", () => {
+    expect(libraryChangeAt("memory/Context.md")).toEqual({ kind: "memory" });
+    expect(libraryChangeAt(String.raw`memory\projects\pond.md`)).toEqual({
+      kind: "memory",
+    });
+    expect(libraryChangeAt("memory/projects")).toEqual({ kind: "memory" });
+    expect(libraryChangeAt("memory")).toEqual({ kind: "memory" });
+    expect(libraryChangeAt("memory/.memory-01J.tmp")).toBeNull();
+    expect(libraryChangeAt("memory/._Context.md")).toBeNull();
+  });
+
+  it("maps any visible path under excerpts/ to an Excerpts change", () => {
+    expect(libraryChangeAt("excerpts/01JZ9QK3M4N5P6Q7R8S9T0V1W2.md")).toEqual({
+      kind: "excerpts",
+    });
+    expect(
+      libraryChangeAt("excerpts/01JZ9QK3M4N5P6Q7R8S9T0V1W2.files/image.png"),
+    ).toEqual({ kind: "excerpts" });
+    expect(libraryChangeAt("excerpts/.excerpt-01J.tmp")).toBeNull();
+  });
 });
 
 describe("createChangeBatcher", () => {
@@ -59,6 +88,40 @@ describe("createChangeBatcher", () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(batches).toEqual([
       { saves: new Set(["a", "b"]), organization: true },
+    ]);
+  });
+
+  it("applies a change under memory/ on its own", async () => {
+    vi.useFakeTimers();
+    const batches: Array<LibraryChanges> = [];
+    const batcher = createChangeBatcher({
+      quietMs: 100,
+      maxWaitMs: 1000,
+      apply: async (changes) => {
+        batches.push(changes);
+      },
+    });
+    batcher.add({ kind: "memory" });
+    await vi.advanceTimersByTimeAsync(100);
+    expect(batches).toEqual([
+      { saves: new Set(), organization: false, memory: true },
+    ]);
+  });
+
+  it("applies a change under excerpts/ on its own", async () => {
+    vi.useFakeTimers();
+    const batches: Array<LibraryChanges> = [];
+    const batcher = createChangeBatcher({
+      quietMs: 100,
+      maxWaitMs: 1000,
+      apply: async (changes) => {
+        batches.push(changes);
+      },
+    });
+    batcher.add({ kind: "excerpts" });
+    await vi.advanceTimersByTimeAsync(100);
+    expect(batches).toEqual([
+      { saves: new Set(), organization: false, excerpts: true },
     ]);
   });
 

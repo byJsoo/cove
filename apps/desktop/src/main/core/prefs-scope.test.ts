@@ -1,9 +1,10 @@
-import { PrefsSchema } from "@pond/schema/db";
+import { LEGACY_WATCHED_FOLDER_ID, PrefsSchema } from "@pond/schema/db";
 import type { SyncAccounts } from "@pond/schema/db";
 import { describe, expect, it } from "vitest";
 import {
   mergeAppSlice,
   mergePondSlice,
+  mergePrefs,
   normalizeStoredPrefs,
   splitPrefsPatch,
   withoutFolderPrefs,
@@ -44,7 +45,47 @@ it("completes saved destination order", () => {
     "tags",
     "random",
     "splitPosts",
+    "notes",
   ]);
+});
+
+it("adds Notes to a sidebar saved before it existed without moving the rest", () => {
+  const saved = [
+    "trash",
+    "splitPosts",
+    "all",
+    "random",
+    "inbox",
+    "uncategorized",
+    "untagged",
+    "recentlyAdded",
+    "recentlyUsed",
+    "tags",
+    "downloads",
+    "sources",
+  ];
+  const prefs = PrefsSchema.parse({
+    sidebar: {
+      order: saved,
+      destinations: { random: false, splitPosts: false },
+    },
+  });
+
+  expect(prefs.sidebar.order.filter((item) => item !== "notes")).toEqual(saved);
+  expect(prefs.sidebar.order.indexOf("notes")).toBe(
+    prefs.sidebar.order.indexOf("splitPosts") + 1,
+  );
+  expect(prefs.sidebar.destinations.notes).toBe(true);
+  expect(prefs.sidebar.destinations.random).toBe(false);
+  expect(prefs.sidebar.destinations.splitPosts).toBe(false);
+});
+
+it("keeps Notes hidden once it is hidden from the sidebar", () => {
+  const prefs = PrefsSchema.parse({
+    sidebar: { destinations: { notes: false } },
+  });
+
+  expect(prefs.sidebar.destinations.notes).toBe(false);
 });
 
 it("keeps a saved sidebar layout that names a retired destination", () => {
@@ -108,6 +149,22 @@ describe("splitPrefsPatch", () => {
     expect(mergePondSlice({}, pond).notices.seen).toEqual([
       "arena-links-web-pages",
     ]);
+  });
+
+  it("keeps the docked Note and its width with the library, since Note IDs belong to one library", () => {
+    expect(PrefsSchema.parse({}).noteDock).toEqual({
+      noteId: null,
+      width: null,
+    });
+    const { app, pond } = splitPrefsPatch({
+      noteDock: { noteId: "note-1", width: 480 },
+    });
+    expect(app).toEqual({});
+    const stored = mergePondSlice({}, pond);
+    expect(stored.noteDock).toEqual({ noteId: "note-1", width: 480 });
+    expect(
+      mergePondSlice(stored, { noteDock: { noteId: null } }).noteDock,
+    ).toEqual({ noteId: null, width: 480 });
   });
 
   it("keeps the drag to file ring with the library, since folder IDs belong to one library", () => {
@@ -347,4 +404,113 @@ it("keeps browser extension settings with this computer and merges site flags", 
   expect(next.extension.enabled).toEqual({ twitter: false, reddit: false });
   expect(next.extension.altClick).toBe(false);
   expect(next.extension.askDetails).toBe(true);
+});
+
+/** The app slice of a settings row as Pond stored it before it watched several folders. */
+function storedApp(autoImport: string) {
+  return normalizeStoredPrefs(
+    JSON.parse(
+      `{"version":3,"app":{"autoImport":${autoImport}},"pending":null}`,
+    ),
+  ).app;
+}
+
+describe("watched folders", () => {
+  const legacy = storedApp(
+    '{"enabled":true,"path":"/Users/me/Desktop/Inspiration","mode":"move"}',
+  );
+
+  it("moves the one folder stored before Pond watched several into the list", () => {
+    expect(mergePrefs(legacy, {}).autoImport).toEqual({
+      folders: [
+        {
+          id: LEGACY_WATCHED_FOLDER_ID,
+          path: "/Users/me/Desktop/Inspiration",
+          enabled: true,
+          mode: "move",
+          label: null,
+        },
+      ],
+    });
+  });
+
+  it("keeps a paused legacy folder paused", () => {
+    expect(
+      mergePrefs(storedApp('{"enabled":false,"path":"/Users/me/Inbox"}'), {})
+        .autoImport.folders,
+    ).toEqual([
+      {
+        id: LEGACY_WATCHED_FOLDER_ID,
+        path: "/Users/me/Inbox",
+        enabled: false,
+        mode: "copy",
+        label: null,
+      },
+    ]);
+  });
+
+  it("migrates a stopped legacy folder to no folders", () => {
+    expect(
+      mergePrefs(storedApp('{"enabled":false,"path":""}'), {}).autoImport,
+    ).toEqual({ folders: [] });
+  });
+
+  it("stores the migrated list on the next app change", () => {
+    const stored = mergeAppSlice(legacy, {
+      quickCapture: { menuBarIcon: false },
+    });
+    expect(stored.autoImport.folders.map((folder) => folder.id)).toEqual([
+      LEGACY_WATCHED_FOLDER_ID,
+    ]);
+    expect(stored.autoImport).not.toHaveProperty("path");
+  });
+
+  it("adds a second folder without dropping the migrated one", () => {
+    const migrated = mergeAppSlice(legacy);
+    const stored = mergeAppSlice(legacy, {
+      autoImport: {
+        folders: [
+          ...migrated.autoImport.folders,
+          {
+            id: "folder-screenshots",
+            path: "/Users/me/Desktop/Screenshots",
+            enabled: true,
+            mode: "copy",
+            label: null,
+          },
+        ],
+      },
+    });
+    expect(stored.autoImport.folders.map((folder) => folder.path)).toEqual([
+      "/Users/me/Desktop/Inspiration",
+      "/Users/me/Desktop/Screenshots",
+    ]);
+  });
+
+  it("doesn't bring back a removed legacy folder", () => {
+    const stored = mergeAppSlice(legacy, { autoImport: { folders: [] } });
+    expect(stored.autoImport.folders).toEqual([]);
+    expect(mergePrefs(stored, {}).autoImport.folders).toEqual([]);
+  });
+
+  it("drops a folder entry without an id or path and keeps the rest", () => {
+    expect(
+      PrefsSchema.parse({
+        autoImport: {
+          folders: [
+            { path: "/Users/me/NoId" },
+            { id: "folder-a", path: "/Users/me/A" },
+          ],
+        },
+      }).autoImport.folders,
+    ).toEqual([
+      {
+        id: "folder-a",
+        path: "/Users/me/A",
+        enabled: true,
+        mode: "copy",
+        label: null,
+      },
+    ]);
+  });
 });

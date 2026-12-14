@@ -20,22 +20,38 @@ import { closeDb, getDb, getGlobalDb } from "../../db";
 import { invalidatePaths, resolvePaths } from "../../paths";
 import { invalidatePrefs } from "../prefs";
 import { createAccount, getAccountSync } from "../sync/accounts";
-import { AuthRequiredError } from "./extractors/errors";
+import { AuthRequiredError, RateLimitedError } from "./extractors/errors";
 import {
   createRetryGeneration,
+  retryStrandedCompleteSaves,
   setQueueGenerationPaused,
 } from "./queue-generations";
-import { acquire } from "./rate-governor";
+import {
+  acquire,
+  markAtRisk,
+  report,
+  sourcePausedUntil,
+} from "./rate-governor";
 import {
   claimSourceProbe,
   noteDurableSourceFailure,
+  noteDurableSourceSuccess,
   recordSourceRequest,
   stopSourceForSignIn,
   transitionSourceGate,
   withSourceTaskLease,
 } from "./source-admission";
-import { claimDueTasks, sweepOrphanTasks } from "./task-queue";
-import { handleFailure, markDone } from "./task-settlement";
+import {
+  claimDueTasks,
+  recoverExpiredLeases,
+  sweepOrphanTasks,
+  TASK_LEASE_MS,
+} from "./task-queue";
+import {
+  handleFailure,
+  markDone,
+  sweepSettledIngestingSaves,
+} from "./task-settlement";
 
 function nativeSqliteAvailable(): boolean {
   try {
@@ -62,6 +78,22 @@ async function seedFailedSave(id: string): Promise<void> {
       ) VALUES (?, ?, 'web', 'harvest_metadata', 'dead', 5, 'network failed')`,
     )
     .run(`task-${id}`, id);
+}
+
+async function seedStrandedCompleteSave(
+  id: string,
+  files: ReadonlyArray<{ path: string }>,
+): Promise<void> {
+  await seedFailedSave(id);
+  const { $raw } = await getDb();
+  $raw
+    .prepare(
+      `UPDATE saves
+      SET status = 'complete', ingest_completed_at = NULL, files = ?
+      WHERE id = ?`,
+    )
+    .run(JSON.stringify(files), id);
+  $raw.prepare("UPDATE tasks SET max_attempts = 1 WHERE save_id = ?").run(id);
 }
 
 function claim() {
@@ -102,9 +134,33 @@ describe.skipIf(!nativeSqliteAvailable())("download recovery", () => {
 
   afterEach(() => {
     closeDb();
+    vi.useRealTimers();
     vi.restoreAllMocks();
     invalidatePaths();
     rmSync(directory, { recursive: true, force: true });
+  });
+
+  it("reopens a source once a download succeeds after its bot check pause", async () => {
+    const { $raw } = await getDb();
+    markAtRisk("tiktok", "challenge");
+    await vi.waitFor(async () =>
+      expect(await gate("tiktok")).toEqual({
+        state: "open",
+        reason: "at_risk",
+      }),
+    );
+    expect(sourcePausedUntil("tiktok")).toBeGreaterThan(Date.now());
+
+    const later = Date.now() + 31 * 60_000;
+    vi.useFakeTimers({ toFake: ["Date"], now: later });
+    expect(sourcePausedUntil("tiktok")).toBe(0);
+    expect(
+      claimSourceProbe($raw, "tiktok", "probe", later + 60_000, later),
+    ).toBe(true);
+    withSourceTaskLease("probe", () => report("tiktok", { ok: true }));
+    await vi.waitFor(async () =>
+      expect(await gate("tiktok")).toEqual({ state: "closed", reason: null }),
+    );
   });
 
   it("keeps retries queued until a failed Save receives a worker", async () => {
@@ -156,6 +212,39 @@ describe.skipIf(!nativeSqliteAvailable())("download recovery", () => {
     expect(claimed.map((task) => task.saveId)).toEqual(["fresh"]);
   });
 
+  it("fails a Save whose task keeps crashing Pond", async () => {
+    await seedFailedSave("crash");
+    const retry = await createRetryGeneration(["crash"]);
+    const { $raw } = await getDb();
+    const task = $raw.prepare(
+      "SELECT status, attempts, lease_token AS leaseToken FROM tasks",
+    );
+
+    for (let crash = 1; crash <= 5; crash++) {
+      $raw.prepare("UPDATE tasks SET next_run_at = 0").run();
+      expect(await claim()).toHaveLength(1);
+      expect(await recoverExpiredLeases()).toBe(0);
+      const restart = new Date(Date.now() + TASK_LEASE_MS + 1000);
+      expect(await recoverExpiredLeases(restart)).toBe(1);
+      expect(task.get()).toEqual({
+        status: crash < 5 ? "deferred" : "dead",
+        attempts: crash,
+        leaseToken: null,
+      });
+    }
+
+    $raw.prepare("UPDATE tasks SET next_run_at = 0").run();
+    expect(await claim()).toEqual([]);
+    expect($raw.prepare("SELECT status FROM saves").get()).toEqual({
+      status: "failed",
+    });
+    expect(
+      $raw
+        .prepare("SELECT status FROM queue_generations WHERE id = ?")
+        .get(retry.generationId),
+    ).toEqual({ status: "done" });
+  });
+
   it("preserves paused retries and removes unrelated orphan tasks", async () => {
     await seedFailedSave("retry");
     const retry = await createRetryGeneration(["retry"]);
@@ -178,6 +267,180 @@ describe.skipIf(!nativeSqliteAvailable())("download recovery", () => {
 
     await setQueueGenerationPaused(retry.generationId, false);
     expect((await claim()).map((task) => task.saveId)).toEqual(["retry"]);
+  });
+
+  it("retries complete Saves whose last ingest died before finalize", async () => {
+    await seedStrandedCompleteSave("stranded", [{ path: "page.html" }]);
+    await seedStrandedCompleteSave("finished", [{ path: "page.html" }]);
+    await seedStrandedCompleteSave("cancelled", [{ path: "page.html" }]);
+    await seedStrandedCompleteSave("trashed", [{ path: "page.html" }]);
+    await seedStrandedCompleteSave("archive-only", [{ path: "page.html" }]);
+    const { $raw } = await getDb();
+    $raw.exec(`
+      UPDATE saves SET ingest_completed_at = 1 WHERE id = 'finished';
+      UPDATE saves SET deleted_at = 1 WHERE id = 'trashed';
+      UPDATE tasks SET op = 'archive_page' WHERE save_id = 'archive-only';
+    `);
+    $raw
+      .prepare("UPDATE tasks SET last_error = ? WHERE save_id = 'cancelled'")
+      .run(CANCEL_REASON);
+
+    expect(await retryStrandedCompleteSaves()).toBe(1);
+    expect(await retryStrandedCompleteSaves()).toBe(0);
+    await sweepOrphanTasks();
+
+    expect((await claimHarvests(5)).map((task) => task.saveId)).toEqual([
+      "stranded",
+    ]);
+  });
+
+  it("leaves complete Saves whose media is gone to a retry you ask for", async () => {
+    await seedStrandedCompleteSave("gone", [{ path: "page.html" }]);
+    const { $raw } = await getDb();
+    $raw.exec(`
+      UPDATE tasks
+      SET
+        op = 'fetch_blobs',
+        last_error = 'TerminalError: fetch-blobs: 1/1 media permanently unavailable'
+    `);
+
+    expect(await retryStrandedCompleteSaves()).toBe(0);
+    expect((await createRetryGeneration(["gone"])).queued).toBe(1);
+  });
+
+  it("stops retrying a complete Save that is still rate limited days later", async () => {
+    await seedStrandedCompleteSave("limited", [{ path: "page.html" }]);
+    expect(await retryStrandedCompleteSaves()).toBe(1);
+    const { $raw } = await getDb();
+    const state = () =>
+      $raw
+        .prepare(
+          `SELECT status, ingest_completed_at IS NOT NULL AS finished
+          FROM saves`,
+        )
+        .get();
+
+    const [first] = await claim();
+    if (!first) throw new Error("expected a harvest to claim");
+    expect(await handleFailure(first, new RateLimitedError(1))).toMatchObject({
+      outcome: "deferred",
+      recordedAttempts: 0,
+    });
+    expect(state()).toEqual({ status: "ingesting", finished: 0 });
+
+    $raw.exec(`
+      UPDATE queue_generations SET created_at = created_at - 4 * 86400000;
+      UPDATE tasks SET next_run_at = 0, status = 'pending';
+      DELETE FROM source_gates;
+    `);
+    const [later] = await claim();
+    if (!later) throw new Error("expected a harvest to claim again");
+    expect((await handleFailure(later, new RateLimitedError(1))).outcome).toBe(
+      "dead",
+    );
+    expect(state()).toEqual({ status: "complete", finished: 1 });
+    expect(await retryStrandedCompleteSaves()).toBe(0);
+  });
+
+  it("reaches stranded complete Saves from Retry Failed", async () => {
+    await seedStrandedCompleteSave("stranded", []);
+    expect((await createRetryGeneration(["stranded"])).queued).toBe(1);
+    expect((await claim()).map((task) => task.saveId)).toEqual(["stranded"]);
+  });
+
+  it("keeps a reopened Save complete when its retry fails and it still has files", async () => {
+    await seedStrandedCompleteSave("with-files", [{ path: "page.html" }]);
+    await seedStrandedCompleteSave("without-files", []);
+    expect(await retryStrandedCompleteSaves()).toBe(2);
+
+    for (const task of await claimHarvests(2)) {
+      expect((await handleFailure(task, new Error("gone"))).outcome).toBe(
+        "dead",
+      );
+    }
+
+    const { $raw } = await getDb();
+    expect(
+      $raw
+        .prepare(
+          `SELECT id, status, ingest_completed_at IS NOT NULL AS finished
+          FROM saves ORDER BY id`,
+        )
+        .all(),
+    ).toEqual([
+      { id: "with-files", status: "complete", finished: 1 },
+      { id: "without-files", status: "failed", finished: 0 },
+    ]);
+    expect(await retryStrandedCompleteSaves()).toBe(0);
+  });
+
+  it("keeps a reopened Save complete when a crash interrupts its failed retry", async () => {
+    await seedStrandedCompleteSave("with-files", [{ path: "page.html" }]);
+    await seedStrandedCompleteSave("without-files", []);
+    expect(await retryStrandedCompleteSaves()).toBe(2);
+    const { $raw } = await getDb();
+    $raw.exec("UPDATE tasks SET status = 'dead', last_error = 'gone'");
+
+    await sweepSettledIngestingSaves();
+
+    expect(
+      $raw
+        .prepare(
+          `SELECT id, status, ingest_completed_at IS NOT NULL AS finished
+          FROM saves ORDER BY id`,
+        )
+        .all(),
+    ).toEqual([
+      { id: "with-files", status: "complete", finished: 1 },
+      { id: "without-files", status: "failed", finished: 0 },
+    ]);
+    expect(await retryStrandedCompleteSaves()).toBe(0);
+  });
+
+  it("settles Saves a crash left ingesting after their tasks settled", async () => {
+    const { $raw } = await getDb();
+    const insertSave = $raw.prepare(
+      `INSERT INTO saves (id, source, source_id, url, status)
+      VALUES (?, 'web', ?, ?, 'ingesting')`,
+    );
+    const insertTask = $raw.prepare(
+      `INSERT INTO tasks (id, save_id, source, op, status, max_attempts)
+      VALUES (?, ?, 'web', ?, ?, 5)`,
+    );
+    const seed = (id: string, ops: Record<string, string>) => {
+      insertSave.run(id, id, `https://example.com/${id}`);
+      for (const [op, status] of Object.entries(ops)) {
+        insertTask.run(`${id}:${op}`, id, op, status);
+      }
+    };
+    seed("all-done", { harvest_metadata: "done", finalize: "done" });
+    seed("dead-first", {
+      harvest_metadata: "done",
+      fetch_blobs: "dead",
+      finalize: "pending",
+    });
+    seed("work-left", { harvest_metadata: "pending", finalize: "dead" });
+    seed("signed-out", { harvest_metadata: "blocked", finalize: "pending" });
+    seed("running", { harvest_metadata: "running", finalize: "dead" });
+
+    await sweepSettledIngestingSaves();
+
+    expect(
+      $raw.prepare("SELECT id, status FROM saves ORDER BY id").all(),
+    ).toEqual([
+      { id: "all-done", status: "complete" },
+      { id: "dead-first", status: "failed" },
+      { id: "running", status: "ingesting" },
+      { id: "signed-out", status: "ingesting" },
+      { id: "work-left", status: "ingesting" },
+    ]);
+    expect(
+      $raw
+        .prepare(
+          "SELECT status, last_error AS lastError FROM tasks WHERE id = 'dead-first:finalize'",
+        )
+        .get(),
+    ).toEqual({ status: "dead", lastError: "blocked by failed fetch_blobs" });
   });
 
   it("retries blocked and failed tasks for Saves still marked as ingesting", async () => {
@@ -328,6 +591,78 @@ describe.skipIf(!nativeSqliteAvailable())("download recovery", () => {
       await withSourceTaskLease("probe", () => recordSourceRequest("twitter")),
     ).toMatchObject({ admitted: false, reason: "source_budget" });
   });
+
+  describe("source breaker", () => {
+    const breaker = { threshold: 3, windowMs: 60_000, openMs: 600_000 };
+
+    async function tripBreaker() {
+      for (let failure = 0; failure < breaker.threshold; failure += 1) {
+        await noteDurableSourceFailure("twitter", `failed-${failure}`, breaker);
+      }
+      expect(await gate("twitter")).toEqual({
+        state: "open",
+        reason: "transient_failures",
+      });
+    }
+
+    async function startProbe() {
+      await tripBreaker();
+      const { $raw } = await getDb();
+      const at = Date.now() + breaker.openMs + 1;
+      expect(claimSourceProbe($raw, "twitter", "probe", at + 60_000, at)).toBe(
+        true,
+      );
+    }
+
+    it("stays open when requests already in flight settle", async () => {
+      await tripBreaker();
+
+      await noteDurableSourceSuccess("twitter", "in-flight");
+      await noteDurableSourceSuccess("twitter", null);
+      await noteDurableSourceFailure("twitter", "in-flight", breaker);
+
+      expect(await gate("twitter")).toMatchObject({ state: "open" });
+    });
+
+    it("ignores results from requests other than the probe", async () => {
+      await startProbe();
+
+      await noteDurableSourceSuccess("twitter", "in-flight");
+      await noteDurableSourceSuccess("twitter", null);
+      await noteDurableSourceFailure("twitter", "in-flight", breaker);
+
+      expect(await gate("twitter")).toMatchObject({ state: "half_open" });
+    });
+
+    it("closes when the probe succeeds", async () => {
+      await startProbe();
+      await noteDurableSourceSuccess("twitter", "probe");
+      expect(await gate("twitter")).toEqual({ state: "closed", reason: null });
+    });
+
+    it("reopens when the probe fails", async () => {
+      await startProbe();
+      await noteDurableSourceFailure("twitter", "probe", breaker);
+      expect(await gate("twitter")).toEqual({
+        state: "open",
+        reason: "transient_failures",
+      });
+      expect((await recordSourceRequest("twitter")).admitted).toBe(false);
+    });
+
+    it("recognizes a request made inside the probe task", async () => {
+      await startProbe();
+
+      withSourceTaskLease("in-flight", () => report("twitter", { ok: true }));
+      await getDb();
+      expect(await gate("twitter")).toMatchObject({ state: "half_open" });
+
+      withSourceTaskLease("probe", () => report("twitter", { ok: true }));
+      await vi.waitFor(async () =>
+        expect(await gate("twitter")).toMatchObject({ state: "closed" }),
+      );
+    });
+  });
 });
 
 describe.skipIf(!nativeSqliteAvailable())("source sign-in stop", () => {
@@ -437,14 +772,8 @@ describe.skipIf(!nativeSqliteAvailable())("source sign-in stop", () => {
 
   it("keeps the stop through successes and backoffs, and refuses requests without waiting", async () => {
     await stopSourceForSignIn("instagram");
-    await transitionSourceGate({
-      source: "instagram",
-      state: "closed",
-      reason: null,
-      retryAt: null,
-      resetFailures: true,
-    });
-    await noteDurableSourceFailure("instagram", {
+    await noteDurableSourceSuccess("instagram", null);
+    await noteDurableSourceFailure("instagram", null, {
       threshold: 3,
       windowMs: 60_000,
       openMs: 600_000,

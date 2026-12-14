@@ -1,3 +1,5 @@
+import { canConvertImageToWebp } from "@shared/file-format";
+import { isNoteSaveRow } from "@shared/note-saves";
 import { isAuxiliaryKind } from "@shared/save-file-names";
 import { isWebPageSave } from "@shared/web-page-save";
 import { resolveFileIndex } from "@/features/saves/lib/actions";
@@ -11,8 +13,9 @@ import {
   hasVideoFile,
   needsVideoDownload,
 } from "@/features/saves/lib/media/video-download";
+import { hasUploadableImage } from "@/features/saves/lib/reverse-image-search";
 import { saveCanSplit } from "@/features/saves/lib/split-save";
-import { isHttpUrl } from "@/features/saves/lib/url-list";
+import { isHttpUrl, sourceUrl } from "@/features/saves/lib/url-list";
 import { pool } from "@/features/saves/state/pool";
 import { selection } from "@/features/saves/state/selection";
 import type { Save, SaveFile } from "@/features/saves/types";
@@ -27,6 +30,15 @@ function isSaveList(
 
 function canRemoveVideo(save: Save): boolean {
   return save.source !== "local" && hasVideoFile(save);
+}
+
+function hasOriginalFile(
+  save: Save,
+  matches: (file: SaveFile) => boolean,
+): boolean {
+  return save.files.some(
+    (file) => !isAuxiliaryKind(file.kind) && matches(file),
+  );
 }
 
 export function contextMenuSaves(clicked: Save): Array<Save> {
@@ -108,9 +120,21 @@ export function createSaveMenuContext(
     isPinned: !batch && resolvedPinned.includes(save.id),
     isCover: !batch && resolvedCover === save.id,
     hasFiles,
+    hasWebpConvertibleImage:
+      incomplete ||
+      saves.some((item) =>
+        hasOriginalFile(item, (file) => canConvertImageToWebp(file.path)),
+      ),
+    hasImageFile: incomplete || saves.some(hasUploadableImage),
+    textOnly:
+      !incomplete &&
+      saves.every((item) => item.mediaType?.toLowerCase() === "text"),
+    allNotes: !incomplete && saves.every(isNoteSaveRow),
     hasTags: incomplete || saves.some((item) => item.tags.length > 0),
     allTrashed: saves.every((item) => Boolean(item.deletedAt)),
     hasUrl: incomplete || saves.some((item) => Boolean(item.url)),
+    hasSourceUrl:
+      incomplete || saves.some((item) => sourceUrl(item.url) !== null),
     hasHttpUrl: incomplete || saves.some((item) => isHttpUrl(item.url)),
     targetFile,
     isGif,

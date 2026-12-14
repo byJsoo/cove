@@ -4,9 +4,9 @@ import type { ImageCrop, NewSave, SaveFile } from "@pond/schema/db";
 import type { Transaction } from "@pond/schema/tx";
 import { canDestructivelyEditImage } from "@shared/file-format";
 import { eq } from "drizzle-orm";
-import sharp from "sharp";
 import type { OutputInfo } from "sharp";
 import { getDb } from "../db";
+import { loadSharp } from "../lib/sharp";
 import { saveFile } from "../paths";
 import { executeTransaction } from "./executor";
 import { readLibraryMedia } from "./storage/library-media-storage";
@@ -39,6 +39,7 @@ export async function transformImageBytes(
   source: Buffer,
   input: Omit<ApplyImageTransformInput, "id" | "fileIndex">,
 ): Promise<{ bytes: Buffer; info: OutputInfo }> {
+  const sharp = await loadSharp();
   let pipeline = sharp(source, {
     animated: true,
     failOn: "error",
@@ -104,6 +105,7 @@ export async function applyImageTransformToFile(
     dominantColors: [],
     embedding: null,
     embeddingModel: null,
+    embeddingInput: null,
     clipEmbedding: null,
     clipModel: null,
     aesthetic: [],
@@ -123,6 +125,7 @@ export async function applyImageTransformToFile(
     dominantColors: save.dominantColors,
     embedding: save.embedding,
     embeddingModel: save.embeddingModel,
+    embeddingInput: save.embeddingInput,
     clipEmbedding: save.clipEmbedding,
     clipModel: save.clipModel,
     aesthetic: save.aesthetic,

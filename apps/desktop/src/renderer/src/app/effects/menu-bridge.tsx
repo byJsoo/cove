@@ -61,6 +61,7 @@ import {
   untrashSave,
 } from "@/features/saves/lib/actions";
 import { confirmEmptyTrash } from "@/features/saves/lib/empty-trash";
+import { openSave } from "@/features/saves/lib/save-nav";
 import {
   requirePrimarySaveTarget,
   requireSaveTargets,
@@ -70,6 +71,7 @@ import {
   moveSavesToTrash,
   moveSelectionToTrash,
 } from "@/features/saves/lib/triage";
+import { sourceUrl } from "@/features/saves/lib/url-list";
 import { inspect } from "@/features/saves/state/inspect";
 import { pool } from "@/features/saves/state/pool";
 import { CONNECTABLE, WATCH_MENU_SOURCES } from "@/features/sources/lib/create";
@@ -77,6 +79,7 @@ import { openSources } from "@/features/sources/lib/open";
 import { pickWatchedFolder } from "@/features/sources/lib/watched-folder";
 import { getAppHistory } from "@/shared/lib/app-router";
 import { openSettings } from "@/shared/lib/open-settings";
+import { notify } from "@/shared/lib/toast";
 import { usePrefs } from "@/shared/state/prefs";
 import {
   handleNativeMenuAction,
@@ -89,9 +92,31 @@ export function MenuBridge() {
 
   useEffect(
     () =>
-      window.pond.onOpenFiles(
-        (paths) => void runNewAction(() => importFilePaths(paths)),
-      ),
+      window.pond.onOpenFiles((payload) => {
+        if (payload.open) {
+          openSave(payload.open.id);
+          if (payload.open.existingDuplicate) {
+            notify({
+              id: "open-markdown-duplicate",
+              title: "Opened Existing Save",
+              description: "This Markdown file is already in your Library.",
+              timeout: 5000,
+            });
+          }
+        }
+        if (payload.importPaths.length > 0) {
+          void runNewAction(() => importFilePaths(payload.importPaths));
+          return;
+        }
+        if (!payload.open && payload.failedMarkdown) {
+          notify({
+            id: "open-markdown-error",
+            title: "Couldn't Open Markdown",
+            description: "Choose readable, non-empty Markdown files.",
+            timeout: 5000,
+          });
+        }
+      }),
     [],
   );
 
@@ -404,9 +429,9 @@ export function MenuBridge() {
         }
 
         case "save.copy-url": {
-          const save = currentSave();
-          if (!save?.url) return;
-          void copyUrl(save.url);
+          const url = sourceUrl(currentSave()?.url);
+          if (!url) return;
+          void copyUrl(url);
           return;
         }
 

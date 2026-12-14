@@ -1,20 +1,46 @@
+import { join } from "node:path";
 import { app } from "electron";
 import log from "electron-log/main.js";
 import { IPC } from "../shared/constants";
 import type { OkResult, ReasonFailure } from "../shared/query-contracts-shared";
-import type { UpdateNotice } from "../shared/update-notice";
+import type { UpdateNotice, UpdateOutcome } from "../shared/update-notice";
 import { getPrefs } from "./core/prefs";
 import { createUpdaterCoordinator } from "./core/updater-coordinator";
 import type { UpdaterPort } from "./core/updater-coordinator";
 import { broadcast } from "./lib/broadcast";
+import { createUpdateOutcomeStore } from "./update-outcome";
 import {
   prepareApplicationForUpdateInstall,
   runUpdateRestart,
   UPDATE_RESTART_EXIT_MS,
 } from "./update-restart";
+import {
+  cleanupStaleUpdaterCache,
+  resolveUpdaterCacheDir,
+} from "./updater-cache";
 
 let wired = false;
 let installHandoff: Promise<void> | null = null;
+let lastOutcome: Promise<UpdateOutcome | null> | null = null;
+
+let outcomeStore: ReturnType<typeof createUpdateOutcomeStore> | null = null;
+
+function updateOutcomes(): ReturnType<typeof createUpdateOutcomeStore> {
+  outcomeStore ??= createUpdateOutcomeStore(
+    join(app.getPath("userData"), "update-outcome.json"),
+  );
+  return outcomeStore;
+}
+
+/** A missing record only costs the next launch's confirmation, so it never blocks the restart. */
+async function prepareUpdateRestart(): Promise<void> {
+  try {
+    await updateOutcomes().recordRestart();
+  } catch (error) {
+    log.warn("[pond updater] restart record failed", error);
+  }
+  await prepareApplicationForUpdateInstall();
+}
 
 function handoffDownloadedUpdate(install: () => void): Promise<void> {
   if (installHandoff) return installHandoff;
@@ -25,7 +51,7 @@ function handoffDownloadedUpdate(install: () => void): Promise<void> {
         app.exit(0);
       }, UPDATE_RESTART_EXIT_MS).unref();
     },
-    prepare: prepareApplicationForUpdateInstall,
+    prepare: prepareUpdateRestart,
     schedule: (task) => {
       setImmediate(task);
     },
@@ -80,13 +106,34 @@ async function loadUpdater(): Promise<UpdaterPort> {
     },
     check: async () => {
       const result = await autoUpdater.checkForUpdates();
-      return result ? { version: result.updateInfo.version } : null;
+      if (!result) return null;
+      return {
+        version: result.updateInfo.version,
+        download: result.downloadPromise ?? undefined,
+      };
     },
     download: async () => {
       await autoUpdater.downloadUpdate();
     },
     install: () => handoffDownloadedUpdate(() => autoUpdater.quitAndInstall()),
   };
+}
+
+async function removeStaleUpdaterCache(): Promise<void> {
+  const cacheDir = await resolveUpdaterCacheDir({
+    resourcesPath: process.resourcesPath,
+  });
+  if (!cacheDir) return;
+  const result = await cleanupStaleUpdaterCache({
+    cacheDir,
+    currentVersion: app.getVersion(),
+  });
+  if (!result.action.startsWith("removed")) return;
+  const version = result.version ? ` ${result.version}` : "";
+  log.info(
+    `[pond updater] removed${version} installer residue`,
+    `${result.removedBytes} bytes`,
+  );
 }
 
 const updater = createUpdaterCoordinator({
@@ -97,6 +144,13 @@ const updater = createUpdaterCoordinator({
     return { autoInstall };
   },
   publish: (notice) => broadcast(IPC.updateNotice, notice),
+  recordDownloaded: (version) => {
+    void updateOutcomes()
+      .recordDownloaded(version, app.getVersion())
+      .catch((cause: unknown) => {
+        log.warn("[pond updater] download record failed", cause);
+      });
+  },
   scheduleTimeout: (callback, delay) => {
     setTimeout(callback, delay);
   },
@@ -114,10 +168,28 @@ export function registerAutoUpdater(): void {
     return;
   }
   wired = true;
-  void updater.start().catch((cause: unknown) => {
-    wired = false;
-    log.warn("[pond updater] setup failed", cause);
-  });
+  lastOutcome = updateOutcomes()
+    .take(app.getVersion())
+    .catch((cause: unknown) => {
+      log.warn("[pond updater] update record unreadable", cause);
+      return null;
+    });
+  void removeStaleUpdaterCache()
+    .catch((cause: unknown) => {
+      log.warn("[pond updater] installer cache cleanup failed", cause);
+    })
+    .then(() => updater.start())
+    .catch((cause: unknown) => {
+      wired = false;
+      log.warn("[pond updater] setup failed", cause);
+    });
+}
+
+/** How the update staged before this launch turned out; answers once, then null. */
+export async function takeUpdateOutcome(): Promise<UpdateOutcome | null> {
+  const pending = lastOutcome;
+  lastOutcome = null;
+  return pending ? await pending : null;
 }
 
 export function applyUpdaterPrefs(): Promise<void> {
@@ -126,6 +198,11 @@ export function applyUpdaterPrefs(): Promise<void> {
 
 export function currentUpdateNotice(): UpdateNotice | null {
   return updater.currentNotice();
+}
+
+/** Whether quitting Pond hands a downloaded update to the platform's installer. */
+export function updateInstallsOnQuit(): boolean {
+  return updater.installsOnQuit();
 }
 
 export function downloadAvailableUpdate(): Promise<

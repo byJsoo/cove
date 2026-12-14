@@ -7,6 +7,7 @@ import styles from "./styles.module.css";
 
 let diagram = 0;
 
+/** Draws a Note's Mermaid diagrams and LaTeX math blocks under their source. */
 export function MermaidPreview() {
   const [editor] = useLexicalComposerContext();
 
@@ -15,13 +16,19 @@ export function MermaidPreview() {
 
     const sync = () => {
       const seen = new Set<string>();
-      const pending: Array<{ key: string; source: string }> = [];
+      const pending: Array<{
+        key: string;
+        source: string;
+        language: "mermaid" | "math";
+      }> = [];
       editor.getEditorState().read(() => {
         const visit = (node: LexicalNode) => {
-          if ($isCodeNode(node) && node.getLanguage() === "mermaid") {
+          const language = $isCodeNode(node) ? node.getLanguage() : null;
+          if (language === "mermaid" || language === "math") {
             pending.push({
               key: node.getKey(),
               source: node.getTextContent(),
+              language,
             });
           }
           if ($isElementNode(node)) {
@@ -37,16 +44,20 @@ export function MermaidPreview() {
         let host = hosts.get(item.key);
         if (!host) {
           host = document.createElement("div");
-          host.className = styles.diagram ?? "";
+          host.className =
+            (item.language === "math" ? styles.math : styles.diagram) ?? "";
           host.dataset.scrollFade = "horizontal";
           host.contentEditable = "false";
-          // Lexical's mutation observer evicts DOM it doesn't own from the
-          // editor root unless it's marked unmanaged.
+          /**
+           * Lexical's mutation observer evicts DOM it doesn't own from the
+           * editor root unless it's marked unmanaged.
+           */
           setDOMUnmanaged(host);
           block.insertAdjacentElement("afterend", host);
           hosts.set(item.key, host);
         }
-        void renderDiagram(host, item.source);
+        if (item.language === "math") void renderMath(host, item.source);
+        else void renderDiagram(host, item.source);
       }
       for (const [key, host] of hosts) {
         if (seen.has(key)) continue;
@@ -67,9 +78,11 @@ async function renderDiagram(host: HTMLElement, source: string): Promise<void> {
   host.dataset.source = source;
   try {
     const mermaid = (await import("mermaid")).default;
-    // Without suppressErrorRendering, Mermaid draws its "Syntax error"
-    // diagram into a div on document.body and never removes it, so each
-    // edit of a broken diagram stacks another one under the app (#808).
+    /**
+     * Without suppressErrorRendering, Mermaid draws its "Syntax error"
+     * diagram into a div on document.body and never removes it, so each
+     * edit of a broken diagram stacks another one under the app (#808).
+     */
     mermaid.initialize({
       startOnLoad: false,
       theme: "neutral",
@@ -83,4 +96,19 @@ async function renderDiagram(host: HTMLElement, source: string): Promise<void> {
     if (host.dataset.source !== source) return;
     host.textContent = "Could not render diagram.";
   }
+}
+
+async function renderMath(host: HTMLElement, source: string): Promise<void> {
+  if (host.dataset.source === source) return;
+  host.dataset.source = source;
+  const [{ default: katex }] = await Promise.all([
+    import("katex"),
+    import("katex/dist/katex.min.css"),
+  ]);
+  if (host.dataset.source !== source) return;
+  katex.render(source, host, {
+    displayMode: true,
+    throwOnError: false,
+    output: "html",
+  });
 }

@@ -24,7 +24,7 @@ interface ChunkInfo {
 /** Rolldown otherwise parks a vendor export in an app chunk and circular-inits (drizzle-orm `count` in library-retrieval). */
 function vendorChunkName(id: string) {
   if (!id.includes("node_modules")) return null;
-  // Only the lazily loaded Fish composer uses these, and they import nothing from other UI SDK components.
+  /** Only the lazily loaded Fish composer uses these, and they import nothing from other UI SDK components. */
   if (
     /@ui-sdk\/(?:core|react)\/dist\/(?:components\/)?(?:token-input|trigger-menu)[/.]/.test(
       id,
@@ -67,6 +67,29 @@ function cjsShimPlugin(): Plugin {
   };
 }
 
+const PDFJS_CANVAS_REQUIRE = 'require("@napi-rs/canvas")';
+
+/**
+ * pdf.js's Node build loads `@napi-rs/canvas` to render pages and to polyfill DOMMatrix.
+ * Main only reads text, so the load is replaced with a throw that pdf.js already catches,
+ * and app.asar never needs the native canvas package.
+ */
+function pdfjsWithoutCanvasPlugin(): Plugin {
+  return {
+    name: "pond:pdfjs-without-canvas",
+    apply: "build",
+    transform(code: string, id: string) {
+      if (!id.includes("pdfjs-dist") || !code.includes(PDFJS_CANVAS_REQUIRE)) {
+        return null;
+      }
+      return code.replaceAll(
+        PDFJS_CANVAS_REQUIRE,
+        '(() => { throw new Error("@napi-rs/canvas is not bundled with Pond."); })()',
+      );
+    },
+  };
+}
+
 const FONT_PRELOAD_CROSSORIGIN_RE =
   /(<link\s+rel="preload"[^>]*?as="font"[^>]*?)\s+crossorigin="anonymous"/g;
 
@@ -104,7 +127,7 @@ function reactScanHookPlugin(): Plugin {
 
 export default defineConfig({
   main: {
-    plugins: [cjsShimPlugin()],
+    plugins: [cjsShimPlugin(), pdfjsWithoutCanvasPlugin()],
     resolve: {
       alias: {
         "@main": resolve(__dirname, "src/main"),
@@ -116,10 +139,10 @@ export default defineConfig({
       },
     },
     build: {
-      externalizeDeps: { exclude: ["@pond/schema"] },
+      externalizeDeps: { exclude: ["@pond/schema", "@pond/sync"] },
       rollupOptions: {
         input: {
-          index: resolve(__dirname, "src/main/index.ts"),
+          index: resolve(__dirname, "src/main/entry.ts"),
           "queue-worker": resolve(
             __dirname,
             "src/main/core/pipeline/queue-worker.ts",
@@ -128,6 +151,11 @@ export default defineConfig({
             __dirname,
             "src/main/core/render-post/worker.ts",
           ),
+          "explore-layout-worker": resolve(
+            __dirname,
+            "src/main/core/explore/worker.ts",
+          ),
+          "mcp-server": resolve(__dirname, "src/main/mcp-server.ts"),
         },
         /** Native modules resolve their platform .node binaries at runtime; `re2` isn't built here, so external lets url-regex-safe fall back to plain RegExp. */
         external: ["electron", "better-sqlite3", "sqlite-vec", "sharp", "re2"],
@@ -155,6 +183,7 @@ export default defineConfig({
             __dirname,
             "src/preload/missing-library.ts",
           ),
+          "remote-library": resolve(__dirname, "src/preload/remote-library.ts"),
           preview: resolve(__dirname, "src/preload/preview.ts"),
           scrape: resolve(__dirname, "src/preload/scrape.cjs.ts"),
         },
@@ -242,6 +271,7 @@ export default defineConfig({
         "@lexical/react/LexicalTypeaheadMenuPlugin",
         "@lexical/react/useExtensionComponent",
         "@lexical/react/useExtensionSignalValue",
+        "uqr",
       ],
     },
     build: {
@@ -266,6 +296,10 @@ export default defineConfig({
           "missing-library": resolve(
             __dirname,
             "src/renderer/missing-library.html",
+          ),
+          "remote-library": resolve(
+            __dirname,
+            "src/renderer/remote-library.html",
           ),
           preview: resolve(__dirname, "src/renderer/preview.html"),
         },

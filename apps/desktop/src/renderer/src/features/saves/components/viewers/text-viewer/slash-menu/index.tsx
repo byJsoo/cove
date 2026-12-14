@@ -6,7 +6,11 @@ import {
 import type { MenuTextMatch } from "@lexical/react/LexicalTypeaheadMenuPlugin";
 import {
   IconBlockquote,
+  IconBookmark,
   IconBulletList,
+  IconCalculator,
+  IconCalendarDate,
+  IconCamera,
   IconCaretMinimize,
   IconCheckList,
   IconCode2,
@@ -16,14 +20,20 @@ import {
   IconHeading3,
   IconHeading4,
   IconImage,
+  IconLightbulb,
   IconMinus,
   IconOrderedList,
   IconPaperclip,
   IconSquareCode,
+  IconTable,
   IconVideo,
 } from "@pond/icons";
 import { Menu } from "@pond/ui";
-import { COMMAND_PRIORITY_NORMAL } from "lexical";
+import {
+  $getSelection,
+  $isRangeSelection,
+  COMMAND_PRIORITY_NORMAL,
+} from "lexical";
 import type { TextNode } from "lexical";
 import { useCallback, useMemo, useState } from "react";
 import type {
@@ -32,12 +42,30 @@ import type {
   ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
+import { IS_MAC } from "@/shared/lib/platform";
 import { platformGlyphs } from "@/shared/lib/shortcuts";
-import { $applyNoteBlock, insertNoteFiles, promptYouTube } from "../commands";
+import {
+  $applyNoteBlock,
+  $insertNoteTable,
+  $insertToday,
+  insertNoteFiles,
+  insertNoteScreenshot,
+  promptYouTube,
+} from "../commands";
 import type { NoteBlock } from "../commands";
+import { SAVE_EMBED_COMMAND } from "../mention-menu";
 import styles from "./styles.module.css";
 
-type SlashKind = NoteBlock | "media" | "gif" | "files" | "youtube";
+type SlashKind =
+  | NoteBlock
+  | "media"
+  | "screenshot"
+  | "gif"
+  | "files"
+  | "youtube"
+  | "save"
+  | "table"
+  | "date";
 
 class SlashOption extends MenuOption {
   label: string;
@@ -132,6 +160,17 @@ const GROUPS: Array<Array<SlashOption>> = [
       kind: "media",
       keywords: "image photo",
     }),
+    ...(IS_MAC
+      ? [
+          new SlashOption({
+            key: "screenshot",
+            label: "Insert Screenshot",
+            glyph: IconCamera,
+            kind: "screenshot",
+            keywords: "capture screen",
+          }),
+        ]
+      : []),
     new SlashOption({
       key: "gif",
       label: "Insert GIF",
@@ -152,30 +191,15 @@ const GROUPS: Array<Array<SlashOption>> = [
       kind: "youtube",
       keywords: "video embed",
     }),
+    new SlashOption({
+      key: "save",
+      label: "Embed Save",
+      glyph: IconBookmark,
+      kind: "save",
+      keywords: "card image video library",
+    }),
   ],
   [
-    new SlashOption({
-      key: "code",
-      label: "Code Block",
-      shortcut: ["⌘", "⇧", "\\"],
-      glyph: IconCode2,
-      kind: "code",
-      keywords: "```",
-    }),
-    new SlashOption({
-      key: "diagram",
-      label: "Diagram",
-      glyph: IconSquareCode,
-      kind: "diagram",
-      keywords: "mermaid",
-    }),
-    new SlashOption({
-      key: "collapse",
-      label: "Collapsible Section",
-      shortcut: ["⌘", "⇧", "6"],
-      glyph: IconCaretMinimize,
-      kind: "collapse",
-    }),
     new SlashOption({
       key: "quote",
       label: "Blockquote",
@@ -185,11 +209,63 @@ const GROUPS: Array<Array<SlashOption>> = [
       keywords: ">",
     }),
     new SlashOption({
+      key: "callout",
+      label: "Callout",
+      glyph: IconLightbulb,
+      kind: "callout",
+      keywords: "note tip warning alert",
+    }),
+    new SlashOption({
+      key: "collapse",
+      label: "Collapsible Section",
+      shortcut: ["⌘", "⇧", "6"],
+      glyph: IconCaretMinimize,
+      kind: "collapse",
+      keywords: ">>> toggle",
+    }),
+    new SlashOption({
+      key: "code",
+      label: "Code Block",
+      shortcut: ["⌘", "⇧", "\\"],
+      glyph: IconCode2,
+      kind: "code",
+      keywords: "```",
+    }),
+    new SlashOption({
+      key: "table",
+      label: "Table",
+      glyph: IconTable,
+      kind: "table",
+      keywords: "grid gfm |--",
+    }),
+    new SlashOption({
       key: "hr",
       label: "Divider",
+      shortcut: ["⌘", "⇧", "-"],
       glyph: IconMinus,
       kind: "hr",
-      keywords: "--- horizontal rule",
+      keywords: "--- ___ horizontal rule",
+    }),
+    new SlashOption({
+      key: "date",
+      label: "Date",
+      glyph: IconCalendarDate,
+      kind: "date",
+      keywords: "today",
+    }),
+    new SlashOption({
+      key: "diagram",
+      label: "Diagram",
+      glyph: IconSquareCode,
+      kind: "diagram",
+      keywords: "mermaid",
+    }),
+    new SlashOption({
+      key: "math",
+      label: "LaTeX Math Block",
+      glyph: IconCalculator,
+      kind: "math",
+      keywords: "equation katex formula",
     }),
   ],
 ];
@@ -234,10 +310,24 @@ export function SlashMenu() {
         node?.remove();
         switch (option.kind) {
           case "media":
+          case "screenshot":
           case "gif":
           case "files":
           case "youtube":
             return;
+          case "table":
+            $insertNoteTable();
+            return;
+          case "date":
+            $insertToday();
+            return;
+          case "save": {
+            const selection = $getSelection();
+            if ($isRangeSelection(selection)) {
+              selection.insertText(SAVE_EMBED_COMMAND);
+            }
+            return;
+          }
           default:
             $applyNoteBlock(option.kind);
         }
@@ -248,6 +338,9 @@ export function SlashMenu() {
         case "gif":
         case "files":
           void insertNoteFiles(editor, option.kind);
+          return;
+        case "screenshot":
+          void insertNoteScreenshot(editor);
           return;
         case "youtube":
           promptYouTube(editor);

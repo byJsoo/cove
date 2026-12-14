@@ -1,6 +1,6 @@
 # Cove repository instructions
 
-Cove is an experimental native Rust architecture for Pond. The Electron/TypeScript application remains the behavioral reference implementation. Native Rust work lives under `crates/`.
+Cove is an experimental Tauri and Rust data-plane architecture evaluation for Pond. The Electron/TypeScript application remains the behavioral reference implementation. Rust work lives under `crates/`.
 
 - Keep the first migration slices read-only against Pond Libraries unless the user explicitly approves a write-capable milestone.
 - Treat Pond `info.json` schema v4, `organization.json`, SQLite semantics, transaction recovery, and shutdown behavior as compatibility contracts.

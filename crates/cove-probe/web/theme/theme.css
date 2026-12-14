@@ -1,0 +1,25 @@
+@import "./colors/colors.css";
+@import "./motion/motion.css";
+@import "./radius/radius.css";
+@import "./size/size.css";
+@import "./space/space.css";
+@import "./shadow/shadow.css";
+@import "./typography/typography.css";
+@import "./brand/brand.css";
+@import "./empty/empty.css";
+@import "./popup/popup.css";
+
+:root,
+[data-theme] {
+  --ds-mac-inset: 16px;
+
+  --ds-border-width: 0.5px;
+
+  --ds-focus-width: 1px;
+  --ds-focus-offset: 2px;
+  /* Rows in a scroller, segments in a track, and cells would clip an outside ring. */
+  --ds-focus-inset: -1px;
+  --ds-focus-outline: var(--ds-accent);
+
+  --ds-opacity-disabled: 0.5;
+}

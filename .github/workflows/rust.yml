@@ -47,3 +47,38 @@ jobs:
           cargo run -p cove-harness --locked -- generate "$RUNNER_TEMP/cove-library" --count 1000
           cargo run -p cove-harness --locked -- scan "$RUNNER_TEMP/cove-library"
           cargo run -p cove-harness --locked -- bench "$RUNNER_TEMP/cove-library" --iterations 3
+
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.1
+          components: clippy, rustfmt
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install Linux webview dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev pkg-config
+
+      - name: Probe format
+        working-directory: crates/cove-probe
+        run: cargo fmt --check
+
+      - name: Probe clippy
+        working-directory: crates/cove-probe
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Probe tests
+        working-directory: crates/cove-probe
+        run: cargo test --locked

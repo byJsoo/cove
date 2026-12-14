@@ -1,0 +1,21 @@
+:root,
+[data-theme] {
+  --ds-empty-max-width: 360px;
+  --ds-empty-min-height: 280px;
+  --ds-empty-padding-block-start: 48px;
+  --ds-empty-padding-block-end: 48px;
+  --ds-empty-padding-inline: 24px;
+  --ds-empty-gap: 20px;
+  --ds-empty-copy-gap: 4px;
+
+  --ds-empty-title-size: var(--ds-text-body);
+  --ds-empty-title-weight: var(--ds-weight-strong);
+  --ds-empty-title-leading: var(--ds-leading-body);
+  --ds-empty-title-color: var(--ds-foreground-primary);
+
+  --ds-empty-description-size: var(--ds-text-body);
+  --ds-empty-description-weight: var(--ds-weight-regular);
+  --ds-empty-description-leading: var(--ds-leading-body);
+  --ds-empty-description-color: var(--ds-foreground-tertiary);
+  --ds-empty-description-max-width: 36ch;
+}

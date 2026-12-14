@@ -1,0 +1,45 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Cove Compatibility Probe",
+  "version": "0.1.0",
+  "identifier": "com.github.byjsoo.cove.probe",
+  "build": {
+    "frontendDist": "./web"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "main",
+        "title": "Cove Compatibility Probe",
+        "width": 1120,
+        "height": 820,
+        "minWidth": 900,
+        "minHeight": 650,
+        "dragDropEnabled": true
+      }
+    ],
+    "security": {
+      "csp": {
+        "default-src": "'self'",
+        "script-src": "'self'",
+        "style-src": "'self'",
+        "img-src": "'self' data: blob: pond: http://pond.localhost https://pond.localhost",
+        "media-src": "'self' blob: pond: http://pond.localhost https://pond.localhost",
+        "connect-src": "'self' ipc: http://ipc.localhost pond: http://pond.localhost https://pond.localhost http://127.0.0.1:*",
+        "worker-src": "'self' blob:",
+        "child-src": "'self' blob: http://127.0.0.1:*",
+        "frame-src": "'self' blob: http://127.0.0.1:*",
+        "object-src": "'none'",
+        "base-uri": "'self'"
+      }
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["app", "dmg", "msi", "deb", "appimage"],
+    "resources": ["fixtures/media"],
+    "category": "public.app-category.utilities",
+    "shortDescription": "Cove Tauri compatibility probe"
+  }
+}

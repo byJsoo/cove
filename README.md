@@ -6,7 +6,7 @@ Cove is not an official Pond release, not a supported migration, and not yet a u
 
 ## Read this first
 
-The working specification is [`docs/tauri-port-spec.md`](docs/tauri-port-spec.md). It records the evidence, null hypothesis, compatibility risks, measurement gates, phased execution plan, and explicit stop conditions.
+The working specification is [`docs/tauri-port-spec.md`](docs/tauri-port-spec.md). It records the evidence, null hypothesis, compatibility risks, measurement gates, phased execution plan, and explicit stop conditions. The measured webview evidence is being collected in [`docs/compatibility-matrix.md`](docs/compatibility-matrix.md).
 
 The important framing is measurement-first:
 
@@ -26,7 +26,7 @@ The repository currently contains:
 - the complete upstream Pond reference implementation and history;
 - the Tauri migration specification;
 - a small non-GPUI Rust foundation for Pond `info.json` schema v4, read-only Library scanning, and deterministic synthetic Library generation;
-- no Tauri application shell yet;
+- a self-contained Tauri compatibility probe in [`crates/cove-probe`](crates/cove-probe/README.md), with the first macOS evidence matrix in [`docs/compatibility-matrix.md`](docs/compatibility-matrix.md);
 - no write-capable Library migration;
 - no feature-parity claim.
 
@@ -44,7 +44,7 @@ The first GPUI application slice has been removed from the active workspace. Its
 
 ## Rust development
 
-Requires Rust 1.100.1 or newer. Node.js 24 and pnpm 11 are needed only when working with the upstream Electron reference implementation.
+Requires Rust 1.100 or newer; CI currently uses Rust 1.100.1. Node.js 24 and pnpm 11 are needed when working with the upstream Electron reference implementation or packaging the probe through the Tauri CLI.
 
 Run the Rust checks:
 
@@ -68,6 +68,14 @@ cargo run -p cove-harness -- bench /tmp/cove-library --iterations 20
 ```
 
 These commands are read-only compatibility scaffolding, not a desktop application.
+
+Run the Tauri webview probe:
+
+```bash
+cargo run --manifest-path crates/cove-probe/Cargo.toml
+```
+
+See [`crates/cove-probe/README.md`](crates/cove-probe/README.md) before interpreting or publishing its results.
 
 ## Upstream reference development
 

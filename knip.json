@@ -58,7 +58,9 @@
       "entry": [
         "scripts/*.{mjs,cjs,ts}",
         "tools/**/*.ts",
-        "apps/ios/scripts/*.mjs"
+        "apps/ios/scripts/*.mjs",
+        "crates/cove-probe/web/probe.js",
+        "crates/cove-probe/web/sw.js"
       ]
     }
   },

@@ -432,7 +432,9 @@ Build a minimal Tauri probe app, not a Pond clone. It should test and record:
 - drag events, file paths, clipboard rich formats, keyboard/mouse back buttons;
 - multiwindow behavior and webview teardown memory.
 
-Deliverable: `docs/compatibility-matrix.md` with exact OS/runtime versions and pass/fail/notes.
+Deliverable: [`docs/compatibility-matrix.md`](compatibility-matrix.md) with exact OS/runtime versions and pass/fail/notes.
+
+First-pass status: the initial macOS arm64 probe now exists in [`crates/cove-probe`](../crates/cove-probe/README.md), and its measured results are recorded in [`docs/compatibility-matrix.md`](compatibility-matrix.md). The first pass already validates custom-protocol byte ranges on macOS, shows that direct custom-scheme service workers fail while an isolated loopback service worker can control a page, shows that clipboard reads need a native adapter, and demonstrates why capability detection must be checked against real playback. Windows, Linux, actual file drops, PDF/epub rendering, persistence, teardown memory, and packaged updater evidence remain open.
 
 Stop conditions:
 
@@ -443,7 +445,7 @@ Stop conditions:
 
 ### Phase 2: read-only Tauri vertical slice
 
-**Size:** 1-2 weeks  
+**Size:** 2-4 weeks  
 **Goal:** measure the real Pond interface shape, not a toy grid.
 
 Scope:
@@ -492,7 +494,7 @@ Stop conditions:
 
 ### Phase 3: Rust data plane and media pipeline
 
-**Size:** 2-4 weeks  
+**Size:** 4-8 weeks  
 **Goal:** move the furniture, not just the truck.
 
 Scope:
@@ -521,7 +523,7 @@ Stop conditions:
 
 ### Phase 4: platform integration and packaging proof
 
-**Size:** 1-3 weeks, partly parallel with Phases 2-3  
+**Size:** 3-6 weeks, partly parallel with Phases 2-3  
 **Goal:** prove that a real desktop product can ship, not just a debug window.
 
 Scope:
@@ -654,7 +656,7 @@ What can realistically be done in day one:
 - remove the GPUI application target;
 - publish this spec;
 - validate the remaining Rust workspace;
-- optionally scaffold a minimal Tauri compatibility probe if time remains.
+- scaffold and run the first macOS compatibility probe, while labeling it as probe evidence rather than a product measurement.
 
 What cannot honestly be done in day one:
 
@@ -698,9 +700,11 @@ Tauri and webview evidence:
 - [Tauri localhost plugin security warning](https://v2.tauri.app/plugin/localhost/)
 - [Tauri drag-and-drop behavior with react-dropzone](https://react-dropzone.js.org/guide/tauri/)
 - [Tauri clipboard manager API](https://v2.tauri.app/reference/javascript/clipboard-manager/)
-- [Tauri custom-protocol origin behavior](https://github.com/tauri-apps/tauri/blob/tauri-v2.12.5/crates/tauri/src/protocol/mod.rs)
+- [Tauri custom-protocol origin behavior](https://github.com/tauri-apps/tauri/blob/tauri-v2.13.0/crates/tauri/src/protocol/mod.rs)
 - [Tauri streaming custom-protocol example](https://github.com/tauri-apps/tauri/blob/dev/examples/streaming/main.rs)
 - [Tauri issue #13031: service workers on custom schemes](https://github.com/tauri-apps/tauri/issues/13031)
+- [Cove compatibility matrix](compatibility-matrix.md)
+- [Cove compatibility probe](../crates/cove-probe/README.md)
 - [WebKit bug 206741: WKWebView service-worker limitations](https://bugs.webkit.org/show_bug.cgi?id=206741)
 - [Tauri issue #14963: bundled Chromium renderer discussion](https://github.com/tauri-apps/tauri/issues/14963)
 - [`tauri-runtime-cef` crate](https://crates.io/crates/tauri-runtime-cef), experimental and not a production answer

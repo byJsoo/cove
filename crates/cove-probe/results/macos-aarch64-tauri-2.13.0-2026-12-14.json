@@ -1,0 +1,447 @@
+{
+  "schemaVersion": 1,
+  "startedAt": "2026-12-14T22:27:30.657Z",
+  "completedAt": "2026-12-14T22:27:35.315Z",
+  "bootstrap": {
+    "probe_version": "0.1.0",
+    "tauri_version": "2.13.0",
+    "platform": "macos",
+    "arch": "aarch64",
+    "media": {
+      "save_host_prefix": "pond://probe-media",
+      "localhost_prefix": "pond://localhost"
+    },
+    "loopback_origin": "http://127.0.0.1:57603",
+    "loopback_probe_url": "http://127.0.0.1:57603/probe/500b4c66a7dc4adbacace0b0adfaab9d/",
+    "fixtures": [
+      "animated.gif",
+      "audio-aac.m4a",
+      "audio-mp3.mp3",
+      "image.heic",
+      "image.jpg",
+      "image.png",
+      "image.webp",
+      "video-av1.webm",
+      "video-h264.mp4",
+      "video-hevc.mp4",
+      "video-vp9.webm"
+    ]
+  },
+  "runtime": {
+    "href": "tauri://localhost/",
+    "origin": "tauri://localhost",
+    "protocol": "tauri:",
+    "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)",
+    "platform": "MacIntel",
+    "language": "en-GB",
+    "hardwareConcurrency": 8,
+    "deviceMemory": null,
+    "serviceWorkerApi": true,
+    "worker": {
+      "available": true,
+      "echo": 2
+    },
+    "webgpu": {
+      "api": true,
+      "adapter": true,
+      "info": {
+        "architecture": "apple",
+        "device": "apple",
+        "vendor": "apple"
+      },
+      "compute": {
+        "ok": true,
+        "output": [2, 4, 6, 8]
+      }
+    },
+    "canvas": {
+      "webgl": true,
+      "webgl2": false,
+      "offscreenCanvas": true,
+      "createImageBitmap": true,
+      "imageDecoder": false
+    },
+    "clipboardApi": true,
+    "clipboardItem": true,
+    "storage": {
+      "localStorage": {
+        "api": true,
+        "writeRead": true
+      },
+      "sessionStorage": {
+        "api": true,
+        "writeRead": true
+      },
+      "indexedDb": {
+        "api": true,
+        "writeRead": true
+      },
+      "cookieEnabled": true
+    }
+  },
+  "storage": {
+    "localStorage": {
+      "api": true,
+      "writeRead": true
+    },
+    "sessionStorage": {
+      "api": true,
+      "writeRead": true
+    },
+    "indexedDb": {
+      "api": true,
+      "writeRead": true
+    },
+    "cookieEnabled": true
+  },
+  "serviceWorker": {
+    "api": true,
+    "error": "serviceWorker.register() must be called with a script URL whose protocol is either HTTP or HTTPS"
+  },
+  "loopbackServiceWorker": {
+    "origin": "http://127.0.0.1:57603",
+    "serviceWorker": true,
+    "registered": true,
+    "controller": true,
+    "status": 200,
+    "text": "loopback service worker ok",
+    "ok": true,
+    "controlledByServiceWorker": true
+  },
+  "customProtocol": {
+    "saveHost": {
+      "url": "pond://probe-media/image.png",
+      "full": {
+        "status": 200,
+        "ok": true,
+        "bytes": 1873,
+        "contentType": "image/png",
+        "acceptRanges": "bytes",
+        "host": "probe-media"
+      },
+      "range": {
+        "status": 206,
+        "ok": true,
+        "bytes": 32,
+        "contentRange": "bytes 0-31/1873",
+        "contentLength": "32"
+      }
+    },
+    "localhostHost": {
+      "url": "pond://localhost/image.png",
+      "full": {
+        "status": 200,
+        "ok": true,
+        "bytes": 1873,
+        "contentType": "image/png",
+        "acceptRanges": "bytes",
+        "host": "localhost"
+      },
+      "range": {
+        "status": 206,
+        "ok": true,
+        "bytes": 32,
+        "contentRange": "bytes 0-31/1873",
+        "contentLength": "32"
+      }
+    }
+  },
+  "codecs": {
+    "h264": {
+      "canPlayType": "probably",
+      "mediaCapabilities": {
+        "supported": true,
+        "smooth": true,
+        "powerEfficient": true
+      }
+    },
+    "hevc": {
+      "canPlayType": "probably",
+      "mediaCapabilities": {
+        "supported": true,
+        "smooth": true,
+        "powerEfficient": true
+      }
+    },
+    "vp9": {
+      "canPlayType": "probably",
+      "mediaCapabilities": {
+        "supported": false,
+        "smooth": false,
+        "powerEfficient": false
+      }
+    },
+    "av1": {
+      "canPlayType": "no",
+      "mediaCapabilities": {
+        "supported": false,
+        "smooth": false,
+        "powerEfficient": false
+      }
+    },
+    "aac": {
+      "canPlayType": "probably",
+      "mediaCapabilities": {
+        "supported": true,
+        "smooth": false,
+        "powerEfficient": false
+      }
+    },
+    "mp3": {
+      "canPlayType": "maybe",
+      "mediaCapabilities": {
+        "supported": false,
+        "smooth": false,
+        "powerEfficient": false
+      }
+    }
+  },
+  "media": {
+    "fixtureCount": 11,
+    "imageCount": 5,
+    "videoCount": 4,
+    "audioCount": 2,
+    "results": [
+      {
+        "kind": "image",
+        "name": "animated.gif",
+        "url": "pond://probe-media/animated.gif",
+        "loaded": true,
+        "width": 96,
+        "height": 64,
+        "decode": true,
+        "canvas": {
+          "tainted": true,
+          "error": "The operation is insecure."
+        },
+        "corsCanvas": {
+          "tainted": false
+        }
+      },
+      {
+        "kind": "image",
+        "name": "image.heic",
+        "url": "pond://probe-media/image.heic",
+        "loaded": true,
+        "width": 40,
+        "height": 80,
+        "decode": true,
+        "canvas": {
+          "tainted": true,
+          "error": "The operation is insecure."
+        },
+        "corsCanvas": {
+          "tainted": false
+        }
+      },
+      {
+        "kind": "image",
+        "name": "image.jpg",
+        "url": "pond://probe-media/image.jpg",
+        "loaded": true,
+        "width": 96,
+        "height": 64,
+        "decode": true,
+        "canvas": {
+          "tainted": true,
+          "error": "The operation is insecure."
+        },
+        "corsCanvas": {
+          "tainted": false
+        }
+      },
+      {
+        "kind": "image",
+        "name": "image.png",
+        "url": "pond://probe-media/image.png",
+        "loaded": true,
+        "width": 96,
+        "height": 64,
+        "decode": true,
+        "canvas": {
+          "tainted": true,
+          "error": "The operation is insecure."
+        },
+        "corsCanvas": {
+          "tainted": false
+        }
+      },
+      {
+        "kind": "image",
+        "name": "image.webp",
+        "url": "pond://probe-media/image.webp",
+        "loaded": true,
+        "width": 96,
+        "height": 64,
+        "decode": true,
+        "canvas": {
+          "tainted": true,
+          "error": "The operation is insecure."
+        },
+        "corsCanvas": {
+          "tainted": false
+        }
+      },
+      {
+        "kind": "video",
+        "name": "video-av1.webm",
+        "url": "pond://probe-media/video-av1.webm",
+        "metadata": {
+          "duration": 0,
+          "width": 160,
+          "height": 90
+        },
+        "play": {
+          "ok": false,
+          "error": "video-av1.webm playback timed out"
+        }
+      },
+      {
+        "kind": "video",
+        "name": "video-h264.mp4",
+        "url": "pond://probe-media/video-h264.mp4",
+        "metadata": {
+          "duration": 2,
+          "width": 160,
+          "height": 90
+        },
+        "seek": {
+          "ok": true,
+          "position": 0.5
+        },
+        "play": {
+          "ok": true,
+          "position": 0.743
+        }
+      },
+      {
+        "kind": "video",
+        "name": "video-hevc.mp4",
+        "url": "pond://probe-media/video-hevc.mp4",
+        "metadata": {
+          "duration": 2,
+          "width": 160,
+          "height": 90
+        },
+        "seek": {
+          "ok": true,
+          "position": 0.5
+        },
+        "play": {
+          "ok": true,
+          "position": 0.738
+        }
+      },
+      {
+        "kind": "video",
+        "name": "video-vp9.webm",
+        "url": "pond://probe-media/video-vp9.webm",
+        "metadata": {
+          "duration": 2,
+          "width": 160,
+          "height": 90
+        },
+        "seek": {
+          "ok": true,
+          "position": 0.5
+        },
+        "play": {
+          "ok": true,
+          "position": 0.751
+        }
+      },
+      {
+        "kind": "audio",
+        "name": "audio-aac.m4a",
+        "url": "pond://probe-media/audio-aac.m4a",
+        "metadata": {
+          "duration": 0.975
+        },
+        "play": {
+          "ok": true,
+          "position": 0
+        }
+      },
+      {
+        "kind": "audio",
+        "name": "audio-mp3.mp3",
+        "url": "pond://probe-media/audio-mp3.mp3",
+        "metadata": {
+          "duration": 1.045
+        },
+        "play": {
+          "ok": true,
+          "position": 0
+        }
+      }
+    ]
+  },
+  "ipc": {
+    "json": [
+      {
+        "bytes": 1024,
+        "medianMs": 1
+      },
+      {
+        "bytes": 65536,
+        "medianMs": 1
+      },
+      {
+        "bytes": 1048576,
+        "medianMs": 6
+      }
+    ],
+    "raw": [
+      {
+        "bytes": 1024,
+        "medianMs": 0
+      },
+      {
+        "bytes": 65536,
+        "medianMs": 0
+      },
+      {
+        "bytes": 1048576,
+        "medianMs": 1
+      },
+      {
+        "bytes": 8388608,
+        "medianMs": 4
+      }
+    ]
+  },
+  "clipboard": {
+    "api": true,
+    "clipboardItem": true,
+    "manual": {
+      "writeText": {
+        "ok": true
+      },
+      "readText": {
+        "error": "The request is not allowed by the user agent or the platform in the current context, possibly because the user denied permission."
+      },
+      "writeImage": {
+        "ok": true,
+        "bytes": 363
+      },
+      "read": {
+        "error": "The request is not allowed by the user agent or the platform in the current context, possibly because the user denied permission."
+      }
+    }
+  },
+  "fileDrop": {
+    "native": {
+      "listenerReady": true,
+      "events": []
+    },
+    "dom": {
+      "enter": 0,
+      "over": 0,
+      "drop": 0,
+      "leave": 0,
+      "files": 0,
+      "types": []
+    }
+  },
+  "errors": []
+}

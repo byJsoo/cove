@@ -1,0 +1,103 @@
+{
+  "schemaVersion": 1,
+  "commit": "21993c30e9a38dbd2552ae0b9fec4c14467e2798",
+  "runs": [
+    "electron-linux-x64-2026-12-15-run1.json",
+    "electron-linux-x64-2026-12-15-run2.json",
+    "electron-linux-x64-2026-12-15-run3.json"
+  ],
+  "runCount": 3,
+  "aggregation": "median of three independent harness runs; per-run readings retained under each scenario",
+  "platform": "linux",
+  "arch": "x64",
+  "electron": "44.4.0",
+  "pond": "2.11.0",
+  "memory": "working set",
+  "cpu": "share of one core; values above 100 mean more than one core worth of CPU time",
+  "host": {
+    "machine": "instabox-cove",
+    "kernel": "Linux 6.18.60-instabox x86_64",
+    "os": "Debian GNU/Linux 13 (trixie)",
+    "cpu": "4 vCPU AMD EPYC, 1 thread/core",
+    "memoryGiB": 7.8,
+    "display": "Xvnc :1, benchmark windows parked offscreen"
+  },
+  "corpus": {
+    "generator": "apps/desktop/scripts/benchmark-libraries.mjs",
+    "sizes": [100, 5000],
+    "shape": "24 deterministic synthetic PNG-imported image templates at 1600x1000, 1000x1400, 1200x1200, or 1600x900, copied into benchmark Save folders as hard links; no folders, tags, notes, videos, documents, or mixed media",
+    "window": {
+      "width": 1440,
+      "height": 1000
+    }
+  },
+  "measurement": {
+    "memoryMB": "window-open/window-closed: median of three summed Electron working-set readings after the scenario; browsing/previews: peak summed working set sampled about once per second",
+    "cpuPercent": "summed process-tree CPU time across the 15-second scenario divided by elapsed wall time, expressed as a share of one core; values above 100 mean more than one core worth of CPU time",
+    "settle": "20 seconds after a fresh window opens before the window-open measurement; the window-open and window-closed scenarios then measure 15 seconds of idle time",
+    "browsing": "15 seconds of synthetic mouse-wheel input at one 120-pixel step about every 16 ms, reversing direction every 200 steps",
+    "previews": "twelve image previews opened and closed, each held for 800 ms after its details pane appears",
+    "windowClosed": "measured for 15 seconds after closing the Library window, before application quit"
+  },
+  "results": [
+    {
+      "saves": 100,
+      "scenarios": {
+        "window-open": {
+          "memoryMB": 833.6,
+          "cpuPercent": 56.7,
+          "memoryReadingsMB": [839.1, 833.6, 826.8],
+          "cpuReadingsPercent": [61.3, 56.1, 56.7]
+        },
+        "browsing": {
+          "memoryMB": 951.5,
+          "cpuPercent": 81,
+          "memoryReadingsMB": [964.6, 940.8, 951.5],
+          "cpuReadingsPercent": [79, 81.4, 81]
+        },
+        "previews": {
+          "memoryMB": 1058.2,
+          "cpuPercent": 124.2,
+          "memoryReadingsMB": [1076.4, 1046.7, 1058.2],
+          "cpuReadingsPercent": [124.7, 124.1, 124.2]
+        },
+        "window-closed": {
+          "memoryMB": 469.3,
+          "cpuPercent": 0.4,
+          "memoryReadingsMB": [479.6, 467.4, 469.3],
+          "cpuReadingsPercent": [0.5, 0.3, 0.4]
+        }
+      }
+    },
+    {
+      "saves": 5000,
+      "scenarios": {
+        "window-open": {
+          "memoryMB": 905.5,
+          "cpuPercent": 97.7,
+          "memoryReadingsMB": [905.5, 905.8, 905.4],
+          "cpuReadingsPercent": [100.9, 87.2, 97.7]
+        },
+        "browsing": {
+          "memoryMB": 1643.7,
+          "cpuPercent": 218.9,
+          "memoryReadingsMB": [1643.7, 1723.2, 1488.9],
+          "cpuReadingsPercent": [217.5, 218.9, 221.5]
+        },
+        "previews": {
+          "memoryMB": 1647.7,
+          "cpuPercent": 128.3,
+          "memoryReadingsMB": [1647.7, 1660.2, 1495.6],
+          "cpuReadingsPercent": [128.3, 123.9, 128.6]
+        },
+        "window-closed": {
+          "memoryMB": 490.5,
+          "cpuPercent": 0.5,
+          "memoryReadingsMB": [501, 490.5, 489.6],
+          "cpuReadingsPercent": [0.4, 0.5, 0.5]
+        }
+      }
+    }
+  ],
+  "capturedOn": "2026-12-15"
+}

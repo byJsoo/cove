@@ -1,0 +1,52 @@
+[
+  {
+    "saves": 100,
+    "platform": "linux",
+    "arch": "x64",
+    "electron": "44.4.0",
+    "memory": "working set",
+    "scenarios": {
+      "window-open": {
+        "memoryMB": 833.6,
+        "cpuPercent": 56.1
+      },
+      "browsing": {
+        "memoryMB": 940.8,
+        "cpuPercent": 81.4
+      },
+      "previews": {
+        "memoryMB": 1046.7,
+        "cpuPercent": 124.1
+      },
+      "window-closed": {
+        "memoryMB": 467.4,
+        "cpuPercent": 0.3
+      }
+    }
+  },
+  {
+    "saves": 5000,
+    "platform": "linux",
+    "arch": "x64",
+    "electron": "44.4.0",
+    "memory": "working set",
+    "scenarios": {
+      "window-open": {
+        "memoryMB": 905.8,
+        "cpuPercent": 87.2
+      },
+      "browsing": {
+        "memoryMB": 1723.2,
+        "cpuPercent": 218.9
+      },
+      "previews": {
+        "memoryMB": 1660.2,
+        "cpuPercent": 123.9
+      },
+      "window-closed": {
+        "memoryMB": 490.5,
+        "cpuPercent": 0.5
+      }
+    }
+  }
+]

@@ -1,7 +1,7 @@
 # Cove proof checklist
 
 **Status date:** 2026-12-15  
-**Current evidence commit:** `a66dc9c9`  
+**Current evidence commit:** `21993c30`  
 **Purpose:** keep the experiment legible. This is the operational checklist for deciding whether the Tauri/Rust direction deserves more work.
 
 The detailed contract remains [`docs/tauri-port-spec.md`](tauri-port-spec.md). Raw platform evidence lives in [`docs/compatibility-matrix.md`](compatibility-matrix.md). This checklist is the map; it does not replace either document.
@@ -88,10 +88,10 @@ Not every open probe item blocks the first vertical slice. File import, rich cli
 
 ## Gate 3: real performance comparison
 
-**Status:** Not started  
+**Status:** Partial  
 **Review question:** does the Tauri/Rust slice actually beat equivalent Electron behavior on the same synthetic workload?
 
-- [ ] Measure the upstream Electron baseline on the same machine with the same synthetic Libraries.
+- [x] Measure the initial upstream Electron baseline on the same machine with comparable synthetic Libraries. See [`docs/electron-baseline.md`](electron-baseline.md); this is currently Linux x64 evidence at 100 and 5,000 Saves, not the full required matrix.
 - [ ] Use comparable windows, card ordering, display scale, power state, thermal state, and settle periods.
 - [ ] Measure installer/update artifact sizes with required runtime pieces included.
 - [ ] Measure cold and warm start to first usable card.
@@ -99,9 +99,9 @@ Not every open probe item blocks the first vertical slice. File import, rich cli
 - [ ] Measure scroll peak memory, CPU, dropped frames, and blank visible thumbnails.
 - [ ] Measure query/filter/search latency at 100, 5,000, and 50,000 Saves.
 - [ ] Measure thumbnail cache cold/warm behavior.
-- [ ] Publish raw benchmark artifacts, medians, environment details, and slice-equivalence caveats.
+- [x] Publish the initial raw benchmark artifacts, medians, environment details, and slice-equivalence caveats. The missing scale/search/frame/artifact measurements remain open above.
 
-**Current Gate 3 answer:** unknown. The small empty probe is not evidence that Pond-in-Tauri will be lighter or smoother.
+**Current Gate 3 answer:** partially evidenced but still unknown. The initial Linux x64 Electron baseline is real and published; there is no Tauri/Rust slice measurement yet, and the 50,000-Save, query-latency, startup, frame-timing, thumbnail-cache, artifact-size, macOS, and Windows measurements remain missing. The small empty probe is still not evidence that Pond-in-Tauri will be lighter or smoother.
 
 ## Gate 4: correctness, quality, and data safety
 
@@ -161,9 +161,9 @@ Every review should inspect raw evidence, compare it with the gates in the spec,
 
 ## Immediate next actions
 
-1. Measure the upstream Electron baseline with comparable synthetic Libraries.
-2. Try to boot the real upstream renderer bundle in a Tauri shell using the inventory in [`docs/window-pond-inventory.md`](window-pond-inventory.md).
-3. Build the smallest upstream-shaped read-only slice that can produce a real comparison.
+1. Try to boot the real upstream renderer bundle in a Tauri shell using the inventory in [`docs/window-pond-inventory.md`](window-pond-inventory.md).
+2. Build the smallest upstream-shaped read-only slice that can produce a real comparison.
+3. Extend the Electron baseline beyond the initial Linux x64 100/5,000-Save image-grid evidence as the slice and hardware allow.
 4. Fill remaining macOS probe gaps when they block the slice or when they are cheap to measure.
 5. Run real Windows and Linux probe matrices when suitable machines or VMs are available.
 

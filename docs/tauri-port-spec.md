@@ -23,6 +23,8 @@ That objection stands as the null hypothesis. Cove exists to test a stricter ver
 
 If Tauri does not win on the agreed measurements, the correct outcome is to stop the port and feed any reusable Rust-core and benchmark results back upstream. Cove must never become a demand that Pond freeze feature work or accept a giant parity rewrite.
 
+Use [`docs/proof-checklist.md`](proof-checklist.md) as the concise operational map of what must be proven and when review decisions happen. This spec remains the detailed contract; the checklist is the high-level status and review surface.
+
 ## 2. What success means
 
 The user's product requirement is simple:

@@ -6,7 +6,7 @@ Cove is not an official Pond release, not a supported migration, and not yet a u
 
 ## Read this first
 
-The working specification is [`docs/tauri-port-spec.md`](docs/tauri-port-spec.md). It records the evidence, null hypothesis, compatibility risks, measurement gates, phased execution plan, and explicit stop conditions. The measured webview evidence is being collected in [`docs/compatibility-matrix.md`](docs/compatibility-matrix.md).
+The working specification is [`docs/tauri-port-spec.md`](docs/tauri-port-spec.md). It records the evidence, null hypothesis, compatibility risks, measurement gates, phased execution plan, and explicit stop conditions. Use [`docs/proof-checklist.md`](docs/proof-checklist.md) for the concise operational map of what must be proven and when review decisions happen. The measured webview evidence is being collected in [`docs/compatibility-matrix.md`](docs/compatibility-matrix.md).
 
 The important framing is measurement-first:
 

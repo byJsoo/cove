@@ -23,10 +23,24 @@ cargo run --manifest-path crates/cove-probe/Cargo.toml
 
 Press **Run Probe**, exercise the clipboard buttons if clipboard evidence is needed, then press **Save Report**. Reports are written to the probe's platform application-data directory, and the exact path is shown in the status line. Copy or rename a report into `results/` only when curating evidence for commit.
 
+For a non-interactive offscreen evidence run, set `COVE_PROBE_AUTORUN=1`:
+
+```bash
+COVE_PROBE_AUTORUN=1 cargo run --manifest-path crates/cove-probe/Cargo.toml
+```
+
+Autorun positions the window far offscreen, runs the automated probes, saves a report, and exits. It is useful for API, decode, and playback evidence, but it is not visual proof and must not be used for perceived-performance, animation, or visible-rendering claims. Clipboard buttons and file drops still require a manual run.
+
 Build unsigned macOS bundle artifacts from `crates/cove-probe`:
 
 ```bash
 pnpm dlx @tauri-apps/cli@2.13.0 build --bundles app,dmg
+```
+
+For performance-sensitive macOS evidence, run the packaged release executable rather than the Cargo debug run:
+
+```bash
+COVE_PROBE_AUTORUN=1 "target/release/bundle/macos/Cove Compatibility Probe.app/Contents/MacOS/cove-probe"
 ```
 
 Use the same minor Tauri CLI and crate versions for comparable artifact measurements. Record whether artifacts are unsigned, signed, notarized, compressed, or updater-enabled before comparing sizes. The media fixtures are bundled as Tauri resources so media probes do not depend on the source checkout; source-checkout fixtures are only a development fallback.
@@ -37,7 +51,7 @@ The probe is deliberately outside the root Cargo workspace so the lightweight co
 
 - Do not test with a personal Library. The fixtures are synthetic and checked in; see [`fixtures/README.md`](fixtures/README.md).
 - Treat one platform result as evidence for that platform only.
-- Record exact Tauri, OS, webview, architecture, and fixture versions with every claim.
+- Record exact Tauri, OS, webview, architecture, build profile, packaging mode, and fixture versions with every claim. Use packaged release builds for IPC, packaging, or performance-sensitive evidence; debug runs are smoke evidence only.
 - Do not use capability detection alone when a real playback or decode probe can answer the question.
 - Record the actual runtime origin in every matrix. On Windows and Android, wry maps custom-protocol URLs to `http://pond.<host>` by default rather than the `pond://<host>` form used on macOS and Linux.
 - Timestamped `probe-report-*.json` files under `results/` remain local artifacts. Curated evidence uses explicit platform/version filenames.
@@ -50,6 +64,6 @@ The loopback service-worker fixture binds only to `127.0.0.1`, uses a random por
 
 ## Current evidence
 
-The first macOS arm64 run is recorded in [`results/macos-aarch64-tauri-2.13.0-2026-12-14.json`](results/macos-aarch64-tauri-2.13.0-2026-12-14.json) and summarized in [`../../docs/compatibility-matrix.md`](../../docs/compatibility-matrix.md).
+The corrected macOS arm64 evidence run, captured in the unsigned packaged release `.app` through offscreen autorun, is recorded in [`results/macos-aarch64-tauri-2.13.0-2026-12-15.json`](results/macos-aarch64-tauri-2.13.0-2026-12-15.json) and summarized in [`../../docs/compatibility-matrix.md`](../../docs/compatibility-matrix.md). The initial [`2026-12-14 manual report`](results/macos-aarch64-tauri-2.13.0-2026-12-14.json) is retained only for clipboard-write evidence; its WebGL 2 result was a same-canvas measurement artifact, and its audio rows did not prove position advancement.
 
 File drop remains a manual evidence row: drag a fixture file into the drop zone and compare native `tauri://drag-*` events with DOM events before treating import parity as proven.

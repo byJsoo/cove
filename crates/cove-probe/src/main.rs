@@ -34,6 +34,8 @@ struct Bootstrap {
     tauri_version: &'static str,
     platform: &'static str,
     arch: &'static str,
+    build_profile: &'static str,
+    autorun: bool,
     media: MediaCandidates,
     loopback_origin: String,
     loopback_probe_url: String,
@@ -64,6 +66,10 @@ fn fixture_names(root: &Path) -> Vec<String> {
     names
 }
 
+fn autorun_enabled() -> bool {
+    std::env::var_os("COVE_PROBE_AUTORUN").is_some()
+}
+
 fn media_prefixes() -> MediaCandidates {
     if cfg!(windows) || cfg!(target_os = "android") {
         MediaCandidates {
@@ -87,6 +93,12 @@ fn bootstrap(app: tauri::AppHandle, loopback: tauri::State<'_, LoopbackInfo>) ->
         tauri_version: tauri::VERSION,
         platform: std::env::consts::OS,
         arch: std::env::consts::ARCH,
+        build_profile: if cfg!(debug_assertions) {
+            "debug"
+        } else {
+            "release"
+        },
+        autorun: autorun_enabled(),
         media: media_prefixes(),
         loopback_origin: loopback.origin.clone(),
         loopback_probe_url: format!("{}/probe/{}/", loopback.origin, loopback.token),
@@ -105,6 +117,13 @@ fn ipc_echo_raw(request: tauri::ipc::Request<'_>) -> Result<usize, String> {
         return Err("expected a raw body".into());
     };
     Ok(bytes.len())
+}
+
+#[tauri::command]
+fn exit_probe(app: tauri::AppHandle) {
+    if autorun_enabled() {
+        app.exit(0);
+    }
 }
 
 #[tauri::command]
@@ -380,10 +399,19 @@ fn main() {
     let loopback = start_loopback();
     tauri::Builder::default()
         .manage(loopback)
+        .setup(|app| {
+            let window = app.get_webview_window("main").expect("main probe window");
+            if autorun_enabled() {
+                window.set_position(tauri::PhysicalPosition::new(-100_000, -100_000))?;
+            }
+            window.show()?;
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             bootstrap,
             ipc_echo,
             ipc_echo_raw,
+            exit_probe,
             save_report
         ])
         .register_uri_scheme_protocol("pond", |context, request| {

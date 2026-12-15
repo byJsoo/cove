@@ -315,10 +315,11 @@ async function probeWebGpu() {
 }
 
 function probeCanvasFeatures() {
-  const canvas = document.createElement("canvas");
+  const webglCanvas = document.createElement("canvas");
+  const webgl2Canvas = document.createElement("canvas");
   return {
-    webgl: Boolean(canvas.getContext("webgl")),
-    webgl2: Boolean(canvas.getContext("webgl2")),
+    webgl: Boolean(webglCanvas.getContext("webgl")),
+    webgl2: Boolean(webgl2Canvas.getContext("webgl2")),
     offscreenCanvas: typeof OffscreenCanvas !== "undefined",
     createImageBitmap: typeof createImageBitmap !== "undefined",
     imageDecoder: typeof ImageDecoder !== "undefined",
@@ -688,10 +689,14 @@ async function probeVideo(name, url) {
         2500,
         `${name} playback`,
       );
-      await delay(250);
+      const startPosition = video.currentTime;
+      await delay(500);
+      const position = video.currentTime;
       result.play = {
         ok: !video.paused,
-        position: round(video.currentTime, 3),
+        startPosition: round(startPosition, 3),
+        position: round(position, 3),
+        advanced: position > startPosition + 0.05,
       };
       video.pause();
     } catch (error) {
@@ -728,10 +733,14 @@ async function probeAudio(name, url) {
         2500,
         `${name} audio playback`,
       );
-      await delay(150);
+      const startPosition = audio.currentTime;
+      await delay(500);
+      const position = audio.currentTime;
       result.play = {
         ok: !audio.paused,
-        position: round(audio.currentTime, 3),
+        startPosition: round(startPosition, 3),
+        position: round(position, 3),
+        advanced: position > startPosition + 0.05,
       };
       audio.pause();
     } catch (error) {
@@ -773,30 +782,44 @@ async function probeMedia(bootstrap) {
   };
 }
 
+const IPC_SAMPLE_COUNT = 7;
+
+function ipcMeasurement(size, samples) {
+  return {
+    bytes: size,
+    medianMs: round(median(samples), 3),
+    minMs: round(Math.min(...samples), 3),
+    maxMs: round(Math.max(...samples), 3),
+    samplesMs: samples.map((sample) => round(sample, 3)),
+  };
+}
+
 async function measureJsonIpc(size) {
   const payload = "x".repeat(size);
+  await invoke("ipc_echo", { payload });
   const samples = [];
-  for (let index = 0; index < 3; index += 1) {
+  for (let index = 0; index < IPC_SAMPLE_COUNT; index += 1) {
     const started = performance.now();
     const echoed = await invoke("ipc_echo", { payload });
     samples.push(performance.now() - started);
     if (echoed !== size)
       throw new Error("The JSON IPC echo length did not match");
   }
-  return { bytes: size, medianMs: round(median(samples), 3) };
+  return ipcMeasurement(size, samples);
 }
 
 async function measureRawIpc(size) {
   const payload = new Uint8Array(size).fill(1);
+  await invoke("ipc_echo_raw", payload);
   const samples = [];
-  for (let index = 0; index < 3; index += 1) {
+  for (let index = 0; index < IPC_SAMPLE_COUNT; index += 1) {
     const started = performance.now();
     const echoed = await invoke("ipc_echo_raw", payload);
     samples.push(performance.now() - started);
     if (echoed !== size)
       throw new Error("The raw IPC echo length did not match");
   }
-  return { bytes: size, medianMs: round(median(samples), 3) };
+  return ipcMeasurement(size, samples);
 }
 
 async function probeIpc() {
@@ -1040,6 +1063,20 @@ async function runProbe() {
   }
 }
 
+async function autorunProbe() {
+  const bootstrap = await invoke("bootstrap");
+  if (!bootstrap.autorun) return;
+  try {
+    await runProbe();
+    const path = await invoke("save_report", {
+      report: JSON.stringify(report, null, 2),
+    });
+    setStatus(`Autorun Report Saved to ${path}`);
+  } finally {
+    await invoke("exit_probe").catch(() => undefined);
+  }
+}
+
 ui.run.addEventListener("click", () => {
   void runProbe();
 });
@@ -1060,3 +1097,9 @@ setupClipboardButtons();
 setupDropZone();
 void setupNativeDrop();
 renderReport();
+function handleAutorunError(error) {
+  recordError("autorun", error);
+  renderReport();
+}
+
+void autorunProbe().catch(handleAutorunError);

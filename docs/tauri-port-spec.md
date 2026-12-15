@@ -434,7 +434,7 @@ Build a minimal Tauri probe app, not a Pond clone. It should test and record:
 
 Deliverable: [`docs/compatibility-matrix.md`](compatibility-matrix.md) with exact OS/runtime versions and pass/fail/notes.
 
-First-pass status: the initial macOS arm64 probe now exists in [`crates/cove-probe`](../crates/cove-probe/README.md), and its measured results are recorded in [`docs/compatibility-matrix.md`](compatibility-matrix.md). The first pass already validates custom-protocol byte ranges on macOS, shows that direct custom-scheme service workers fail while an isolated loopback service worker can control a page, shows that clipboard reads need a native adapter, and demonstrates why capability detection must be checked against real playback. Windows, Linux, actual file drops, PDF/epub rendering, persistence, teardown memory, and packaged updater evidence remain open.
+First-pass status: the initial macOS arm64 probe now exists in [`crates/cove-probe`](../crates/cove-probe/README.md), and its measured results are recorded in [`docs/compatibility-matrix.md`](compatibility-matrix.md). The first pass already validates custom-protocol byte ranges on macOS, shows that direct custom-scheme service workers fail while an isolated loopback service worker can control a page, shows that clipboard reads need a native adapter, and demonstrates why capability detection must be checked against real playback. The corrected offscreen autorun also shows WebGL 2 context creation succeeding on a fresh canvas and AAC/MP3 positions genuinely advancing; that autorun is API and decode evidence, not visual or perceived-performance proof. Windows, Linux, actual file drops, PDF/epub rendering, persistence, teardown memory, and packaged updater evidence remain open.
 
 Stop conditions:
 

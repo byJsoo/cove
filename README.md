@@ -6,7 +6,7 @@ Cove is not an official Pond release, not a supported migration, and not yet a u
 
 ## Read this first
 
-The working specification is [`docs/tauri-port-spec.md`](docs/tauri-port-spec.md). It records the evidence, null hypothesis, compatibility risks, measurement gates, phased execution plan, and explicit stop conditions. Use [`docs/proof-checklist.md`](docs/proof-checklist.md) for the concise operational map of what must be proven and when review decisions happen. The measured webview evidence is being collected in [`docs/compatibility-matrix.md`](docs/compatibility-matrix.md), the first read-only-slice API boundary is in [`docs/window-pond-inventory.md`](docs/window-pond-inventory.md), and the initial upstream Electron performance baseline is in [`docs/electron-baseline.md`](docs/electron-baseline.md).
+The working specification is [`docs/tauri-port-spec.md`](docs/tauri-port-spec.md). It records the evidence, null hypothesis, compatibility risks, measurement gates, phased execution plan, and explicit stop conditions. Use [`docs/proof-checklist.md`](docs/proof-checklist.md) for the concise operational map of what must be proven and when review decisions happen. The measured webview evidence is being collected in [`docs/compatibility-matrix.md`](docs/compatibility-matrix.md), the first read-only-slice API boundary is in [`docs/window-pond-inventory.md`](docs/window-pond-inventory.md), the initial upstream Electron performance baseline is in [`docs/electron-baseline.md`](docs/electron-baseline.md), and the first upstream-renderer Tauri boot verdict is in [`docs/upstream-renderer-shell.md`](docs/upstream-renderer-shell.md).
 
 The important framing is measurement-first:
 
@@ -29,6 +29,7 @@ The repository currently contains:
 - a self-contained Tauri compatibility probe in [`crates/cove-probe`](crates/cove-probe/README.md), with the first macOS evidence matrix in [`docs/compatibility-matrix.md`](docs/compatibility-matrix.md);
 - a measured `window.pond` operation inventory for the first read-only vertical slice in [`docs/window-pond-inventory.md`](docs/window-pond-inventory.md);
 - an initial upstream Electron baseline at 100 and 5,000 synthetic image Saves in [`docs/electron-baseline.md`](docs/electron-baseline.md);
+- a standalone Tauri upstream-renderer shell in [`crates/cove-shell`](crates/cove-shell/README.md), with Linux x64 smoke evidence that the unchanged upstream renderer can render the measured image-grid/details slice;
 - no write-capable Library migration;
 - no feature-parity claim.
 
@@ -78,6 +79,18 @@ cargo run --manifest-path crates/cove-probe/Cargo.toml
 ```
 
 See [`crates/cove-probe/README.md`](crates/cove-probe/README.md) before interpreting or publishing its results.
+
+Run the upstream-renderer shell only against a synthetic fixture:
+
+```bash
+cargo run --manifest-path crates/cove-shell/Cargo.toml -- \
+  --library-root '/path/to/My Pond.pond' \
+  --index-db '/path/to/app-data/indexes/<library-id>.db' \
+  --global-db '/path/to/app-data/global.db' \
+  --profile-dir '/tmp/cove-shell-profile'
+```
+
+See [`crates/cove-shell/README.md`](crates/cove-shell/README.md) and [`docs/upstream-renderer-shell.md`](docs/upstream-renderer-shell.md) before interpreting its evidence.
 
 ## Upstream reference development
 

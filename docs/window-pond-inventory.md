@@ -8,6 +8,8 @@ This document is the first exact inventory for Gate 2. It answers: **what does t
 
 It is not a full parity API inventory. It is the minimum evidence-backed boundary for the first read-only Tauri/Rust slice. The compatibility adapter must still record operations when the Tauri slice first boots, because runtime evidence beats this static-plus-Electron inventory if they disagree.
 
+**Update:** the first Tauri runtime comparison now exists in [`upstream-renderer-shell.md`](upstream-renderer-shell.md). It covers the same 22 distinct boot query names and, at session level, all six distinct preview query names for the narrow image fixture, subject to the payload-equivalence caveats documented there.
+
 ## Measured setup
 
 The recorder launched the built Electron app on Linux x64, Electron 44.4.0, in a throwaway sandbox. It seeded six synthetic image Saves in three folders, reloaded into a fresh Library-grid boot, waited five seconds, then opened the first card's preview.

@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main-capability",
+  "description": "Core access for the upstream-renderer boot experiment window.",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

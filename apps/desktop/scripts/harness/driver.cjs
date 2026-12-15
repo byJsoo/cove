@@ -15,6 +15,10 @@ function isFunction(value) {
 function createSandbox(prefix) {
   const sandbox = mkdtempSync(nodePath.join(tmpdir(), prefix));
   process.env.POND_SANDBOX = sandbox;
+  if (process.env.POND_KEEP_SANDBOX === "1") {
+    console.log(`POND_SANDBOX_KEPT ${sandbox}`);
+    return sandbox;
+  }
   process.once("exit", () => {
     try {
       rmSync(sandbox, { recursive: true, force: true });

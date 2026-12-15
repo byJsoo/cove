@@ -4,7 +4,7 @@ members = [
   "crates/cove-harness",
   "crates/cove-store",
 ]
-exclude = ["crates/cove-probe"]
+exclude = ["crates/cove-probe", "crates/cove-shell"]
 resolver = "2"
 
 [workspace.package]

@@ -1,7 +1,7 @@
 # Cove proof checklist
 
 **Status date:** 2026-12-15  
-**Current evidence commit:** `21993c30`  
+**Current evidence:** upstream Electron baseline commit `d5865a1b` plus the shell-slice evidence linked from this checklist<br>
 **Purpose:** keep the experiment legible. This is the operational checklist for deciding whether the Tauri/Rust direction deserves more work.
 
 The detailed contract remains [`docs/tauri-port-spec.md`](tauri-port-spec.md). Raw platform evidence lives in [`docs/compatibility-matrix.md`](compatibility-matrix.md). This checklist is the map; it does not replace either document.
@@ -16,9 +16,9 @@ Status meanings:
 
 ## Current position
 
-**We are at the end of the first macOS probe pass and before the first Pond-looking vertical slice.**
+**We have passed the first upstream-renderer boot smoke test on Linux x64, but we have not completed vertical-slice correctness or any performance comparison.**
 
-In plain language: the foundation looks promising enough to continue carefully, but there is no product port, no performance verdict, no tri-platform runtime verdict, and no write-safe migration.
+In plain language: the real upstream renderer can boot in a Tauri shell for the measured image-grid/details path. That makes the direction worth measuring. There is still no product port, no performance verdict, no tri-platform runtime verdict, no write-safe migration, and no proof that the Rust query plane matches the upstream oracle exactly.
 
 ## Gate 0: repository and measurement contract
 
@@ -72,19 +72,19 @@ Not every open probe item blocks the first vertical slice. File import, rich cli
 
 ## Gate 2: read-only vertical slice correctness
 
-**Status:** Not started  
+**Status:** Partial<br>
 **Review question:** can a small upstream-shaped Pond surface run on Tauri/Rust accurately enough that its measurements mean something?
 
 - [x] Inventory the exact `window.pond` operations needed for the first read-only slice. See [`docs/window-pond-inventory.md`](window-pond-inventory.md).
-- [ ] Try to boot the real upstream renderer bundle in the Tauri shell, or document precisely why that is impractical.
-- [ ] Implement the minimum preload compatibility adapter; unsupported operations must fail loudly.
-- [ ] Open a deterministic synthetic Library read-only through Rust.
-- [ ] Implement the minimum query contract with exact IDs, ordering, counts, cursor behavior, revision behavior, and hydrated fields.
-- [ ] Serve thumbnails/originals through a platform-aware protocol with correct MIME types, caching, CORS behavior, and ranges.
-- [ ] Render enough of the upstream-shaped Library/grid surface for a meaningful comparison.
-- [ ] Record every renderer compatibility shim and omitted subsystem.
+- [x] Try to boot the real upstream renderer bundle in the Tauri shell, or document precisely why that is impractical. See [`docs/upstream-renderer-shell.md`](upstream-renderer-shell.md).
+- [x] Implement the minimum preload compatibility adapter; unsupported operations must fail loudly.
+- [x] Open a deterministic synthetic Library read-only through Rust.
+- [ ] Implement the minimum query contract with exact IDs, ordering, counts, cursor behavior, revision behavior, and hydrated fields. The narrow boot path is implemented and unit-tested, but upstream-oracle payload equivalence is not yet proven.
+- [x] Serve thumbnails/originals through a platform-aware protocol with correct MIME types, caching, CORS behavior, and ranges. Range correctness is unit-tested; runtime video seeking remains open.
+- [x] Render enough of the upstream-shaped Library/grid surface for a meaningful comparison.
+- [x] Record every renderer compatibility shim and omitted subsystem.
 
-**Current Gate 2 answer:** unknown. This is the next critical product-facing milestone.
+**Current Gate 2 answer:** partial and promising. On Linux x64 the unchanged upstream renderer booted in Tauri/WebKitGTK, rendered the six-card upstream grid, served all six thumbnails through `pond://`, opened one image details page, covered all 22 distinct boot query names and all six distinct preview query names at session level, and recorded no failures. This is smoke correctness only. Exact payload equivalence, broader query semantics, media-range runtime behavior, multiplatform boots, and scale evidence remain open.
 
 ## Gate 3: real performance comparison
 
@@ -101,7 +101,7 @@ Not every open probe item blocks the first vertical slice. File import, rich cli
 - [ ] Measure thumbnail cache cold/warm behavior.
 - [x] Publish the initial raw benchmark artifacts, medians, environment details, and slice-equivalence caveats. The missing scale/search/frame/artifact measurements remain open above.
 
-**Current Gate 3 answer:** partially evidenced but still unknown. The initial Linux x64 Electron baseline is real and published; there is no Tauri/Rust slice measurement yet, and the 50,000-Save, query-latency, startup, frame-timing, thumbnail-cache, artifact-size, macOS, and Windows measurements remain missing. The small empty probe is still not evidence that Pond-in-Tauri will be lighter or smoother.
+**Current Gate 3 answer:** partially evidenced but still unknown. The initial Linux x64 Electron baseline is real and published; there is no Tauri/Rust slice performance measurement yet, and the 50,000-Save, query-latency, startup, frame-timing, thumbnail-cache, artifact-size, macOS, and Windows measurements remain missing. The small empty probe is still not evidence that Pond-in-Tauri will be lighter or smoother.
 
 ## Gate 4: correctness, quality, and data safety
 
@@ -161,10 +161,11 @@ Every review should inspect raw evidence, compare it with the gates in the spec,
 
 ## Immediate next actions
 
-1. Try to boot the real upstream renderer bundle in a Tauri shell using the inventory in [`docs/window-pond-inventory.md`](window-pond-inventory.md).
-2. Build the smallest upstream-shaped read-only slice that can produce a real comparison.
-3. Extend the Electron baseline beyond the initial Linux x64 100/5,000-Save image-grid evidence as the slice and hardware allow.
-4. Fill remaining macOS probe gaps when they block the slice or when they are cheap to measure.
-5. Run real Windows and Linux probe matrices when suitable machines or VMs are available.
+1. Build an upstream-oracle response diff for the query operations already implemented by [`crates/cove-shell`](../crates/cove-shell/README.md); payload equivalence must come before performance interpretation.
+2. Measure the shell process tree on the same 100/5,000-Save image-grid corpora and methodology used for the Electron baseline, with controlled fresh/warm WebKit profiles.
+3. Implement only the additional query semantics needed by those benchmark paths, especially exact structured filters, keywords, manual ordering, and pinned Saves.
+4. Exercise real video range playback through the upstream renderer rather than relying only on protocol unit tests.
+5. Boot the same upstream renderer shell on macOS/WKWebView and Windows/WebView2 before making any tri-platform claim.
+6. Fill remaining probe gaps when they block the slice or when they are cheap to measure.
 
-The immediate critical path is the vertical slice. Additional probe work is useful, but it should not become random scavenging that delays the main question: **does a faithful Pond-shaped Tauri/Rust slice actually win on memory, CPU, smoothness, and size?**
+The immediate critical path is still the vertical slice, but the question has sharpened: **can the shell match the oracle closely enough, and does its process tree actually win when both shells render the same controlled Library?**

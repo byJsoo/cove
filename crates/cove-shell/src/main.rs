@@ -1,0 +1,589 @@
+mod db;
+mod protocol;
+
+use db::DbResult;
+use rusqlite::{Connection, OpenFlags};
+use serde_json::{Map, Value, json};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::time::Instant;
+use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
+
+#[derive(Clone)]
+struct ShellConfig {
+    library_root: PathBuf,
+    index_db: PathBuf,
+    global_db: Option<PathBuf>,
+    renderer_root: PathBuf,
+    offscreen: bool,
+    profile_dir: Option<PathBuf>,
+    report_path: Option<PathBuf>,
+    report_ms: u64,
+}
+
+struct ShellState {
+    config: ShellConfig,
+    library_id: String,
+    library_name: String,
+    connection: Mutex<Connection>,
+    started_at: Instant,
+    prefs_overlay: Mutex<Value>,
+    operations: Mutex<Vec<Value>>,
+    reports: Mutex<Vec<Value>>,
+}
+
+fn usage() -> &'static str {
+    "usage: cove-shell --library-root <pond library> --index-db <index.db> [--global-db <global.db>] [--renderer-root <out/renderer>] [--profile-dir <dir>] [--offscreen]"
+}
+
+fn parse_args() -> Result<ShellConfig, String> {
+    let mut library_root = None;
+    let mut index_db = None;
+    let mut global_db = None;
+    let mut renderer_root = None;
+    let mut offscreen = false;
+    let mut profile_dir = None;
+    let mut report_path = None;
+    let mut report_ms = 12_000_u64;
+    let args = std::env::args().skip(1).collect::<Vec<_>>();
+    let mut index = 0;
+    while index < args.len() {
+        let arg = &args[index];
+        if arg == "--offscreen" {
+            offscreen = true;
+            index += 1;
+            continue;
+        }
+        let Some(value) = args.get(index + 1) else {
+            return Err(format!("missing value for {arg}\n{}", usage()));
+        };
+        match arg.as_str() {
+            "--library-root" => library_root = Some(PathBuf::from(value)),
+            "--index-db" => index_db = Some(PathBuf::from(value)),
+            "--global-db" => global_db = Some(PathBuf::from(value)),
+            "--renderer-root" => renderer_root = Some(PathBuf::from(value)),
+            "--profile-dir" => profile_dir = Some(PathBuf::from(value)),
+            "--report-path" => report_path = Some(PathBuf::from(value)),
+            "--report-ms" => {
+                report_ms = value
+                    .parse::<u64>()
+                    .map_err(|error| format!("invalid --report-ms {value}: {error}"))?
+            }
+            _ => return Err(format!("unknown argument {arg}\n{}", usage())),
+        }
+        index += 2;
+    }
+    let library_root = library_root.ok_or_else(|| usage().to_string())?;
+    let index_db = index_db.ok_or_else(|| usage().to_string())?;
+    let renderer_root = renderer_root.unwrap_or_else(|| {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/desktop/out/renderer")
+    });
+    let canonicalize = |path: PathBuf, label: &str| {
+        path.canonicalize()
+            .map_err(|error| format!("{label} does not exist at {}: {error}", path.display()))
+    };
+    Ok(ShellConfig {
+        library_root: canonicalize(library_root, "Library root")?,
+        index_db: canonicalize(index_db, "index database")?,
+        global_db: global_db
+            .map(|path| canonicalize(path, "global database"))
+            .transpose()?,
+        renderer_root: canonicalize(renderer_root, "renderer root")?,
+        offscreen,
+        profile_dir,
+        report_path,
+        report_ms,
+    })
+}
+
+fn open_readonly(path: &Path) -> Result<Connection, String> {
+    let connection = Connection::open_with_flags(
+        path,
+        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_FULL_MUTEX,
+    )
+    .map_err(|error| format!("could not open {} read-only: {error}", path.display()))?;
+    connection
+        .execute_batch("PRAGMA busy_timeout = 5000;")
+        .map_err(|error| format!("could not configure {}: {error}", path.display()))?;
+    Ok(connection)
+}
+
+fn read_metadata(root: &Path) -> Result<(String, String), String> {
+    let text = fs::read_to_string(root.join("metadata.json"))
+        .map_err(|error| format!("could not read metadata.json: {error}"))?;
+    let metadata = serde_json::from_str::<Value>(&text)
+        .map_err(|error| format!("could not parse metadata.json: {error}"))?;
+    let id = metadata
+        .get("id")
+        .and_then(Value::as_str)
+        .ok_or("metadata.json has no id")?
+        .to_string();
+    let fallback = root
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("Pond Library")
+        .trim_end_matches(".pond")
+        .to_string();
+    let name = metadata
+        .get("name")
+        .and_then(Value::as_str)
+        .unwrap_or(&fallback)
+        .to_string();
+    Ok((id, name))
+}
+
+fn system_locale() -> String {
+    for key in ["LC_ALL", "LC_MESSAGES", "LANG"] {
+        if let Ok(value) = std::env::var(key) {
+            let base = value.split('.').next().unwrap_or_default();
+            if !base.is_empty() && base != "C" && base != "POSIX" {
+                return base.replace('_', "-");
+            }
+        }
+    }
+    "en-US".to_string()
+}
+
+fn merge_json(base: &mut Value, patch: Value) {
+    match (base, patch) {
+        (Value::Object(base), Value::Object(patch)) => {
+            for (key, value) in patch {
+                match base.get_mut(&key) {
+                    Some(existing) => merge_json(existing, value),
+                    None => {
+                        base.insert(key, value);
+                    }
+                }
+            }
+        }
+        (base, patch) => *base = patch,
+    }
+}
+
+fn read_bundle_prefs(root: &Path) -> Value {
+    let Ok(text) = fs::read_to_string(root.join("settings.json")) else {
+        return json!({});
+    };
+    let Ok(settings) = serde_json::from_str::<Value>(&text) else {
+        return json!({});
+    };
+    let Some(data) = settings.get("data").and_then(Value::as_object) else {
+        return json!({});
+    };
+    let mut prefs = Map::new();
+    for (key, value) in data {
+        if key != "downloads" {
+            prefs.insert(key.clone(), value.clone());
+        }
+    }
+    Value::Object(prefs)
+}
+
+fn read_global_app_prefs(path: Option<&Path>) -> Value {
+    let Some(path) = path else { return json!({}) };
+    let Ok(connection) = open_readonly(path) else {
+        return json!({});
+    };
+    let text = connection
+        .query_row(
+            "SELECT prefs FROM settings WHERE id = 'singleton'",
+            [],
+            |row| row.get::<usize, Option<String>>(0),
+        )
+        .ok()
+        .flatten();
+    let Some(text) = text else { return json!({}) };
+    let Ok(stored) = serde_json::from_str::<Value>(&text) else {
+        return json!({});
+    };
+    stored.get("app").cloned().unwrap_or_else(|| json!({}))
+}
+
+impl ShellState {
+    fn open(config: ShellConfig) -> Result<Self, String> {
+        let (library_id, library_name) = read_metadata(&config.library_root)?;
+        let connection = open_readonly(&config.index_db)?;
+        Ok(Self {
+            config,
+            library_id,
+            library_name,
+            connection: Mutex::new(connection),
+            started_at: Instant::now(),
+            prefs_overlay: Mutex::new(json!({})),
+            operations: Mutex::new(Vec::new()),
+            reports: Mutex::new(Vec::new()),
+        })
+    }
+
+    fn prefs(&self) -> Value {
+        let mut prefs = json!({});
+        merge_json(
+            &mut prefs,
+            read_global_app_prefs(self.config.global_db.as_deref()),
+        );
+        merge_json(&mut prefs, read_bundle_prefs(&self.config.library_root));
+        merge_json(&mut prefs, self.prefs_overlay.lock().unwrap().clone());
+        prefs
+    }
+
+    fn record_media(&self, uri: &str, status: u16, range: Option<&str>) {
+        let mut operations = self.operations.lock().unwrap();
+        if operations.len() >= 2000 {
+            operations.remove(0);
+        }
+        operations.push(json!({
+            "kind": "media",
+            "at": Instant::now().duration_since(self.started_at).as_secs_f64() * 1000.0,
+            "name": uri,
+            "status": status,
+            "range": range,
+            "ok": status < 400,
+        }));
+    }
+
+    fn record(&self, kind: &str, name: &str, started: Instant, error: Option<&str>) {
+        let mut operations = self.operations.lock().unwrap();
+        if operations.len() >= 2000 {
+            operations.remove(0);
+        }
+        operations.push(json!({
+            "kind": kind,
+            "at": started.duration_since(self.started_at).as_secs_f64() * 1000.0,
+            "name": name,
+            "ms": started.elapsed().as_secs_f64() * 1000.0,
+            "ok": error.is_none(),
+            "error": error,
+        }));
+    }
+
+    fn query(&self, name: &str, input: Value) -> DbResult<Value> {
+        let started = Instant::now();
+        let result = self.query_inner(name, input);
+        self.record(
+            "query",
+            name,
+            started,
+            result.as_ref().err().map(String::as_str),
+        );
+        result
+    }
+
+    fn library_query_input(&self, input: &Value) -> Value {
+        let mut augmented = input.clone();
+        let Some(object) = augmented.as_object_mut() else {
+            return augmented;
+        };
+        let folder_id = input
+            .get("orderFolderId")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let prefs = self.prefs();
+        let view = if folder_id.is_empty() {
+            None
+        } else {
+            prefs
+                .get("folderViews")
+                .and_then(Value::as_object)
+                .and_then(|views| views.get(folder_id))
+        };
+        let manual_order = if input.get("sortKey").and_then(Value::as_str) == Some("manual") {
+            view.and_then(|view| view.get("manualOrder"))
+                .cloned()
+                .unwrap_or_else(|| json!([]))
+        } else {
+            json!([])
+        };
+        let pinned_ids = view
+            .and_then(|view| view.get("pinnedIds"))
+            .cloned()
+            .unwrap_or_else(|| json!([]));
+        object.insert("_manualOrder".into(), manual_order);
+        object.insert("_pinnedIds".into(), pinned_ids);
+        augmented
+    }
+
+    fn query_inner(&self, name: &str, input: Value) -> DbResult<Value> {
+        match name {
+            "library.info" => Ok(json!({
+                "path": self.config.library_root.display().to_string(),
+                "name": self.library_name,
+                "icon": Value::Null,
+                "mark": Value::Null,
+                "accent": Value::Null,
+            })),
+            "settings.getPrefs" => Ok(self.prefs()),
+            "settings.setPrefs" => {
+                {
+                    let mut overlay = self.prefs_overlay.lock().unwrap();
+                    merge_json(&mut overlay, input);
+                }
+                Ok(json!({ "ok": true, "prefs": self.prefs() }))
+            }
+            "saves.listPage"
+            | "saves.queryPage"
+            | "saves.queryIds"
+            | "saves.getMany"
+            | "saves.get"
+            | "saves.rawJson"
+            | "saves.sidebarCounts"
+            | "saves.listBlankDocuments"
+            | "queue.summary"
+            | "folders.list"
+            | "folders.memberships"
+            | "tags.list"
+            | "savedViews.list" => {
+                let input = if matches!(name, "saves.queryPage" | "saves.queryIds") {
+                    self.library_query_input(&input)
+                } else {
+                    input
+                };
+                let connection = self.connection.lock().unwrap();
+                match name {
+                    "saves.listPage" => db::saves_list_page(&connection, &input),
+                    "saves.queryPage" => {
+                        db::saves_query_page(&connection, &input, &self.library_id)
+                    }
+                    "saves.queryIds" => db::saves_query_ids(&connection, &input, &self.library_id),
+                    "saves.getMany" => db::saves_get_many(&connection, &input),
+                    "saves.get" => db::saves_get(&connection, &input),
+                    "saves.rawJson" => db::saves_raw_json(&connection, &input),
+                    "saves.sidebarCounts" => db::sidebar_counts(&connection, &input),
+                    "saves.listBlankDocuments" => db::saves_list_blank_documents(&connection),
+                    "queue.summary" => db::queue_summary(&connection),
+                    "folders.list" => db::list_folders(&connection),
+                    "folders.memberships" => db::folder_memberships(&connection),
+                    "tags.list" => db::list_tags(&connection),
+                    "savedViews.list" => db::list_saved_views(&connection),
+                    _ => unreachable!(),
+                }
+            }
+            "library.recent" => Ok(json!([{
+                "path": self.config.library_root.display().to_string(),
+                "name": self.library_name,
+                "available": true,
+                "active": true,
+                "lastOpened": 0,
+                "icon": Value::Null,
+                "accent": Value::Null,
+            }])),
+            "accounts.list" => Ok(json!({ "accounts": [] })),
+            "updates.currentNotice" | "updates.lastInstall" => Ok(Value::Null),
+            "canvases.list" | "fish.list" | "fish.sections" | "tagGroups.list"
+            | "notifications.list" | "excerpts.list" => Ok(json!([])),
+            "saves.mentionedBy" => Ok(json!({ "ids": [] })),
+            "libraryHealth.overview" => Ok(json!({
+                "check": Value::Null,
+                "job": Value::Null,
+                "media": {
+                    "state": "complete",
+                    "prepared": 0,
+                    "remaining": 0,
+                    "currentTitle": Value::Null,
+                    "pauseReason": Value::Null,
+                    "lastError": Value::Null,
+                    "pendingPosters": 0,
+                    "activeSaveIds": [],
+                    "discovering": false,
+                    "failures": [],
+                },
+                "missingVideos": [],
+                "missingMedia": [],
+            })),
+            _ => Err(format!(
+                "cove-shell does not implement window.pond query {name} yet"
+            )),
+        }
+    }
+
+    fn method(&self, name: &str) -> DbResult<Value> {
+        let started = Instant::now();
+        let result = match name {
+            "appInfo" => Ok(json!({
+                "name": "Cove Shell",
+                "version": env!("CARGO_PKG_VERSION"),
+                "platform": match std::env::consts::OS {
+                    "macos" => "darwin",
+                    "windows" => "win32",
+                    platform => platform,
+                },
+                "arch": match std::env::consts::ARCH {
+                    "x86_64" => "x64",
+                    "aarch64" => "arm64",
+                    arch => arch,
+                },
+                "username": std::env::var("USER").unwrap_or_else(|_| "unknown".into()),
+                "isPackaged": false,
+            })),
+            "machinePace" => Ok(json!({
+                "thermal": "unknown",
+                "onBattery": false,
+                "memoryPressure": "normal",
+            })),
+            "rendererReady" | "sendMenuRecents" | "performHaptic" | "releaseDecodedImages" => {
+                Ok(Value::Null)
+            }
+            _ => Err(format!(
+                "cove-shell does not implement window.pond method {name} yet"
+            )),
+        };
+        self.record(
+            "method",
+            name,
+            started,
+            result.as_ref().err().map(String::as_str),
+        );
+        result
+    }
+}
+
+#[tauri::command]
+fn pond_query(
+    name: String,
+    input: Option<Value>,
+    state: tauri::State<'_, ShellState>,
+) -> Result<Value, String> {
+    state.query(&name, input.unwrap_or_else(|| json!({})))
+}
+
+#[tauri::command]
+fn pond_method(
+    name: String,
+    args: Option<Value>,
+    state: tauri::State<'_, ShellState>,
+) -> Result<Value, String> {
+    let _ = args;
+    state.method(&name)
+}
+
+#[tauri::command]
+fn pond_report(entry: Value, state: tauri::State<'_, ShellState>) -> Result<(), String> {
+    let mut reports = state.reports.lock().unwrap();
+    if reports.len() < 1000 {
+        reports.push(entry);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn pond_boot_report(state: tauri::State<'_, ShellState>) -> Result<Value, String> {
+    Ok(json!({
+        "libraryId": state.library_id,
+        "libraryRoot": state.config.library_root.display().to_string(),
+        "indexDb": state.config.index_db.display().to_string(),
+        "rendererRoot": state.config.renderer_root.display().to_string(),
+        "profileDir": state.config.profile_dir.as_ref().map(|path| path.display().to_string()),
+        "operations": state.operations.lock().unwrap().clone(),
+        "reports": state.reports.lock().unwrap().clone(),
+    }))
+}
+
+#[tauri::command]
+fn pond_write_boot_report(
+    report: Value,
+    state: tauri::State<'_, ShellState>,
+) -> Result<(), String> {
+    let Some(path) = &state.config.report_path else {
+        return Err("no report path configured".into());
+    };
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    }
+    let text = serde_json::to_string_pretty(&report).map_err(|error| error.to_string())?;
+    fs::write(path, text).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn pond_exit(app: tauri::AppHandle) {
+    app.exit(0);
+}
+
+fn adapter_script(state: &ShellState) -> String {
+    let boot = json!({
+        "libraryId": state.library_id,
+        "systemLocale": system_locale(),
+        "shellHint": {
+            "theme": "light",
+            "background": "#ffffff",
+            "foreground": "#1B1B1B",
+            "accent": "#0090FF",
+            "contrast": 50,
+        },
+        "reportPath": state.config.report_path.as_ref().map(|path| path.display().to_string()),
+        "reportMs": state.config.report_ms,
+        "exitAfterReport": state.config.report_path.is_some(),
+    });
+    include_str!("adapter.js").replace(
+        "__COVE_BOOT_CONFIG__",
+        &serde_json::to_string(&boot).expect("boot config serializes"),
+    )
+}
+
+fn main() {
+    let config = match parse_args() {
+        Ok(config) => config,
+        Err(error) => {
+            eprintln!("{error}");
+            std::process::exit(2);
+        }
+    };
+    let state = match ShellState::open(config) {
+        Ok(state) => state,
+        Err(error) => {
+            eprintln!("cove-shell: {error}");
+            std::process::exit(2);
+        }
+    };
+    let init_script = adapter_script(&state);
+    let renderer_root = state.config.renderer_root.clone();
+    let profile_dir = state.config.profile_dir.clone();
+    let offscreen = state.config.offscreen;
+    tauri::Builder::default()
+        .manage(state)
+        .setup(move |app| {
+            let url = url::Url::parse("cove-app://localhost/").expect("cove-app URL");
+            let mut builder =
+                WebviewWindowBuilder::new(app, "main", WebviewUrl::CustomProtocol(url))
+                    .title("Cove Shell — Upstream Renderer Experiment")
+                    .inner_size(1440.0, 1000.0)
+                    .visible(!offscreen)
+                    .initialization_script(init_script.as_str());
+            if let Some(profile_dir) = profile_dir.as_ref() {
+                fs::create_dir_all(profile_dir)?;
+                builder = builder.data_directory(profile_dir.clone());
+            }
+            if offscreen {
+                builder = builder.position(-100_000.0, -100_000.0);
+            }
+            let window = builder.build()?;
+            if offscreen {
+                window.show()?;
+            }
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            pond_query,
+            pond_method,
+            pond_report,
+            pond_boot_report,
+            pond_write_boot_report,
+            pond_exit
+        ])
+        .register_uri_scheme_protocol("cove-app", move |_context, request| {
+            protocol::serve_renderer(&renderer_root, request)
+        })
+        .register_uri_scheme_protocol("pond", |context, request| {
+            let state = context.app_handle().state::<ShellState>();
+            let uri = request.uri().to_string();
+            let range = request
+                .headers()
+                .get(http::header::RANGE)
+                .and_then(|value| value.to_str().ok())
+                .map(str::to_owned);
+            let response = protocol::serve_pond_library(&state.config.library_root, request);
+            state.record_media(&uri, response.status().as_u16(), range.as_deref());
+            response
+        })
+        .run(tauri::generate_context!())
+        .expect("run the Cove upstream-renderer shell experiment");
+}

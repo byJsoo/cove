@@ -1,0 +1,367 @@
+{
+  "adapterReports": [],
+  "dom": {
+    "bodyText": "All\nLibrary\nAll\n6\nUncategorized\n0\nUntagged\n6\nRecently Added\n6\nRecently Used\n1\nRandom\nSplit Posts\n0\nNotes\n0\nTrash\n0\nSmart Folders\nNew Smart Folder\nQuick Access\nMoodboard\n3\nReferences\n2\nFolders\nMoodboard\n3\nReferences\n2\nArchive\n1\n\n\n\nSearch…\nPNG\nGlacier\n2026/12/15 20:02\nPNG\nMoss\n2026/12/15 20:02\nPNG\nCoral\n2026/12/15 20:02\nPNG\nNightfall\n2026/12/15 20:02\nPNG\nDune\n2026/12/15 20:02\nPNG\nTidepool\n2026/12/15 20:02\nNothing Selected\n\nSelect a save to see its details.",
+    "bootState": null,
+    "cardCount": 6,
+    "detailsCount": 0,
+    "readyState": "complete",
+    "rootChildren": 1,
+    "title": "Pond",
+    "url": "cove-app://localhost/"
+  },
+  "indexDb": "/data/tmp/pond-window-inventory-evdX3y/app-data/indexes/a14fc0469a34f78009fb20a10f7e40e0.db",
+  "ipcTrace": {
+    "fetchIpc": 1,
+    "fetchSchemes": {
+      "ipc:": 1
+    },
+    "fetchWrapperInstalled": true,
+    "idleCallbackPolyfilled": true,
+    "postMessage": 0,
+    "postMessageWrapperInstalled": false
+  },
+  "libraryId": "a14fc0469a34f78009fb20a10f7e40e0",
+  "libraryRoot": "/data/tmp/pond-window-inventory-evdX3y/home/Pond/My Pond.pond",
+  "operations": [
+    {
+      "at": 793.7381399999999,
+      "error": null,
+      "kind": "query",
+      "ms": 0.917357,
+      "name": "settings.getPrefs",
+      "ok": true
+    },
+    {
+      "at": 829.84497,
+      "error": null,
+      "kind": "method",
+      "ms": 0.010286,
+      "name": "machinePace",
+      "ok": true
+    },
+    {
+      "at": 838.1156010000001,
+      "error": null,
+      "kind": "method",
+      "ms": 0.006059,
+      "name": "sendMenuRecents",
+      "ok": true
+    },
+    {
+      "at": 842.012588,
+      "error": null,
+      "kind": "query",
+      "ms": 0.016274999999999998,
+      "name": "library.info",
+      "ok": true
+    },
+    {
+      "at": 842.177255,
+      "error": null,
+      "kind": "query",
+      "ms": 0.001713,
+      "name": "updates.currentNotice",
+      "ok": true
+    },
+    {
+      "at": 842.296684,
+      "error": null,
+      "kind": "query",
+      "ms": 0.001983,
+      "name": "updates.lastInstall",
+      "ok": true
+    },
+    {
+      "at": 842.334391,
+      "error": null,
+      "kind": "query",
+      "ms": 2.245349,
+      "name": "folders.list",
+      "ok": true
+    },
+    {
+      "at": 844.845559,
+      "error": null,
+      "kind": "query",
+      "ms": 0.114302,
+      "name": "folders.memberships",
+      "ok": true
+    },
+    {
+      "at": 860.002783,
+      "error": null,
+      "kind": "method",
+      "ms": 0.008954,
+      "name": "sendMenuRecents",
+      "ok": true
+    },
+    {
+      "at": 1040.43514,
+      "error": null,
+      "kind": "query",
+      "ms": 0.014691999999999998,
+      "name": "saves.listBlankDocuments",
+      "ok": true
+    },
+    {
+      "at": 1041.856543,
+      "error": null,
+      "kind": "query",
+      "ms": 0.013721,
+      "name": "library.recent",
+      "ok": true
+    },
+    {
+      "at": 1043.572207,
+      "error": null,
+      "kind": "query",
+      "ms": 0.85969,
+      "name": "saves.sidebarCounts",
+      "ok": true
+    },
+    {
+      "at": 1044.599649,
+      "error": null,
+      "kind": "query",
+      "ms": 0.006860000000000001,
+      "name": "libraryHealth.overview",
+      "ok": true
+    },
+    {
+      "at": 1044.678167,
+      "error": null,
+      "kind": "query",
+      "ms": 0.197677,
+      "name": "queue.summary",
+      "ok": true
+    },
+    {
+      "at": 1044.991617,
+      "error": null,
+      "kind": "query",
+      "ms": 0.001853,
+      "name": "canvases.list",
+      "ok": true
+    },
+    {
+      "at": 1045.037967,
+      "error": null,
+      "kind": "query",
+      "ms": 0.001232,
+      "name": "fish.list",
+      "ok": true
+    },
+    {
+      "at": 1045.078187,
+      "error": null,
+      "kind": "query",
+      "ms": 0.001523,
+      "name": "fish.sections",
+      "ok": true
+    },
+    {
+      "at": 1046.322444,
+      "error": null,
+      "kind": "query",
+      "ms": 0.097947,
+      "name": "tags.list",
+      "ok": true
+    },
+    {
+      "at": 1046.512049,
+      "error": null,
+      "kind": "query",
+      "ms": 0.002053,
+      "name": "accounts.list",
+      "ok": true
+    },
+    {
+      "at": 1060.158025,
+      "error": null,
+      "kind": "query",
+      "ms": 0.24894400000000003,
+      "name": "savedViews.list",
+      "ok": true
+    },
+    {
+      "at": 1061.124656,
+      "error": null,
+      "kind": "query",
+      "ms": 0.0041459999999999995,
+      "name": "tagGroups.list",
+      "ok": true
+    },
+    {
+      "at": 1063.092659,
+      "error": null,
+      "kind": "query",
+      "ms": 0.009815,
+      "name": "notifications.list",
+      "ok": true
+    },
+    {
+      "at": 1089.957391,
+      "error": null,
+      "kind": "query",
+      "ms": 0.961062,
+      "name": "saves.queryPage",
+      "ok": true
+    },
+    {
+      "at": 1153.789033,
+      "error": null,
+      "kind": "query",
+      "ms": 0.7112470000000001,
+      "name": "saves.getMany",
+      "ok": true
+    },
+    {
+      "at": 1184.222039,
+      "error": null,
+      "kind": "method",
+      "ms": 0.008513,
+      "name": "sendMenuRecents",
+      "ok": true
+    },
+    {
+      "at": 1184.539255,
+      "error": null,
+      "kind": "query",
+      "ms": 0.716755,
+      "name": "saves.getMany",
+      "ok": true
+    },
+    {
+      "at": 1203.792305,
+      "error": null,
+      "kind": "query",
+      "ms": 0.998168,
+      "name": "saves.listPage",
+      "ok": true
+    },
+    {
+      "at": 1226.245717,
+      "error": null,
+      "kind": "query",
+      "ms": 1.275624,
+      "name": "saves.listPage",
+      "ok": true
+    },
+    {
+      "at": 1237.362478,
+      "error": null,
+      "kind": "method",
+      "ms": 0.009755,
+      "name": "rendererReady",
+      "ok": true
+    },
+    {
+      "at": 1247.837166,
+      "kind": "media",
+      "name": "pond://01M9XMRDA1YH1Z0HMF9HHJR4P6/5-Glacier.png_thumbnail.webp?v=80ad97964649&tw=256&tv=3",
+      "ok": true,
+      "range": null,
+      "status": 200
+    },
+    {
+      "at": 1259.293868,
+      "kind": "media",
+      "name": "pond://01M9XMRD6YYSSFMNWDQPMT9EQK/4-Moss.png_thumbnail.webp?v=e029a5f3d047&tw=256&tv=3",
+      "ok": true,
+      "range": null,
+      "status": 200
+    },
+    {
+      "at": 1260.2521150000002,
+      "kind": "media",
+      "name": "pond://01M9XMRD3Q1HZ1WG100VDABHBR/3-Coral.png_thumbnail.webp?v=8aa1a742cbd1&tw=256&tv=3",
+      "ok": true,
+      "range": null,
+      "status": 200
+    },
+    {
+      "at": 1260.849402,
+      "kind": "media",
+      "name": "pond://01M9XMRD081SVW1QK0PNGY0Z9N/2-Nightfall.png_thumbnail.webp?v=4dda225083b2&tw=256&tv=3",
+      "ok": true,
+      "range": null,
+      "status": 200
+    },
+    {
+      "at": 1261.119998,
+      "kind": "media",
+      "name": "pond://01M9XMRCX64FM5ZZ68CK4YKG4Y/1-Dune.png_thumbnail.webp?v=bf872b065bdd&tw=256&tv=3",
+      "ok": true,
+      "range": null,
+      "status": 200
+    },
+    {
+      "at": 1261.660168,
+      "kind": "media",
+      "name": "pond://01M9XMRCS09R0ZW3F7PZZCN98F/0-Tidepool.png_thumbnail.webp?v=a019d3a37f6c&tw=256&tv=3",
+      "ok": true,
+      "range": null,
+      "status": 200
+    },
+    {
+      "at": 2342.1036019999997,
+      "error": null,
+      "kind": "method",
+      "ms": 0.019299,
+      "name": "appInfo",
+      "ok": true
+    },
+    {
+      "at": 2342.563432,
+      "error": null,
+      "kind": "query",
+      "ms": 0.421893,
+      "name": "saves.sidebarCounts",
+      "ok": true
+    },
+    {
+      "at": 3140.523087,
+      "error": null,
+      "kind": "query",
+      "ms": 0.315894,
+      "name": "queue.summary",
+      "ok": true
+    },
+    {
+      "at": 5142.4120809999995,
+      "error": null,
+      "kind": "query",
+      "ms": 0.313731,
+      "name": "queue.summary",
+      "ok": true
+    },
+    {
+      "at": 7144.2123520000005,
+      "error": null,
+      "kind": "query",
+      "ms": 0.311067,
+      "name": "queue.summary",
+      "ok": true
+    },
+    {
+      "at": 9145.997770999998,
+      "error": null,
+      "kind": "query",
+      "ms": 0.314522,
+      "name": "queue.summary",
+      "ok": true
+    },
+    {
+      "at": 11147.77635,
+      "error": null,
+      "kind": "query",
+      "ms": 0.32485800000000004,
+      "name": "queue.summary",
+      "ok": true
+    }
+  ],
+  "profileDir": "/data/tmp/cove-shell-profile-grid-1797367924",
+  "rendererRoot": "/data/workspace/cove/apps/desktop/out/renderer",
+  "reports": []
+}

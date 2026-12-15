@@ -1,0 +1,19 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Cove Shell",
+  "version": "0.1.0",
+  "identifier": "com.github.byjsoo.cove.shell",
+  "build": {
+    "frontendDist": "./web"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": []
+  },
+  "bundle": {
+    "active": false,
+    "targets": ["app", "dmg", "msi", "deb", "appimage"],
+    "category": "public.app-category.utilities",
+    "shortDescription": "Cove upstream-renderer shell experiment"
+  }
+}

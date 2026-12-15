@@ -75,7 +75,7 @@ Not every open probe item blocks the first vertical slice. File import, rich cli
 **Status:** Not started  
 **Review question:** can a small upstream-shaped Pond surface run on Tauri/Rust accurately enough that its measurements mean something?
 
-- [ ] Inventory the exact `window.pond` operations needed for the first read-only slice.
+- [x] Inventory the exact `window.pond` operations needed for the first read-only slice. See [`docs/window-pond-inventory.md`](window-pond-inventory.md).
 - [ ] Try to boot the real upstream renderer bundle in the Tauri shell, or document precisely why that is impractical.
 - [ ] Implement the minimum preload compatibility adapter; unsupported operations must fail loudly.
 - [ ] Open a deterministic synthetic Library read-only through Rust.
@@ -161,8 +161,8 @@ Every review should inspect raw evidence, compare it with the gates in the spec,
 
 ## Immediate next actions
 
-1. Inventory the exact `window.pond` operations required for the read-only vertical slice.
-2. Measure the upstream Electron baseline with comparable synthetic Libraries.
+1. Measure the upstream Electron baseline with comparable synthetic Libraries.
+2. Try to boot the real upstream renderer bundle in a Tauri shell using the inventory in [`docs/window-pond-inventory.md`](window-pond-inventory.md).
 3. Build the smallest upstream-shaped read-only slice that can produce a real comparison.
 4. Fill remaining macOS probe gaps when they block the slice or when they are cheap to measure.
 5. Run real Windows and Linux probe matrices when suitable machines or VMs are available.

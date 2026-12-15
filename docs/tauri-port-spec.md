@@ -457,17 +457,18 @@ Scope:
 - Rust opens a synthetic Pond Library index read-only with rusqlite.
 - Implement the minimal query contract: Library info, first/next page, count, and enough sidebar data to render the screen.
 - Serve existing thumbnails/originals through a custom protocol with correct MIME types, caching headers, and range behavior.
-- Use narrow row payloads rather than full Save objects.
+- Start wire-compatible with the real renderer, then treat narrower row payloads as a separate measured optimization rather than assuming them in the baseline.
 - Match upstream visual treatment closely enough that performance results are meaningful.
 
 Implementation preference:
 
 1. First try the real upstream renderer bundle in the Tauri shell. A smaller hand-assembled grid would measure a different product and weaken the evidence.
 2. Inject a `window.pond` compatibility adapter before the renderer boots. The adapter records every operation the real UI requests. Writes return a deliberate unsupported-operation result rather than silently succeeding.
-3. The initial read contract should start with `library.info`, `settings.getPrefs`, `saves.sidebarCounts`, `saves.queryPage`, `saves.queryIds`, `saves.queryCount`, `saves.get`, `saves.getMany`, plus the folder/tag/view list operations required by the sidebar. Do not treat that list as final; the adapter inventory is the source of truth.
-4. Static preference reads may be fixture data. Preference writes can be in-memory only, because they do not mutate the Library, but every such adaptation must be visible in the slice report.
-5. Solve media URL generation before judging rendering performance. The existing `pond://<save-id>/<file>` grammar is not portable across Tauri platforms without a platform-aware builder or another deliberate replacement.
-6. If booting the real renderer requires an expanding compatibility shim before the first card, that is evidence. Record the cutoff. A faithful extraction is acceptable only after the real-bundle path is documented as impractical, and the report must name every omitted subsystem.
+3. The initial read contract should start with `library.info`, `settings.getPrefs`, `saves.sidebarCounts`, `saves.queryPage`, `saves.queryIds`, `saves.queryCount`, `saves.get`, `saves.getMany`, plus the folder/tag/view list operations required by the sidebar. The measured first-pass boundary now lives in [`docs/window-pond-inventory.md`](window-pond-inventory.md); do not treat even that document as final, because the Tauri adapter inventory remains the source of truth once the real renderer boots there.
+4. The measured inventory corrects one earlier assumption: the unmodified upstream renderer expects broad `SavePatch` rows from `saves.listPage`/`saves.getMany`, not a narrow card DTO. The first real-renderer slice must therefore prioritize wire compatibility. Narrower payloads become a separate optimization only after the baseline is measured, or they require a deliberately documented faithful extraction rather than the unmodified renderer.
+5. Static preference reads may be fixture data. Preference writes can be in-memory only, because they do not mutate the Library, but every such adaptation must be visible in the slice report.
+6. Solve media URL generation before judging rendering performance. The existing `pond://<save-id>/<file>` grammar is not portable across Tauri platforms without a platform-aware builder or another deliberate replacement.
+7. If booting the real renderer requires an expanding compatibility shim before the first card, that is evidence. Record the cutoff. A faithful extraction is acceptable only after the real-bundle path is documented as impractical, and the report must name every omitted subsystem.
 
 Explicit non-goals:
 

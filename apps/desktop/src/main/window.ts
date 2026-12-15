@@ -8,6 +8,7 @@ import type { MenuActionId } from "../shared/constants";
 import { SHELL_HINT_ARG } from "../shared/shell-hint";
 import type { ShellHint } from "../shared/shell-hint";
 import { SYSTEM_LOCALE_ARG } from "../shared/system-locale";
+import { WINDOW_INVENTORY_ARG } from "../shared/window-inventory";
 import {
   collectGarbage,
   createClosedWindowMemory,
@@ -190,6 +191,9 @@ async function buildLibraryWindow(): Promise<BrowserWindow> {
       additionalArguments: [
         `${SHELL_HINT_ARG}${JSON.stringify(shellHint)}`,
         `${SYSTEM_LOCALE_ARG}${systemLocale() ?? ""}`,
+        ...(process.env.POND_WINDOW_INVENTORY === "1"
+          ? [WINDOW_INVENTORY_ARG]
+          : []),
       ],
     },
   };

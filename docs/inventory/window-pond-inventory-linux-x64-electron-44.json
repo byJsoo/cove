@@ -1,0 +1,489 @@
+{
+  "schemaVersion": 1,
+  "capturedAt": "2026-12-15T19:23:09.623Z",
+  "platform": "linux",
+  "arch": "x64",
+  "electron": "44.4.0",
+  "scope": "fresh Electron Library-grid boot after seeding six synthetic image Saves and reloading, then opening the first image preview",
+  "seed": {
+    "saves": 6,
+    "folders": 3,
+    "quickAccessFolders": 2
+  },
+  "window": {
+    "width": 1440,
+    "height": 1000
+  },
+  "settleMs": 5000,
+  "visibleCards": 6,
+  "summary": {
+    "events": 68,
+    "queries": [
+      "accounts.list",
+      "canvases.list",
+      "fish.list",
+      "fish.sections",
+      "folders.list",
+      "folders.memberships",
+      "library.info",
+      "library.recent",
+      "libraryHealth.overview",
+      "notifications.list",
+      "queue.summary",
+      "savedViews.list",
+      "saves.getMany",
+      "saves.listBlankDocuments",
+      "saves.listPage",
+      "saves.queryPage",
+      "saves.sidebarCounts",
+      "settings.getPrefs",
+      "tagGroups.list",
+      "tags.list",
+      "updates.currentNotice",
+      "updates.lastInstall"
+    ],
+    "methods": [
+      "appInfo",
+      "libraryId",
+      "machinePace",
+      "onAgentCite",
+      "onAgentFilter",
+      "onAgentOverlay",
+      "onEditRedoRequested",
+      "onEditUndoRequested",
+      "onFish",
+      "onFishOpen",
+      "onFullScreenChange",
+      "onLibrarySwitch",
+      "onMachinePace",
+      "onMenuAction",
+      "onMenuOpenSave",
+      "onNavigate",
+      "onNavigationSwipe",
+      "onNotifications",
+      "onOpenFiles",
+      "onPrefsChanged",
+      "onPreviewNeighborRequested",
+      "onShortcutAction",
+      "onSyncAction",
+      "onSyncStatus",
+      "onUpdateNotice",
+      "rendererReady",
+      "sendMenuRecents"
+    ],
+    "previewEvents": 12,
+    "previewQueries": [
+      "excerpts.list",
+      "queue.summary",
+      "saves.mentionedBy",
+      "saves.rawJson",
+      "saves.sidebarCounts",
+      "settings.setPrefs"
+    ],
+    "previewMethods": ["onMenuAction", "onSyncAction", "sendMenuRecents"]
+  },
+  "events": [
+    {
+      "at": 199.8,
+      "type": "method",
+      "name": "libraryId"
+    },
+    {
+      "at": 205.9,
+      "type": "method",
+      "name": "onPrefsChanged"
+    },
+    {
+      "at": 205.9,
+      "type": "query",
+      "name": "settings.getPrefs"
+    },
+    {
+      "at": 206.3,
+      "type": "method",
+      "name": "libraryId"
+    },
+    {
+      "at": 211.3,
+      "type": "method",
+      "name": "libraryId"
+    },
+    {
+      "at": 211.3,
+      "type": "method",
+      "name": "libraryId"
+    },
+    {
+      "at": 221.7,
+      "type": "method",
+      "name": "onSyncAction"
+    },
+    {
+      "at": 221.7,
+      "type": "method",
+      "name": "libraryId"
+    },
+    {
+      "at": 236.4,
+      "type": "method",
+      "name": "machinePace"
+    },
+    {
+      "at": 236.4,
+      "type": "method",
+      "name": "onMachinePace"
+    },
+    {
+      "at": 236.9,
+      "type": "method",
+      "name": "sendMenuRecents"
+    },
+    {
+      "at": 237,
+      "type": "method",
+      "name": "onMenuOpenSave"
+    },
+    {
+      "at": 237,
+      "type": "method",
+      "name": "onAgentFilter"
+    },
+    {
+      "at": 237,
+      "type": "method",
+      "name": "onAgentCite"
+    },
+    {
+      "at": 237,
+      "type": "method",
+      "name": "onAgentOverlay"
+    },
+    {
+      "at": 237.1,
+      "type": "method",
+      "name": "onFishOpen"
+    },
+    {
+      "at": 237.1,
+      "type": "method",
+      "name": "onSyncStatus"
+    },
+    {
+      "at": 237.1,
+      "type": "method",
+      "name": "onSyncAction"
+    },
+    {
+      "at": 237.1,
+      "type": "method",
+      "name": "onSyncAction"
+    },
+    {
+      "at": 238.1,
+      "type": "query",
+      "name": "library.info"
+    },
+    {
+      "at": 238.4,
+      "type": "method",
+      "name": "onUpdateNotice"
+    },
+    {
+      "at": 238.4,
+      "type": "query",
+      "name": "updates.currentNotice"
+    },
+    {
+      "at": 238.4,
+      "type": "query",
+      "name": "updates.lastInstall"
+    },
+    {
+      "at": 238.5,
+      "type": "method",
+      "name": "onLibrarySwitch"
+    },
+    {
+      "at": 238.6,
+      "type": "query",
+      "name": "folders.list"
+    },
+    {
+      "at": 238.6,
+      "type": "query",
+      "name": "folders.memberships"
+    },
+    {
+      "at": 238.6,
+      "type": "method",
+      "name": "onSyncAction"
+    },
+    {
+      "at": 238.6,
+      "type": "method",
+      "name": "onFullScreenChange"
+    },
+    {
+      "at": 265.6,
+      "type": "query",
+      "name": "saves.listPage"
+    },
+    {
+      "at": 270.4,
+      "type": "method",
+      "name": "sendMenuRecents"
+    },
+    {
+      "at": 270.4,
+      "type": "method",
+      "name": "rendererReady"
+    },
+    {
+      "at": 330.8,
+      "type": "method",
+      "name": "onEditUndoRequested"
+    },
+    {
+      "at": 330.8,
+      "type": "method",
+      "name": "onEditRedoRequested"
+    },
+    {
+      "at": 330.8,
+      "type": "method",
+      "name": "onOpenFiles"
+    },
+    {
+      "at": 330.8,
+      "type": "method",
+      "name": "onMenuAction"
+    },
+    {
+      "at": 331.4,
+      "type": "method",
+      "name": "onShortcutAction"
+    },
+    {
+      "at": 331.8,
+      "type": "query",
+      "name": "saves.listBlankDocuments"
+    },
+    {
+      "at": 332.1,
+      "type": "method",
+      "name": "onNavigationSwipe"
+    },
+    {
+      "at": 332.6,
+      "type": "query",
+      "name": "library.recent"
+    },
+    {
+      "at": 333,
+      "type": "method",
+      "name": "onSyncAction"
+    },
+    {
+      "at": 333,
+      "type": "query",
+      "name": "saves.sidebarCounts"
+    },
+    {
+      "at": 333,
+      "type": "query",
+      "name": "libraryHealth.overview"
+    },
+    {
+      "at": 333.1,
+      "type": "query",
+      "name": "queue.summary"
+    },
+    {
+      "at": 333.2,
+      "type": "query",
+      "name": "canvases.list"
+    },
+    {
+      "at": 333.2,
+      "type": "query",
+      "name": "fish.list"
+    },
+    {
+      "at": 333.2,
+      "type": "query",
+      "name": "fish.sections"
+    },
+    {
+      "at": 333.2,
+      "type": "method",
+      "name": "onFish"
+    },
+    {
+      "at": 333.6,
+      "type": "method",
+      "name": "onSyncAction"
+    },
+    {
+      "at": 333.7,
+      "type": "query",
+      "name": "tags.list"
+    },
+    {
+      "at": 333.7,
+      "type": "query",
+      "name": "accounts.list"
+    },
+    {
+      "at": 336,
+      "type": "query",
+      "name": "savedViews.list"
+    },
+    {
+      "at": 336.4,
+      "type": "method",
+      "name": "onSyncAction"
+    },
+    {
+      "at": 336.4,
+      "type": "query",
+      "name": "tagGroups.list"
+    },
+    {
+      "at": 336.6,
+      "type": "method",
+      "name": "onPreviewNeighborRequested"
+    },
+    {
+      "at": 336.8,
+      "type": "method",
+      "name": "onSyncAction"
+    },
+    {
+      "at": 337.3,
+      "type": "query",
+      "name": "notifications.list"
+    },
+    {
+      "at": 337.3,
+      "type": "method",
+      "name": "onNotifications"
+    },
+    {
+      "at": 337.6,
+      "type": "method",
+      "name": "onNavigate"
+    },
+    {
+      "at": 379.7,
+      "type": "query",
+      "name": "saves.queryPage"
+    },
+    {
+      "at": 387.8,
+      "type": "query",
+      "name": "saves.getMany"
+    },
+    {
+      "at": 462.1,
+      "type": "method",
+      "name": "libraryId"
+    },
+    {
+      "at": 462.6,
+      "type": "method",
+      "name": "libraryId"
+    },
+    {
+      "at": 531.9,
+      "type": "query",
+      "name": "saves.listPage"
+    },
+    {
+      "at": 1738.9,
+      "type": "method",
+      "name": "appInfo"
+    },
+    {
+      "at": 1740.1,
+      "type": "query",
+      "name": "saves.sidebarCounts"
+    },
+    {
+      "at": 2270.9,
+      "type": "method",
+      "name": "libraryId"
+    },
+    {
+      "at": 2371.9,
+      "type": "query",
+      "name": "queue.summary"
+    },
+    {
+      "at": 4374.1,
+      "type": "query",
+      "name": "queue.summary"
+    }
+  ],
+  "previewEvents": [
+    {
+      "at": 5496.9,
+      "type": "query",
+      "name": "saves.mentionedBy"
+    },
+    {
+      "at": 5497,
+      "type": "method",
+      "name": "onSyncAction"
+    },
+    {
+      "at": 5497.2,
+      "type": "query",
+      "name": "excerpts.list"
+    },
+    {
+      "at": 5497.2,
+      "type": "method",
+      "name": "onSyncAction"
+    },
+    {
+      "at": 5497.3,
+      "type": "query",
+      "name": "saves.rawJson"
+    },
+    {
+      "at": 5521.1,
+      "type": "method",
+      "name": "sendMenuRecents"
+    },
+    {
+      "at": 5550.6,
+      "type": "method",
+      "name": "onMenuAction"
+    },
+    {
+      "at": 5581.3,
+      "type": "method",
+      "name": "sendMenuRecents"
+    },
+    {
+      "at": 5581.3,
+      "type": "query",
+      "name": "saves.sidebarCounts"
+    },
+    {
+      "at": 5583,
+      "type": "query",
+      "name": "settings.setPrefs"
+    },
+    {
+      "at": 5613,
+      "type": "method",
+      "name": "onMenuAction"
+    },
+    {
+      "at": 6375.7,
+      "type": "query",
+      "name": "queue.summary"
+    }
+  ]
+}

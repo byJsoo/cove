@@ -39,6 +39,8 @@ import type { ShortcutId } from "../shared/shortcuts";
 import { canonicalLocale, SYSTEM_LOCALE_ARG } from "../shared/system-locale";
 import { UpdateNoticeSchema } from "../shared/update-notice";
 import type { UpdateNotice, UpdateNoticeInput } from "../shared/update-notice";
+import { WINDOW_INVENTORY_ARG } from "../shared/window-inventory";
+import type { WindowInventoryEvent } from "../shared/window-inventory";
 
 import type {
   WireJson,
@@ -88,8 +90,25 @@ ipcRenderer.on(IPC.agentFilter, (_: IpcRendererEvent, query: WireJson) => {
   if (parsed.success) agentFilter.receive(parsed.data);
 });
 
-const query: QueryClient = (name, ...args) =>
-  ipcRenderer.invoke(IPC.query, name, args[0]);
+const inventoryEnabled = process.argv.includes(WINDOW_INVENTORY_ARG);
+const inventoryEvents: Array<WindowInventoryEvent> = [];
+
+function recordInventory(
+  type: WindowInventoryEvent["type"],
+  name: string,
+): void {
+  if (!inventoryEnabled) return;
+  inventoryEvents.push({
+    at: Math.round(performance.now() * 10) / 10,
+    type,
+    name,
+  });
+}
+
+const query: QueryClient = (name, ...args) => {
+  recordInventory("query", name);
+  return ipcRenderer.invoke(IPC.query, name, args[0]);
+};
 
 export interface RelocatePreviewWire {
   currentPath: string;
@@ -640,9 +659,40 @@ function readShellHint(): ShellHint {
   }
 }
 
+function isCallable(
+  value: unknown,
+): value is (...args: Array<unknown>) => void {
+  return typeof value === "function";
+}
+
+function instrumentApiForInventory<T extends object>(target: T): T {
+  if (!inventoryEnabled) return target;
+  const bridge = { ...target };
+  for (const [name, value] of Object.entries(target)) {
+    if (name === "query" || !isCallable(value)) continue;
+    Object.assign(bridge, {
+      [name]: (...args: Array<unknown>) => {
+        recordInventory("method", name);
+        return value.call(target, ...args);
+      },
+    });
+  }
+  return bridge;
+}
+
+const bridgeApi = instrumentApiForInventory(api);
+
 try {
-  contextBridge.exposeInMainWorld("pond", api);
+  contextBridge.exposeInMainWorld("pond", bridgeApi);
   contextBridge.exposeInMainWorld("__pondShell", readShellHint());
+  if (inventoryEnabled) {
+    contextBridge.exposeInMainWorld("__pondInventory", {
+      snapshot: () => inventoryEvents.map((event) => ({ ...event })),
+      reset: () => {
+        inventoryEvents.length = 0;
+      },
+    });
+  }
 } catch (error) {
   // oxlint-disable-next-line no-console -- The preload has no logger; this reaches the renderer DevTools console when the bridge can't be exposed.
   console.error("[pond preload] contextBridge failed", error);

@@ -18,8 +18,8 @@ Status meanings:
 | Platform | macOS arm64 |
 | Webview | WKWebView, user agent `AppleWebKit/605.1.15` |
 | App origin | `tauri://localhost` |
-| Raw reports | [corrected autorun report](../crates/cove-probe/results/macos-aarch64-tauri-2.13.0-2026-12-15.json); [initial manual report](../crates/cove-probe/results/macos-aarch64-tauri-2.13.0-2026-12-14.json) only for clipboard-write evidence, because its WebGL 2 and audio playback measurements are superseded |
-| Run mode | Offscreen autorun in the unsigned packaged release `.app`; use this row set for API, decode, and playback evidence only, not visual smoothness, idle footprint, or perceived performance. |
+| Raw reports | [corrected autorun report](../crates/cove-probe/results/macos-aarch64-tauri-2.13.0-2026-12-15.json); [manual file-drop report](../crates/cove-probe/results/macos-aarch64-tauri-2.13.0-2026-12-15-file-drop.json) for native/DOM drop evidence; [initial manual report](../crates/cove-probe/results/macos-aarch64-tauri-2.13.0-2026-12-14.json) only for clipboard-write evidence, because its WebGL 2 and audio playback measurements are superseded |
+| Run mode | API, decode, playback, and IPC rows used offscreen autorun in the unsigned packaged release `.app`; use those rows for API and decode evidence only, not visual smoothness, idle footprint, or perceived performance. The file-drop row used a manual visible run in the same packaged `.app` with a real Finder drag of the synthetic `image.png` fixture. |
 
 ### Runtime and rendering APIs
 
@@ -68,7 +68,7 @@ Status meanings:
 | Clipboard write PNG | Pass in manual run | `navigator.clipboard.write` accepted a generated PNG blob in the initial manual report; it was not exercised in offscreen autorun. |
 | Clipboard read | Fail through web API | `readText` and `read` were rejected as not allowed in the current context, even from click handlers. Paste/import parity needs a native Tauri clipboard adapter or plugin-backed bridge. |
 | Native file-drop listener registration | Pass | Tauri drag event listeners registered successfully. |
-| Actual file drop | Untested | No file was dropped in this run. Native paths versus DOM file objects remain a critical manual probe. |
+| Actual file drop | Partial with adaptation | A real one-file `image.png` drop produced `tauri://drag-enter`, repeated `tauri://drag-over`, and `tauri://drag-drop`. Enter/drop payloads included one path and a position; over payloads included position only. No DOM `dragenter`, `dragover`, `drop`, or `File` object events fired while Tauri's default drag handler was enabled. Native events are a viable import adapter input, but upstream-style DOM dropzones need a deliberate adapter or hybrid. Disabled-handler DOM behavior, multi-file drops, folder drops, cancellation, and hover feedback remain untested. |
 | Rich clipboard formats | Untested | HTML, files, and platform-specific representations were not measured. |
 
 ### IPC microbenchmark
@@ -115,7 +115,7 @@ The release-binary number is encouraging for installer size, but the memory numb
 
 The first pass does not answer these questions:
 
-1. Actual drag-drop parity, including native paths, DOM `File` objects, multi-file drops, and hover feedback.
+1. File-drop parity beyond the first native-event measurement: disabled-handler DOM `File` behavior, multi-file drops, folder drops, cancellation, hover feedback, and integration with upstream-style DOM dropzones.
 2. Rich clipboard reads and file/image paste parity through a Tauri-native adapter.
 3. Webview teardown and memory reclamation after heavy media use.
 4. Storage persistence across restarts.
@@ -136,3 +136,4 @@ The first implementation and packaging passes exposed measurement traps that are
 - Treating `play()` resolution as playback success was too weak: AAC and MP3 initially resolved without their positions advancing. The probe now records start/end positions and requires measurable advancement.
 - A completely hidden probe window did not execute the offscreen run reliably. Autorun therefore uses a real window positioned far offscreen; it is a repo-native offscreen evidence harness, not a visual or performance proof harness.
 - Three unwarmed IPC samples were too noisy for small-payload comparisons. The probe now uses one warmup plus seven measured samples and records min, median, max, and raw samples.
+- The first real file drop confirmed that Tauri's default drag handler is not merely a theoretical compatibility concern on macOS: native `tauri://drag-*` events arrived with paths and positions while the DOM dropzone saw no events. Treat native-drop and DOM-drop modes as separate inputs until disabled-handler behavior is measured.

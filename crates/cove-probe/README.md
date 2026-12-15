@@ -39,6 +39,7 @@ The probe is deliberately outside the root Cargo workspace so the lightweight co
 - Treat one platform result as evidence for that platform only.
 - Record exact Tauri, OS, webview, architecture, and fixture versions with every claim.
 - Do not use capability detection alone when a real playback or decode probe can answer the question.
+- Record the actual runtime origin in every matrix. On Windows and Android, wry maps custom-protocol URLs to `http://pond.<host>` by default rather than the `pond://<host>` form used on macOS and Linux.
 - Timestamped `probe-report-*.json` files under `results/` remain local artifacts. Curated evidence uses explicit platform/version filenames.
 
 ## Security boundaries

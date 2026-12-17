@@ -161,11 +161,19 @@
       }
       if (inputPresent) record.input.value = encodeOracleValue(resolved.value);
       record.invoked = true;
+      const repeat =
+        Number.isInteger(scenario.repeat) && scenario.repeat > 0
+          ? Math.min(scenario.repeat, 1000)
+          : 1;
+      if (repeat !== 1) record.repeat = repeat;
       const started = performance.now();
       try {
-        const output = inputPresent
-          ? await window.pond.query(scenario.operation, resolved.value)
-          : await window.pond.query(scenario.operation);
+        let output;
+        for (let index = 0; index < repeat; index += 1) {
+          output = inputPresent
+            ? await window.pond.query(scenario.operation, resolved.value)
+            : await window.pond.query(scenario.operation);
+        }
         record.outcome = "success";
         record.output = encodeOracleValue(output);
         outputs.set(scenario.id, { output });
@@ -173,7 +181,8 @@
         record.outcome = "error";
         record.error = serializeError(error);
       }
-      record.ms = Math.round((performance.now() - started) * 100) / 100;
+      record.ms =
+        Math.round(((performance.now() - started) / repeat) * 100) / 100;
     }
     return records;
   }

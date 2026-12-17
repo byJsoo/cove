@@ -211,7 +211,13 @@ async function installOracleEncoder(ctx) {
   );
 }
 
-function queryExpression(operation, inputPresent, input) {
+function scenarioRepeat(scenario) {
+  return Number.isInteger(scenario.repeat) && scenario.repeat > 0
+    ? Math.min(scenario.repeat, 1000)
+    : 1;
+}
+
+function queryExpression(operation, inputPresent, input, repeat) {
   const queryArgs = [JSON.stringify(operation)];
   if (inputPresent) {
     queryArgs.push(
@@ -219,9 +225,17 @@ function queryExpression(operation, inputPresent, input) {
     );
   }
   return `(async () => {
+    const started = performance.now();
     try {
-      const output = await window.pond.query(${queryArgs.join(", ")});
-      return { outcome: "success", output: window.__pondOracleEncode(output) };
+      let output;
+      for (let index = 0; index < ${repeat}; index += 1) {
+        output = await window.pond.query(${queryArgs.join(", ")});
+      }
+      return {
+        outcome: "success",
+        output: window.__pondOracleEncode(output),
+        ms: (performance.now() - started) / ${repeat},
+      };
     } catch (error) {
       return { outcome: "error", error: window.__pondOracleSerializeError(error) };
     }
@@ -338,11 +352,17 @@ async function runScenarioMatrix(ctx, matrix) {
     }
     if (inputPresent) record.input.value = encodeOracleValue(resolved.value);
     record.invoked = true;
+    const repeat = scenarioRepeat(scenario);
+    if (repeat !== 1) record.repeat = repeat;
     const started = performance.now();
     const response = await ctx.eval(
-      queryExpression(scenario.operation, inputPresent, resolved.value),
+      queryExpression(scenario.operation, inputPresent, resolved.value, repeat),
     );
-    record.ms = Math.round((performance.now() - started) * 100) / 100;
+    const measuredMs =
+      typeof response.ms === "number" && Number.isFinite(response.ms)
+        ? response.ms
+        : performance.now() - started;
+    record.ms = Math.round(measuredMs * 100) / 100;
     record.outcome = response.outcome;
     if (response.outcome === "success") {
       record.output = response.output;

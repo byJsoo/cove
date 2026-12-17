@@ -118,6 +118,20 @@ fn now_rfc3339() -> Result<String, String> {
         .map_err(|error| error.to_string())
 }
 
+pub fn load_matrix(path: Option<&Path>) -> Result<Value, String> {
+    let text = match path {
+        Some(path) => fs::read_to_string(path).map_err(|error| {
+            format!(
+                "could not read oracle scenario matrix {}: {error}",
+                path.display()
+            )
+        })?,
+        None => MATRIX_JSON.to_string(),
+    };
+    serde_json::from_str::<Value>(&text)
+        .map_err(|error| format!("could not parse oracle scenario matrix: {error}"))
+}
+
 fn now_unix_ms() -> Result<i64, String> {
     Ok(SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -225,24 +239,32 @@ fn run_matrix(state: &ShellState, matrix: &Value) -> Result<Vec<Value>, String> 
     Ok(records)
 }
 
+fn summarize(scenarios: &[Value]) -> Value {
+    let outcome = |wanted: &str| {
+        scenarios
+            .iter()
+            .filter(|scenario| scenario.get("outcome").and_then(Value::as_str) == Some(wanted))
+            .count()
+    };
+    json!({
+        "scenarios": scenarios.len(),
+        "successful": outcome("success"),
+        "errors": outcome("error"),
+        "resolutionErrors": outcome("resolution_error"),
+    })
+}
+
+fn matrix_meta(matrix: &Value, scenario_count: usize) -> Value {
+    json!({
+        "name": matrix.get("name").cloned().unwrap_or(Value::Null),
+        "schemaVersion": matrix.get("schemaVersion").cloned().unwrap_or(Value::Null),
+        "scenarioCount": scenario_count,
+    })
+}
+
 pub fn write_report(state: &ShellState, path: &Path) -> Result<(), String> {
-    let matrix = serde_json::from_str::<Value>(MATRIX_JSON)
-        .map_err(|error| format!("could not parse oracle scenario matrix: {error}"))?;
+    let matrix = load_matrix(state.config.oracle_matrix.as_deref())?;
     let scenarios = run_matrix(state, &matrix)?;
-    let successful = scenarios
-        .iter()
-        .filter(|scenario| scenario.get("outcome").and_then(Value::as_str) == Some("success"))
-        .count();
-    let errors = scenarios
-        .iter()
-        .filter(|scenario| scenario.get("outcome").and_then(Value::as_str) == Some("error"))
-        .count();
-    let resolution_errors = scenarios
-        .iter()
-        .filter(|scenario| {
-            scenario.get("outcome").and_then(Value::as_str) == Some("resolution_error")
-        })
-        .count();
     let artifact = json!({
         "schemaVersion": ARTIFACT_SCHEMA,
         "implementation": "cove-shell",
@@ -254,24 +276,62 @@ pub fn write_report(state: &ShellState, path: &Path) -> Result<(), String> {
         "fixture": {
             "mode": "external-library",
         },
-        "matrix": {
-            "name": matrix.get("name").cloned().unwrap_or(Value::Null),
-            "schemaVersion": matrix.get("schemaVersion").cloned().unwrap_or(Value::Null),
-            "scenarioCount": scenarios.len(),
-        },
-        "summary": {
-            "scenarios": scenarios.len(),
-            "successful": successful,
-            "errors": errors,
-            "resolutionErrors": resolution_errors,
-        },
+        "matrix": matrix_meta(&matrix, scenarios.len()),
+        "summary": summarize(&scenarios),
         "scenarios": scenarios,
     });
+    write_artifact(path, &artifact)
+}
+
+fn write_artifact(path: &Path, artifact: &Value) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|error| error.to_string())?;
     }
-    let text = serde_json::to_string_pretty(&artifact).map_err(|error| error.to_string())?;
+    let text = serde_json::to_string_pretty(artifact).map_err(|error| error.to_string())?;
     fs::write(path, format!("{text}\n")).map_err(|error| error.to_string())
+}
+
+fn renderer_artifact(library_id: &str, matrix: &Value, report: &Value) -> Result<Value, String> {
+    if let Some(error) = report.get("error") {
+        let message = error.as_str().unwrap_or("unknown renderer oracle failure");
+        return Err(format!("renderer oracle runner failed: {message}"));
+    }
+    let scenarios = report
+        .get("scenarios")
+        .and_then(Value::as_array)
+        .ok_or("renderer oracle report has no scenarios array")?;
+    Ok(json!({
+        "schemaVersion": ARTIFACT_SCHEMA,
+        "implementation": "cove-shell-renderer",
+        "capture": {
+            "boundary": "window.pond.query",
+            "transport": "tauri invoke pond_query",
+            "runner": "webview initialization script",
+        },
+        "capturedAt": now_rfc3339()?,
+        "capturedAtUnixMs": now_unix_ms()?,
+        "platform": std::env::consts::OS,
+        "arch": std::env::consts::ARCH,
+        "libraryId": library_id,
+        "renderer": report.get("renderer").cloned().unwrap_or(Value::Null),
+        "fixture": {
+            "mode": "external-library",
+        },
+        "stabilization": report.get("stabilization").cloned().unwrap_or(Value::Null),
+        "matrix": matrix_meta(matrix, scenarios.len()),
+        "summary": summarize(scenarios),
+        "scenarios": scenarios,
+    }))
+}
+
+pub fn write_renderer_report(
+    state: &ShellState,
+    path: &Path,
+    report: &Value,
+) -> Result<(), String> {
+    let matrix = load_matrix(state.config.oracle_matrix.as_deref())?;
+    let artifact = renderer_artifact(&state.library_id, &matrix, report)?;
+    write_artifact(path, &artifact)
 }
 
 #[cfg(test)]
@@ -368,6 +428,34 @@ mod tests {
         let input = json!({ ORACLE_REF: { "scenario": "missing", "path": ["output"] } });
         let error = resolve_oracle_refs(&input, &HashMap::new()).unwrap_err();
         assert!(error.contains("missing"));
+    }
+
+    #[test]
+    fn renderer_artifact_marks_the_boundary_and_recomputes_summary() {
+        let matrix = serde_json::from_str::<Value>(MATRIX_JSON).unwrap();
+        let report = json!({
+            "scenarios": [
+                { "id": "a", "outcome": "success" },
+                { "id": "b", "outcome": "error" },
+                { "id": "c", "outcome": "resolution_error" },
+            ],
+            "stabilization": { "settled": true },
+            "renderer": { "userAgent": "test" },
+        });
+        let artifact = renderer_artifact("lib", &matrix, &report).unwrap();
+        assert_eq!(artifact["implementation"], json!("cove-shell-renderer"));
+        assert_eq!(artifact["capture"]["boundary"], json!("window.pond.query"));
+        assert_eq!(artifact["summary"]["successful"], json!(1));
+        assert_eq!(artifact["summary"]["errors"], json!(1));
+        assert_eq!(artifact["summary"]["resolutionErrors"], json!(1));
+        assert_eq!(artifact["scenarios"].as_array().unwrap().len(), 3);
+    }
+
+    #[test]
+    fn renderer_artifact_rejects_runner_failures() {
+        let matrix = serde_json::from_str::<Value>(MATRIX_JSON).unwrap();
+        let error = renderer_artifact("lib", &matrix, &json!({ "error": "boom" })).unwrap_err();
+        assert!(error.contains("boom"));
     }
 
     #[test]

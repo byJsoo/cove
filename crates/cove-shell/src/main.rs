@@ -23,6 +23,9 @@ struct ShellConfig {
     report_path: Option<PathBuf>,
     report_ms: u64,
     oracle_report: Option<PathBuf>,
+    oracle_renderer_report: Option<PathBuf>,
+    oracle_matrix: Option<PathBuf>,
+    oracle_timeout_ms: u64,
     bench: bool,
     bench_events_path: Option<PathBuf>,
     bench_settle_ms: u64,
@@ -43,7 +46,7 @@ struct ShellState {
 }
 
 fn usage() -> &'static str {
-    "usage: cove-shell --library-root <pond library> --index-db <index.db> [--global-db <global.db>] [--renderer-root <out/renderer>] [--profile-dir <dir>] [--offscreen] [--report-path <file> --report-ms <ms>] [--oracle-report <file>] [--bench --bench-events-path <file> --bench-settle-ms <ms> --bench-window-ms <ms> --bench-previews <n>]"
+    "usage: cove-shell --library-root <pond library> --index-db <index.db> [--global-db <global.db>] [--renderer-root <out/renderer>] [--profile-dir <dir>] [--offscreen] [--report-path <file> --report-ms <ms>] [--oracle-report <file> | --oracle-renderer-report <file>] [--oracle-matrix <file>] [--oracle-timeout-ms <ms>] [--bench --bench-events-path <file> --bench-settle-ms <ms> --bench-window-ms <ms> --bench-previews <n>]"
 }
 
 fn parse_args() -> Result<ShellConfig, String> {
@@ -56,6 +59,9 @@ fn parse_args() -> Result<ShellConfig, String> {
     let mut report_path = None;
     let mut report_ms = 12_000_u64;
     let mut oracle_report = None;
+    let mut oracle_renderer_report = None;
+    let mut oracle_matrix = None;
+    let mut oracle_timeout_ms = 240_000_u64;
     let mut bench = false;
     let mut bench_events_path = None;
     let mut bench_settle_ms = 20_000_u64;
@@ -86,6 +92,13 @@ fn parse_args() -> Result<ShellConfig, String> {
             "--profile-dir" => profile_dir = Some(PathBuf::from(value)),
             "--report-path" => report_path = Some(PathBuf::from(value)),
             "--oracle-report" => oracle_report = Some(PathBuf::from(value)),
+            "--oracle-renderer-report" => oracle_renderer_report = Some(PathBuf::from(value)),
+            "--oracle-matrix" => oracle_matrix = Some(PathBuf::from(value)),
+            "--oracle-timeout-ms" => {
+                oracle_timeout_ms = value
+                    .parse::<u64>()
+                    .map_err(|error| format!("invalid --oracle-timeout-ms {value}: {error}"))?
+            }
             "--report-ms" => {
                 report_ms = value
                     .parse::<u64>()
@@ -128,6 +141,15 @@ fn parse_args() -> Result<ShellConfig, String> {
     if bench_events_path.is_some() && !bench {
         return Err("--bench-events-path requires --bench".into());
     }
+    if oracle_report.is_some() && oracle_renderer_report.is_some() {
+        return Err("--oracle-report and --oracle-renderer-report are mutually exclusive".into());
+    }
+    if oracle_matrix.is_some() && oracle_report.is_none() && oracle_renderer_report.is_none() {
+        return Err("--oracle-matrix requires an oracle report mode".into());
+    }
+    if oracle_timeout_ms == 0 {
+        return Err("--oracle-timeout-ms must be greater than zero".into());
+    }
     let canonicalize = |path: PathBuf, label: &str| {
         path.canonicalize()
             .map_err(|error| format!("{label} does not exist at {}: {error}", path.display()))
@@ -148,6 +170,11 @@ fn parse_args() -> Result<ShellConfig, String> {
         report_path,
         report_ms,
         oracle_report,
+        oracle_renderer_report,
+        oracle_matrix: oracle_matrix
+            .map(|path| canonicalize(path, "oracle scenario matrix"))
+            .transpose()?,
+        oracle_timeout_ms,
         bench,
         bench_events_path,
         bench_settle_ms,
@@ -664,6 +691,26 @@ fn pond_write_boot_report(
 }
 
 #[tauri::command]
+fn pond_oracle_finish(
+    report: Value,
+    app: tauri::AppHandle,
+    state: tauri::State<'_, ShellState>,
+) -> Result<(), String> {
+    let Some(path) = state.config.oracle_renderer_report.clone() else {
+        return Err("cove-shell renderer oracle mode is not enabled".into());
+    };
+    let code = match oracle::write_renderer_report(&state, &path, &report) {
+        Ok(()) => 0,
+        Err(error) => {
+            eprintln!("cove-shell renderer oracle: {error}");
+            2
+        }
+    };
+    app.exit(code);
+    Ok(())
+}
+
+#[tauri::command]
 fn pond_exit(app: tauri::AppHandle) {
     app.exit(0);
 }
@@ -698,6 +745,25 @@ fn adapter_script(state: &ShellState) -> String {
     )
 }
 
+fn oracle_renderer_script(state: &ShellState, matrix: &Value) -> String {
+    let config = json!({
+        "libraryId": state.library_id,
+        "matrix": matrix,
+        "settleTimeoutMs": 20_000_u64,
+        "settlePollMs": 750_u64,
+        "documentReadyTimeoutMs": 30_000_u64,
+    });
+    include_str!("oracle-renderer.js")
+        .replace(
+            "__COVE_ORACLE_FORMAT__",
+            include_str!("../../../apps/desktop/scripts/oracle/format.cjs"),
+        )
+        .replace(
+            "__COVE_ORACLE_CONFIG__",
+            &serde_json::to_string(&config).expect("oracle renderer config serializes"),
+        )
+}
+
 fn main() {
     let config = match parse_args() {
         Ok(config) => config,
@@ -720,6 +786,26 @@ fn main() {
         }
         return;
     }
+    let oracle_init_script = if state.config.oracle_renderer_report.is_some() {
+        let matrix = match oracle::load_matrix(state.config.oracle_matrix.as_deref()) {
+            Ok(matrix) => matrix,
+            Err(error) => {
+                eprintln!("cove-shell renderer oracle: {error}");
+                std::process::exit(2);
+            }
+        };
+        let timeout_ms = state.config.oracle_timeout_ms;
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(timeout_ms));
+            eprintln!(
+                "cove-shell renderer oracle timed out after {timeout_ms} ms without a report"
+            );
+            std::process::exit(2);
+        });
+        Some(oracle_renderer_script(&state, &matrix))
+    } else {
+        None
+    };
     let init_script = adapter_script(&state);
     let renderer_root = state.config.renderer_root.clone();
     let thumbnail_cache_root =
@@ -737,6 +823,9 @@ fn main() {
                     .inner_size(1440.0, 1000.0)
                     .visible(!offscreen)
                     .initialization_script(init_script.as_str());
+            if let Some(oracle_init_script) = oracle_init_script.as_ref() {
+                builder = builder.initialization_script(oracle_init_script.as_str());
+            }
             if let Some(profile_dir) = profile_dir.as_ref() {
                 fs::create_dir_all(profile_dir)?;
                 builder = builder.data_directory(profile_dir.clone());
@@ -757,6 +846,7 @@ fn main() {
             pond_bench_event,
             pond_boot_report,
             pond_write_boot_report,
+            pond_oracle_finish,
             pond_exit
         ])
         .register_uri_scheme_protocol("cove-app", move |_context, request| {

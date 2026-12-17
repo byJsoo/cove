@@ -6,12 +6,27 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 pub type ReadResult<T> = Result<T, String>;
 
-fn coerce_string(value: Option<&Value>) -> String {
+pub(crate) fn coerce_string(value: Option<&Value>) -> String {
+    fn js_string(value: &Value) -> String {
+        match value {
+            Value::Null => "null".into(),
+            Value::String(text) => text.clone(),
+            Value::Number(number) => number.to_string(),
+            Value::Bool(flag) => flag.to_string(),
+            Value::Array(values) => values
+                .iter()
+                .map(|value| match value {
+                    Value::Null => String::new(),
+                    _ => js_string(value),
+                })
+                .collect::<Vec<_>>()
+                .join(","),
+            Value::Object(_) => "[object Object]".into(),
+        }
+    }
     match value {
-        Some(Value::String(text)) => text.clone(),
-        Some(Value::Number(number)) => number.to_string(),
-        Some(Value::Bool(flag)) => flag.to_string(),
-        _ => String::new(),
+        None | Some(Value::Null) => String::new(),
+        Some(value) => js_string(value),
     }
 }
 
@@ -133,7 +148,7 @@ fn normalize_absolute(path: &str) -> String {
     }
 }
 
-fn node_join(base: &Path, child: &str) -> String {
+pub(crate) fn node_join(base: &Path, child: &str) -> String {
     if cfg!(windows) {
         return windows_join(base, child);
     }

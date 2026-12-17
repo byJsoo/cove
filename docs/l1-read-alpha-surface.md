@@ -38,15 +38,15 @@ There are 36 exact-read operations. Current status comes from the generated inve
 | `saves.splitPosts` | read | implemented | split-post read behavior used by browsing and details |
 | `saves.mentionedBy` | read | implemented | Notes that mention an open Save |
 | `saves.listBlankDocuments` | read | implemented | blank-document/menu read state |
-| `saves.readNote` | read | missing | text/note detail rendering |
-| `saves.readNoteVersion` | read | missing | note-version detail rendering |
-| `saves.listNoteVersions` | read | missing | note-version list rendering |
-| `saves.mediaTiming` | read | missing | video frame-rate/timing behavior in the media viewer |
+| `saves.readNote` | read | implemented | text/note detail rendering |
+| `saves.readNoteVersion` | read | implemented | note-version detail rendering |
+| `saves.listNoteVersions` | read | implemented | note-version list rendering |
+| `saves.mediaTiming` | read | implemented | video frame-rate/timing behavior in the media viewer |
 | `saves.loadSubtitles` | read | missing | video subtitle loading in the media viewer |
 | `saves.filePath` | read | implemented | read-only file-location resolution for detail/menu behavior |
-| `excerpts.list` | read | stubbed | excerpt associations in detail surfaces |
-| `excerpts.get` | read | missing | single excerpt hydration |
-| `excerpts.getMany` | read | missing | batch excerpt hydration |
+| `excerpts.list` | read | implemented | excerpt associations in detail surfaces |
+| `excerpts.get` | read | implemented | single excerpt hydration |
+| `excerpts.getMany` | read | implemented | batch excerpt hydration |
 | `folders.list` | read | implemented | folder tree and sidebar correctness |
 | `folders.memberships` | read | implemented | save/folder membership correctness |
 | `folders.metadata.get` | read | implemented | folder description/metadata presentation |

@@ -1,7 +1,11 @@
 mod db;
+mod excerpt_reads;
+mod excerpt_text;
+mod note_reads;
 mod oracle;
 mod protocol;
 mod system_reads;
+mod validation;
 
 use db::DbResult;
 use rusqlite::{Connection, OpenFlags};
@@ -461,7 +465,16 @@ impl ShellState {
                 "accent": Value::Null,
             })),
             "settings.getPrefs" => Ok(self.prefs()),
-            "settings.get" | "saves.filePath" | "library.recent" => match name {
+            "settings.get"
+            | "saves.filePath"
+            | "library.recent"
+            | "saves.readNote"
+            | "saves.listNoteVersions"
+            | "saves.readNoteVersion"
+            | "saves.mediaTiming"
+            | "excerpts.get"
+            | "excerpts.getMany"
+            | "excerpts.list" => match name {
                 "settings.get" => {
                     let Some(global_db) = self.config.global_db.as_deref() else {
                         return Err("settings global database is unavailable".into());
@@ -482,6 +495,42 @@ impl ShellState {
                         return Err("application data root is unavailable".into());
                     };
                     system_reads::recent_libraries(&app_data, &self.config.library_root)
+                }
+                "saves.readNote" => {
+                    let connection = self.connection.lock().unwrap();
+                    note_reads::read_note(&connection, &input, &self.config.library_root)
+                }
+                "saves.listNoteVersions" => Ok(note_reads::list_note_versions(
+                    &input,
+                    &self.config.library_root,
+                )),
+                "saves.readNoteVersion" => Ok(note_reads::read_note_version(
+                    &input,
+                    &self.config.library_root,
+                )),
+                "saves.mediaTiming" => {
+                    let connection = self.connection.lock().unwrap();
+                    note_reads::media_timing(&connection, &input, &self.config.library_root)
+                }
+                "excerpts.get" => {
+                    let connection = self.connection.lock().unwrap();
+                    excerpt_reads::get_excerpt(&connection, &input, &self.config.library_root)
+                }
+                "excerpts.getMany" => {
+                    let connection = self.connection.lock().unwrap();
+                    Ok(excerpt_reads::get_many_excerpts(
+                        &connection,
+                        &input,
+                        &self.config.library_root,
+                    )?)
+                }
+                "excerpts.list" => {
+                    let connection = self.connection.lock().unwrap();
+                    Ok(excerpt_reads::list_excerpts(
+                        &connection,
+                        &input,
+                        &self.config.library_root,
+                    )?)
                 }
                 _ => unreachable!(),
             },
@@ -556,8 +605,7 @@ impl ShellState {
             }
             "accounts.list" => Ok(json!({ "accounts": [] })),
             "updates.currentNotice" | "updates.lastInstall" => Ok(Value::Null),
-            "canvases.list" | "fish.list" | "fish.sections" | "notifications.list"
-            | "excerpts.list" => Ok(json!([])),
+            "canvases.list" | "fish.list" | "fish.sections" | "notifications.list" => Ok(json!([])),
             "libraryHealth.overview" => Ok(json!({
                 "check": Value::Null,
                 "job": Value::Null,

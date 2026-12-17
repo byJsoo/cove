@@ -18,6 +18,10 @@ url = "2"
 percent-encoding = "2"
 rusqlite = { version = "0.40.2", features = ["bundled", "functions"] }
 sha1 = "=0.11.0"
+sha2 = "=0.11.3"
+regex = "=1.13.2"
+comrak = { version = "=1.4.0", default-features = false }
+unicode-normalization = "=0.1.24"
 time = { version = "=0.3.55", features = ["formatting"] }
 
 [profile.release]

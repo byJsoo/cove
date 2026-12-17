@@ -10,8 +10,8 @@ The harness has these pieces:
 
 | Piece | Path | Role |
 | --- | --- | --- |
-| Shared base scenario matrix | [`apps/desktop/scripts/oracle/scenario-matrix.json`](../apps/desktop/scripts/oracle/scenario-matrix.json) | Canonical six-Save scenario IDs, operations, static inputs, dynamic references, volatile-field declarations, and unordered-array declarations; 73 scenarios total. |
-| Rich scenario matrix | [`apps/desktop/scripts/oracle/scenario-matrix-rich.json`](../apps/desktop/scripts/oracle/scenario-matrix-rich.json) | The base scenarios plus structured-filter and rich-fixture coverage; 92 scenarios total. |
+| Shared base scenario matrix | [`apps/desktop/scripts/oracle/scenario-matrix.json`](../apps/desktop/scripts/oracle/scenario-matrix.json) | Canonical six-Save scenario IDs, operations, static inputs, dynamic references, volatile-field declarations, and unordered-array declarations; 96 scenarios total. |
+| Rich scenario matrix | [`apps/desktop/scripts/oracle/scenario-matrix-rich.json`](../apps/desktop/scripts/oracle/scenario-matrix-rich.json) | The base scenarios plus structured-filter, note/media, excerpt-anchor, and rich-fixture coverage; 136 scenarios total. |
 | Upstream capture | [`apps/desktop/scripts/oracle-window-pond.cjs`](../apps/desktop/scripts/oracle-window-pond.cjs) | Boots the unchanged upstream Electron app and invokes every scenario through `window.pond.query`. |
 | Cove capture | [`crates/cove-shell/src/oracle.rs`](../crates/cove-shell/src/oracle.rs) | Runs the same matrix through the real Rust query implementation and exits before creating a Tauri window. |
 | Cove renderer capture | [`crates/cove-shell/src/oracle-renderer.js`](../crates/cove-shell/src/oracle-renderer.js) | Boots the Tauri shell with the upstream renderer and runs the same matrix through the real `window.pond.query` adapter path. |
@@ -47,11 +47,15 @@ The base matrix currently covers:
 - `saves.getMany`, `saves.get`, and `saves.rawJson`, including missing and empty IDs;
 - `settings.get` and `library.recent` shell state;
 - `saves.filePath` primary-file resolution plus auxiliary, out-of-range, missing-Save, and empty-ID failures;
-- `saves.sidebarCounts`, `queue.summary`, `folders.list`, `folders.memberships`, `folders.metadata.get`, `folders.previews`, `folders.downloading`, `folders.summaries`, `tags.list`, `tagGroups.list`, `savedViews.list`, plus the `saves.list`, `saves.query`, `saves.searchFts`, `saves.splitPosts`, `saves.listBlankDocuments`, and `saves.mentionedBy` surfaces.
+- `saves.sidebarCounts`, `queue.summary`, `folders.list`, `folders.memberships`, `folders.metadata.get`, `folders.previews`, `folders.downloading`, `folders.summaries`, `tags.list`, `tagGroups.list`, `savedViews.list`, plus the `saves.list`, `saves.query`, `saves.searchFts`, `saves.splitPosts`, `saves.listBlankDocuments`, and `saves.mentionedBy` surfaces;
+- `saves.readNote`, `saves.listNoteVersions`, `saves.readNoteVersion`, and `saves.mediaTiming`, including missing-row/null-result paths and validation failures;
+- `excerpts.get`, `excerpts.getMany`, and `excerpts.list`, including absent IDs, empty result sets, ULID validation, nested `ids` validation, limit/offset/source-ID validation, and pagination boundaries.
 
-The rich matrix repeats those scenarios and adds coverage for structured filters, nonempty registry/task/post data, note-shaped Saves, blank-document-shaped rows, split posts, fixed-date ranges, canonical source identity, folder scope, color-near matching, aspect ratios, rating coercion, format filters, unsupported-comparator failure, no-files and missing-file `saves.filePath` failures, non-null raw JSON payload preservation, rich `saves.get`, and rich sidebar/queue/tag/folder/view read surfaces.
+The rich matrix repeats those scenarios and adds coverage for structured filters, nonempty registry/task/post data, note-shaped Saves, blank-document-shaped rows, split posts, fixed-date ranges, canonical source identity, folder scope, color-near matching, aspect ratios, rating coercion, format filters, unsupported-comparator failure, no-files and missing-file `saves.filePath` failures, non-null raw JSON payload preservation, rich `saves.get`, and rich sidebar/queue/tag/folder/view read surfaces. Its note/excerpt slice covers plain-description notes, Markdown files with frontmatter and a repeated title heading, note-version listing/reading/missing versions, a real probed video frame rate, intact/changed/lost text anchoring, unchanged-hash region and PDF fast paths, missing assets, trashed and deleted sources, changed-PDF text extraction, batch hydration, source filtering, and pagination.
 
-Structured filters, standalone keyword/FTS search, generalized ordered-ID queries, split-post reads, folder metadata/preview/summary reads, tag-group reads, mention reads, application settings state, recent-Library state, and Save file-path resolution are implemented in Cove Shell for the captured matrix. `queryPage`/`queryIds` keyword scopes, manual ordering, random ordering, pinned Saves, and non-`savedAt` query-page sorts remain outside the implemented slice. The base six-Save fixture still has null `raw_json`/`raw_slim` on every Save; the rich fixture is the raw-payload fixture.
+Structured filters, standalone keyword/FTS search, generalized ordered-ID queries, split-post reads, note/version/media reads, excerpt hydration and anchoring, folder metadata/preview/summary reads, tag-group reads, mention reads, application settings state, recent-Library state, and Save file-path resolution are implemented in Cove Shell for the captured matrix. `queryPage`/`queryIds` keyword scopes, manual ordering, random ordering, pinned Saves, non-`savedAt` query-page sorts, locked-note decryption, and subtitle loading remain outside the implemented slice. The base six-Save fixture still has null `raw_json`/`raw_slim` on every Save; the rich fixture is the raw-payload fixture.
+
+Changed-PDF re-anchoring uses the same `pdfjs-dist` page-text extraction logic as upstream through a bounded Node helper. In this development harness the helper resolves `pdfjs-dist` from the desktop workspace (or `POND_PDFJS_DIST`) and Node from `POND_NODE_PATH`/PATH; production packaging still needs to bundle that extractor or replace it with a native PDF text implementation. Cove's note reads also remain strictly read-only: upstream can persist description/file-metadata drift while reading a Note, so oracle captures compare post-settled working copies rather than reproducing those bookkeeping writes.
 
 ## Artifact encoding
 
@@ -76,6 +80,7 @@ The comparator always reports exact semantic JSON diffs first. Object key order 
 Unordered APIs are reported separately rather than silently treated as ordered:
 
 - `saves.getMany` rows are a hydration lookup keyed by Save ID and upstream does not define input-order preservation;
+- `excerpts.getMany` rows are likewise an `IN` hydration lookup with no upstream `ORDER BY` clause;
 - `folders.memberships` has no upstream `ORDER BY` clause;
 - `tags.list` has no upstream `ORDER BY` clause.
 
@@ -85,19 +90,20 @@ For those operations the report distinguishes an order-only exact mismatch from 
 
 The current captured evidence is stronger than the original smoke matrix but still has explicit boundaries:
 
-- Base six-Save renderer-boundary matrix: 73 scenarios, 55 exact matches, 18 exact differences, **73/73 normalized matches and 0 normalized differences**. Every exact-only difference is the declared volatile `output.revision` field.
-- Rich frozen-fixture renderer-boundary matrix: 92 scenarios, 60 exact matches, 32 exact differences, **92/92 normalized matches and 0 normalized differences**. Every exact-only difference is the declared volatile `output.revision` field.
+- Base six-Save renderer-boundary matrix: 96 scenarios, 78 exact matches, 18 exact differences, **96/96 normalized matches and 0 normalized differences**. Every exact-only difference is the declared volatile `output.revision` field.
+- Rich frozen-fixture renderer-boundary matrix: 136 scenarios, 104 exact matches, 32 exact differences, **136/136 normalized matches and 0 normalized differences**. Every exact-only difference is the declared volatile `output.revision` field.
+- The newly added note/media/excerpt scenarios are exact even before normalization: 23/23 in the base matrix and 44/44 in the rich matrix.
 - `revision` is SQLite `total_changes()` on each process's own connection. Upstream Electron can write during maintenance, while Cove opens the index read-only and normally reports `0`. This field is therefore volatile in the comparator; normalized parity is strong evidence, not a claim that the two database connections literally observe the same mutation counter.
-- The base upstream artifact recorded 69 successful scenarios and 4 intentional error scenarios; the rich upstream artifact recorded 87 successful scenarios and 5 intentional error scenarios. Neither had dynamic-reference resolution errors. The Cove renderer artifacts match those outcome distributions after normalization.
+- The base upstream artifact recorded 80 successful scenarios and 16 intentional error scenarios; the rich upstream artifact recorded 119 successful scenarios and 17 intentional error scenarios. Neither had dynamic-reference resolution errors. The Cove renderer artifacts match those outcome distributions after normalization.
 
 Current raw artifacts on the measurement machine:
 
-- Base upstream capture: `/data/cove-shared/bench-artifacts/oracle-reads-20261217-r4/upstream.json`
-- Base Cove renderer capture: `/data/cove-shared/bench-artifacts/oracle-reads-20261217-r4/cove-renderer.json`
-- Base diff: `/data/cove-shared/bench-artifacts/oracle-reads-20261217-r4/diff-renderer.json`
-- Rich upstream capture: `/data/cove-shared/bench-artifacts/oracle-rich-reads-20261217-r2/upstream.json`
-- Rich Cove renderer capture: `/data/cove-shared/bench-artifacts/oracle-rich-reads-20261217-r2/cove-renderer.json`
-- Rich diff: `/data/cove-shared/bench-artifacts/oracle-rich-reads-20261217-r2/diff-renderer.json`
+- Base upstream capture: `/data/cove-shared/bench-artifacts/oracle-reads-20261217-batch3/upstream.json`
+- Base Cove renderer capture: `/data/cove-shared/bench-artifacts/oracle-reads-20261217-batch3/cove-renderer.json`
+- Base diff: `/data/cove-shared/bench-artifacts/oracle-reads-20261217-batch3/diff-renderer.json`
+- Rich upstream capture: `/data/cove-shared/bench-artifacts/oracle-rich-reads-20261217-batch3/upstream.json`
+- Rich Cove renderer capture: `/data/cove-shared/bench-artifacts/oracle-rich-reads-20261217-batch3/cove-renderer.json`
+- Rich diff: `/data/cove-shared/bench-artifacts/oracle-rich-reads-20261217-batch3/diff-renderer.json`
 
 Two renderer-boundary behaviors were discovered only because the matrix runs through the real adapter:
 
@@ -106,11 +112,11 @@ Two renderer-boundary behaviors were discovered only because the matrix runs thr
 
 ## Rich fixture and freeze methodology
 
-The rich fixture source is `/data/cove-shared/oracle-rich-fixture/sandbox`, with its build script and manifest beside it. It is synthetic and copied; it is not personal data. It contains 19 Saves, 6 folders, 14 folder memberships, 5 registry tags, 1 tag group, 4 saved views, 47 pipeline tasks, 3 queue generations, and 3 post relations. It covers nested folders, trashed rows, ingesting/failed/skipped rows, note-shaped rows, a blank-document-shaped row, a three-Save split-post group, nonempty tag registry data, saved views, nonempty queue-summary buckets, and nine rows with non-null raw payloads.
+The rich fixture source is `/data/cove-shared/oracle-rich-fixture/sandbox`, with its build script and manifest beside it. It is synthetic and copied; it is not personal data. It contains 19 Saves, 6 folders, 14 folder memberships, 5 registry tags, 1 tag group, 4 saved views, 47 pipeline tasks, 3 queue generations, and 3 post relations. It covers nested folders, trashed rows, ingesting/failed/skipped rows, note-shaped rows, a blank-document-shaped row, a three-Save split-post group, nonempty tag registry data, saved views, nonempty queue-summary buckets, and nine rows with non-null raw payloads. The batch-3 enrichment adds deterministic plain/Markdown note content, two note versions plus an ignored non-version file, eleven indexed excerpts across text/image-region/PDF states, a small real PDF whose changed text is extracted, and a small real video whose frame rate is probed.
 
 The requested source `working-sandbox-current` was absent when the fixture was built, so the builder used `working-sandbox-proof` and fingerprinted that source byte-for-byte before and after copying. This fallback is recorded in `/data/cove-shared/oracle-rich-fixture/manifest.json` and `README.txt`.
 
-The compared input was not the live rich fixture directly. It was `/data/cove-shared/oracle-rich-frozen/sandbox`, a copy whose freeze manifest is `/data/cove-shared/oracle-rich-frozen/freeze-manifest.json`. The freeze moved 13 pending/deferred/blocked task `next_run_at` values to 2100-01-01 so upstream Electron would not execute synthetic pipeline tasks while the read-only matrix was captured. Task statuses and queue-summary buckets were preserved. Both implementations were compared against the same frozen working copy, so the comparison is fair, but this transformation must be disclosed with the result.
+The compared input was not the live rich fixture directly. It was `/data/cove-shared/oracle-rich-frozen/sandbox`, a copy whose freeze manifest is `/data/cove-shared/oracle-rich-frozen/freeze-manifest.json`. The freeze moved 13 pending/deferred/blocked task `next_run_at` values to 2100-01-01 so upstream Electron would not execute synthetic pipeline tasks while the read-only matrix was captured. Task statuses and queue-summary buckets were preserved. The later batch-3 enrichment is recorded in the same freeze manifest. Both implementations were compared against the same frozen working copy, so the comparison is fair, but these transformations must be disclosed with the result.
 
 For a preserved fixture, the upstream capture script intentionally does **not** wait for every row to become `complete`: rich fixtures deliberately contain ingesting, failed, skipped, and deleted rows. It waits for rows to become visible and then captures. Freshly seeded fixtures retain the stricter all-complete wait.
 

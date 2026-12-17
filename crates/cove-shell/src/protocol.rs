@@ -1184,7 +1184,9 @@ mod tests {
         let thumb256_path =
             write_cached_thumbnail(&cache, SAVE_ID, &source, version, 256, b"thumb256");
         let old_mtime = UNIX_EPOCH + std::time::Duration::from_secs(1_600_000_000);
-        fs::File::open(&thumb256_path)
+        fs::OpenOptions::new()
+            .write(true)
+            .open(&thumb256_path)
             .unwrap()
             .set_modified(old_mtime)
             .unwrap();
@@ -1307,7 +1309,9 @@ mod tests {
         let file = root.join("photo.png");
         write_file(&file, b"12345678");
         let modified = UNIX_EPOCH + std::time::Duration::new(1_700_000_123, 456_789_000);
-        fs::File::open(&file)
+        fs::OpenOptions::new()
+            .write(true)
+            .open(&file)
             .unwrap()
             .set_modified(modified)
             .unwrap();

@@ -200,6 +200,9 @@ jobs:
       # verify-binaries fails the pack when it is missing.
       - uses: dtolnay/rust-toolchain@stable
         with:
+          # The repository rust-toolchain.toml override pins this exact channel;
+          # installing only "stable" leaves the override without the wasm target.
+          toolchain: 1.100.1
           targets: wasm32-unknown-unknown
 
       - name: Fetch xeet and apply Pond's patches

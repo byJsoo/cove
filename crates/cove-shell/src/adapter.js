@@ -116,11 +116,285 @@
       );
   }
 
-  function query(name, input = {}) {
+  const LIST_DATE_FIELDS = {
+    "folders.list": ["createdAt"],
+    "tags.list": ["createdAt", "lastUsedAt"],
+    "savedViews.list": ["createdAt"],
+  };
+
+  function reviveListDates(name, result) {
+    const fields = LIST_DATE_FIELDS[name];
+    if (!fields || !Array.isArray(result)) return result;
+    for (const row of result) {
+      if (!row || typeof row !== "object") continue;
+      for (const field of fields) {
+        if (typeof row[field] === "number" && Number.isFinite(row[field])) {
+          row[field] = new Date(row[field]);
+        }
+      }
+    }
+    return result;
+  }
+
+  /**
+   * Electron structured-clones task objects whose object literal always owns
+   * `interactive`; background tasks have the key with value undefined. Tauri
+   * JSON cannot carry undefined, so Rust omits the key and the adapter restores
+   * the upstream shape at the renderer boundary. True interactive flags survive
+   * as booleans and are never overwritten.
+   */
+  function restoreWireUndefined(value) {
+    if (Array.isArray(value)) {
+      for (const item of value) restoreWireUndefined(item);
+      return value;
+    }
+    if (!value || typeof value !== "object") return value;
+    for (const item of Object.values(value)) restoreWireUndefined(item);
+    if (
+      typeof value.op === "string" &&
+      typeof value.status === "string" &&
+      typeof value.attempts === "number" &&
+      typeof value.maxAttempts === "number" &&
+      !Object.hasOwn(value, "interactive")
+    ) {
+      value.interactive = undefined;
+    }
+    return value;
+  }
+
+  function ipcError(error) {
+    if (error instanceof Error) return error;
+    return new Error(typeof error === "string" ? error : String(error));
+  }
+
+  function query(name, input) {
     if (!invoke) {
       return Promise.reject(new Error("Tauri invoke is unavailable"));
     }
-    return invoke("pond_query", { name, input });
+    return invoke("pond_query", { name, input }).then(
+      (result) => reviveListDates(name, restoreWireUndefined(result)),
+      (error) => {
+        throw ipcError(error);
+      },
+    );
+  }
+
+  function sleep(ms) {
+    return new Promise((resolve) => {
+      setTimeout(resolve, ms);
+    });
+  }
+
+  function animationFrame() {
+    return new Promise((resolve) => {
+      requestAnimationFrame(() => resolve());
+    });
+  }
+
+  async function animationFrames(count = 2) {
+    for (let index = 0; index < count; index++) await animationFrame();
+  }
+
+  async function benchEvent(name, phase, detail = {}) {
+    if (!invoke) throw new Error("Tauri invoke is unavailable");
+    await invoke("pond_bench_event", { name, phase, detail });
+  }
+
+  async function waitForSelector(selector, ms = 10_000) {
+    const started = performance.now();
+    while (performance.now() - started < ms) {
+      const element = document.querySelector(selector);
+      if (element) return element;
+      await sleep(50);
+    }
+    throw new Error(`waitForSelector ${selector} timed out after ${ms} ms`);
+  }
+
+  function cardSelector(id) {
+    const escaped = window.CSS?.escape ? window.CSS.escape(id) : id;
+    return `[data-library-card][data-save-id="${escaped}"]`;
+  }
+
+  function clickElement(element) {
+    element.scrollIntoView({ block: "nearest", inline: "nearest" });
+    element.focus({ preventScroll: true });
+    const rect = element.getBoundingClientRect();
+    const init = {
+      bubbles: true,
+      cancelable: true,
+      composed: true,
+      clientX: Math.round(rect.left + rect.width / 2),
+      clientY: Math.round(rect.top + rect.height / 2),
+      button: 0,
+    };
+    for (const type of ["mousedown", "mouseup", "click"]) {
+      element.dispatchEvent(new MouseEvent(type, init));
+    }
+    element.focus({ preventScroll: true });
+  }
+
+  function dispatchKey(key) {
+    const target = document.activeElement ?? document.body;
+    const init = {
+      key,
+      code: key,
+      bubbles: true,
+      cancelable: true,
+      composed: true,
+    };
+    target.dispatchEvent(new KeyboardEvent("keydown", init));
+    target.dispatchEvent(new KeyboardEvent("keyup", init));
+  }
+
+  async function selectCard(id) {
+    const option = await waitForSelector(
+      `${cardSelector(id)} [role="option"]`,
+      10_000,
+    );
+    clickElement(option);
+    await waitForSelector(`${cardSelector(id)}[data-selected="true"]`, 5000);
+  }
+
+  function findGridScroller() {
+    let node =
+      document.querySelector("[data-save-collection]")?.parentElement ?? null;
+    while (node) {
+      const overflowY = window.getComputedStyle(node).overflowY;
+      if (["auto", "scroll", "overlay"].includes(overflowY)) return node;
+      node = node.parentElement;
+    }
+    return document.scrollingElement ?? document.documentElement;
+  }
+
+  function dispatchBenchWheel(scroller, deltaY) {
+    const x = Math.round(window.innerWidth / 2);
+    const y = Math.round(window.innerHeight / 2);
+    const target = document.elementFromPoint(x, y) ?? scroller;
+    target.dispatchEvent(
+      new WheelEvent("wheel", {
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+        clientX: x,
+        clientY: y,
+        deltaX: 0,
+        deltaY,
+      }),
+    );
+  }
+
+  /**
+   * Approximates the Electron harness's effective 120 px wheel steps. WebKitGTK
+   * has no equivalent trusted sendInputEvent here, so movement is programmatic
+   * and disclosed. Unlike a renderer-paced sleep(16) loop, the schedule is
+   * wall-clock driven: rendering work must not silently reduce the input dose.
+   */
+  async function browseGrid(ms) {
+    const scroller = findGridScroller();
+    const startTop = scroller.scrollTop;
+    const started = performance.now();
+    const end = started + ms;
+    const tickMs = 16;
+    let turns = 0;
+    let reversals = 0;
+    let maximum = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+    let position = startTop;
+    while (performance.now() < end) {
+      const elapsed = Math.min(ms, performance.now() - started);
+      const dueTurns = Math.floor(elapsed / tickMs) + 1;
+      while (turns < dueTurns) {
+        const phase = Math.floor(turns / 200);
+        const direction = phase % 2 === 0 ? 120 : -120;
+        dispatchBenchWheel(scroller, direction);
+        maximum = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+        position = Math.max(0, Math.min(maximum, position + direction));
+        scroller.scrollTop = position;
+        turns += 1;
+        if (turns % 200 === 0) reversals += 1;
+      }
+      await sleep(1);
+    }
+    return {
+      startTop,
+      endTop: scroller.scrollTop,
+      maximum,
+      clientWidth: scroller.clientWidth,
+      clientHeight: scroller.clientHeight,
+      windowWidth: window.innerWidth,
+      windowHeight: window.innerHeight,
+      scrollHeight: scroller.scrollHeight,
+      steps: turns,
+      reversals,
+    };
+  }
+
+  async function previewCards(count) {
+    const ids = [
+      ...document.querySelectorAll("[data-library-card][data-save-id]"),
+    ]
+      .slice(0, count)
+      .flatMap((element) =>
+        element.dataset.saveId ? [element.dataset.saveId] : [],
+      );
+    if (ids.length === 0) throw new Error("The grid shows no cards to preview");
+    for (const id of ids) {
+      await selectCard(id);
+      dispatchKey("Enter");
+      await waitForSelector("[data-save-details]", 10_000);
+      await sleep(800);
+      dispatchKey("Escape");
+      await waitForSelector(cardSelector(id), 10_000);
+    }
+    return { count: ids.length, ids };
+  }
+
+  async function navigateHome() {
+    emit("onNavigate", "/");
+    await sleep(100);
+    await animationFrames(2);
+  }
+
+  async function benchScenario(name, work) {
+    await benchEvent(name, "start");
+    try {
+      const result = await work();
+      await benchEvent(
+        name,
+        "end",
+        result && typeof result === "object" ? result : {},
+      );
+      return result;
+    } catch (error) {
+      await benchEvent(name, "error", {
+        message: error?.message ?? String(error),
+      }).catch(() => undefined);
+      throw error;
+    }
+  }
+
+  async function runBenchScenarios() {
+    const config = BOOT.bench;
+    await benchEvent("run", "start", {
+      inputTrusted: false,
+      inputMethod:
+        "untrusted DOM mouse/keyboard/wheel events plus programmatic scrollTop movement",
+      settleMs: config.settleMs,
+      windowMs: config.windowMs,
+      previews: config.previews,
+    });
+    await waitForSelector("[data-library-card][data-save-id]", 30_000);
+    await animationFrames(2);
+    await sleep(config.settleMs);
+    await benchScenario("window-open", () => sleep(config.windowMs));
+    await navigateHome();
+    await benchScenario("browsing", () => browseGrid(config.windowMs));
+    await navigateHome();
+    await benchScenario("previews", () => previewCards(config.previews));
+    await benchEvent("window-closed", "skipped", {
+      reason:
+        "cove-shell exits with the last window and has no tray or hide-instead-of-exit benchmark mode",
+    });
+    await benchEvent("run", "end");
   }
 
   const api = {
@@ -231,13 +505,34 @@
     }
   }
 
+  async function runBenchAndReport() {
+    try {
+      await runBenchScenarios();
+    } catch (error) {
+      report("bench-error", error?.stack ?? error?.message ?? error);
+      await benchEvent("run", "error", {
+        message: error?.message ?? String(error),
+      }).catch(() => undefined);
+    }
+    /** The external sampler polls the marker file; do not exit in the same tick as the final boundary. */
+    await sleep(250);
+    await writeBootReport();
+  }
+
   if (BOOT.reportPath) {
-    setTimeout(() => {
+    if (BOOT.bench) {
       // oxlint-disable-next-line typescript/use-unknown-in-catch-callback-variable -- plain JavaScript cannot annotate the rejection as unknown.
-      writeBootReport().catch((error) => {
-        report("boot-report-error", error?.message ?? error);
+      runBenchAndReport().catch((error) => {
+        report("bench-error", error?.message ?? error);
       });
-    }, BOOT.reportMs ?? 12_000);
+    } else {
+      setTimeout(() => {
+        // oxlint-disable-next-line typescript/use-unknown-in-catch-callback-variable -- plain JavaScript cannot annotate the rejection as unknown.
+        writeBootReport().catch((error) => {
+          report("boot-report-error", error?.message ?? error);
+        });
+      }, BOOT.reportMs ?? 12_000);
+    }
   }
 
   Object.defineProperty(window, "pond", { value: api });

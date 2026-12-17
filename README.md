@@ -6,7 +6,7 @@ Cove is not an official Pond release, not a supported migration, and not yet a u
 
 ## Read this first
 
-The working specification is [`docs/tauri-port-spec.md`](docs/tauri-port-spec.md). It records the evidence, null hypothesis, compatibility risks, measurement gates, phased execution plan, and explicit stop conditions. Use [`docs/proof-checklist.md`](docs/proof-checklist.md) for the concise operational map of what must be proven and when review decisions happen. The measured webview evidence is being collected in [`docs/compatibility-matrix.md`](docs/compatibility-matrix.md), the first read-only-slice API boundary is in [`docs/window-pond-inventory.md`](docs/window-pond-inventory.md), the initial upstream Electron performance baseline is in [`docs/electron-baseline.md`](docs/electron-baseline.md), and the first upstream-renderer Tauri boot verdict is in [`docs/upstream-renderer-shell.md`](docs/upstream-renderer-shell.md).
+The working specification is [`docs/tauri-port-spec.md`](docs/tauri-port-spec.md). It records the evidence, null hypothesis, compatibility risks, measurement gates, phased execution plan, and explicit stop conditions. Use [`docs/proof-checklist.md`](docs/proof-checklist.md) for the concise operational map of what must be proven and when review decisions happen. The current focused execution sequence and parallel-lane ownership are in [`docs/execution-plan.md`](docs/execution-plan.md). The end-of-cycle evidence review and current **adapt** decision are in [`docs/vertical-slice-review.md`](docs/vertical-slice-review.md). The measured webview evidence is being collected in [`docs/compatibility-matrix.md`](docs/compatibility-matrix.md), the first read-only-slice API boundary is in [`docs/window-pond-inventory.md`](docs/window-pond-inventory.md), the initial upstream Electron performance baseline is in [`docs/electron-baseline.md`](docs/electron-baseline.md), and the first upstream-renderer Tauri boot verdict is in [`docs/upstream-renderer-shell.md`](docs/upstream-renderer-shell.md).
 
 The important framing is measurement-first:
 
@@ -30,6 +30,7 @@ The repository currently contains:
 - a measured `window.pond` operation inventory for the first read-only vertical slice in [`docs/window-pond-inventory.md`](docs/window-pond-inventory.md);
 - an initial upstream Electron baseline at 100 and 5,000 synthetic image Saves in [`docs/electron-baseline.md`](docs/electron-baseline.md);
 - a standalone Tauri upstream-renderer shell in [`crates/cove-shell`](crates/cove-shell/README.md), with Linux x64 smoke evidence that the unchanged upstream renderer can render the measured image-grid/details slice;
+- renderer-boundary oracle evidence with 49/49 base-matrix and 66/66 rich-matrix normalized scenario parity, plus mixed Linux x64 process-tree measurements, reviewed in [`docs/vertical-slice-review.md`](docs/vertical-slice-review.md);
 - no write-capable Library migration;
 - no feature-parity claim.
 

@@ -9,7 +9,7 @@ import type { QueryInput } from "@shared/query-contracts";
 import { act } from "react";
 import type { ReactElement } from "react";
 import { createRoot } from "react-dom/client";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { normalise } from "@/features/saves";
 import { pool } from "@/features/saves/pool";
 import { bridge } from "@/shared/test/pond-bridge";
@@ -244,7 +244,13 @@ it("asks Pond for groups touching the requested ids", async () => {
       expect(window.pond.query).toHaveBeenCalledWith("saves.findDuplicates", {
         ids: ["keep-a", "keep-b"],
       });
-      expect(document.body.textContent).toContain("keep-a");
+      await vi.waitFor(
+        () =>
+          expect(
+            document.querySelector('[aria-label="Keep keep-a"]'),
+          ).not.toBeNull(),
+        { timeout: 2000, interval: 20 },
+      );
     },
   );
 });

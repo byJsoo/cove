@@ -24,9 +24,10 @@ The evidence and caveats are curated in [`../../docs/upstream-renderer-shell.md`
 
 - Pond Libraries are opened read-only. The SQLite index is opened with `SQLITE_OPEN_READ_ONLY`.
 - `settings.setPrefs` updates only an in-memory overlay for renderer compatibility. It does not write `settings.json`, `global.db`, or the index database.
-- `pond://` is confined to `<library>/items/<save-id>.info/`; encoded path traversal is rejected. It serves existing files only and does not implement upstream on-demand thumbnail generation or the other special upstream protocol hosts.
-- The query plane is intentionally narrow. It is enough for the empty-query image-grid boot and one image details page in the fixture.
-- Structured filter rules, keyword search, manual ordering, pinned Saves, notes scopes, non-`savedAt` query sorts, writes, capture, sync, inference, multiwindow previews, and most product subsystems are not implemented.
+- `pond://` Save media is confined to `<library>/items/<save-id>.info/`; encoded path traversal is rejected. `_meta`, `_excerpts`, and `_video_cache` are read-only Library routes, `_replay` serves only the upstream static asset allowlist, and `_render-card` fails explicitly. Thumbnail query parameters serve existing upstream-compatible cache hits only.
+  Cove does not generate thumbnails or write the cache; misses fall back to the source file, matching upstream's generation-failure fallback but not its write-capable derivative pipeline.
+- The query plane is a read-only subset. It covers the measured boot/details surface plus upstream structured filter compilation for the implemented field/comparator matrix.
+- Keyword search/FTS, manual ordering, random ordering, pinned Saves, extension keyword scope, non-`savedAt` query sorts, writes, capture, sync, inference, multiwindow previews, and most product subsystems are not implemented.
 - Empty placeholder answers are used where the boot only needs a correctly shaped empty surface, such as accounts, canvases, fish, excerpts, notifications, and blank-document applications.
 - Linux WebKitGTK evidence does not imply macOS WKWebView or Windows WebView2 behavior.
 
@@ -97,6 +98,9 @@ Useful measurement arguments:
 - `--offscreen`: park the window far offscreen while still leaving it visible to the windowing system. This is useful for API/boot evidence, not for visual or perceived-performance proof.
 - `--report-path <file>`: ask the injected adapter to write a JSON boot report containing DOM counts, recorded operations, renderer errors, media requests, and IPC transport observations. The app exits after writing.
 - `--report-ms <ms>`: delay before writing the report. The default is 12000 ms.
+- `--bench`: run the injected benchmark scenario automation instead of the fixed-time boot report. It settles, measures window-open idle, browses the grid, opens image previews, writes the report, and exits. It requires `--report-path` so completion is observable outside the shell.
+- `--bench-events-path <file>`: write newline-delimited scenario boundary markers for the external process-tree sampler. It requires `--bench`.
+- `--bench-settle-ms <ms>`, `--bench-window-ms <ms>`, and `--bench-previews <n>`: tune the benchmark timing and preview count. The defaults match the Electron baseline's 20 second settle, 15 second windows, and 12 preview target.
 
 Example evidence run:
 
@@ -112,12 +116,33 @@ DISPLAY=:1 crates/cove-shell/target/debug/cove-shell \
   --report-ms 12000
 ```
 
+## Process-tree benchmark
+
+The additive runner is [`apps/desktop/scripts/benchmark-shell.mjs`](../../apps/desktop/scripts/benchmark-shell.mjs), exposed as:
+
+```bash
+pnpm --filter @pond/desktop bench:shell -- \
+  --sizes=100,5000 \
+  --artifact-dir=/tmp/cove-shell-benchmark \
+  --json=/tmp/cove-shell-benchmark/result.json
+```
+
+Without `--sandbox`, the runner uses the upstream Electron benchmark's `prepare` phase to create each synthetic corpus and deliberately preserves it. `--sandbox=<prepared sandbox>` skips preparation for exactly one `--sizes` value. The runner locates the Library through `metadata.json`, requires the matching `app-data/indexes/<library-id>.db`, passes `global.db` when present, and never deletes the sandbox, profile, logs, boot report, event stream, launch record, or raw process samples.
+
+On Linux the sampler recursively follows the shell's child process tree through `/proc` and sums RSS bytes plus `utime`/`stime` jiffies. Scenario boundaries come from shell-side JSONL markers written before each transition; the runner takes boundary snapshots when it observes those markers and samples memory continuously. `--profile-mode=fresh` uses a newly empty WebKit profile for every measurement, while `--profile-mode=warm` deliberately reuses a stable profile directory (or an explicit `--profile-dir`).
+
+Benchmark input is **not trusted operating-system input**. WebKitGTK does not expose Electron's `sendInputEvent` equivalent to this harness, so browsing uses untrusted DOM wheel notifications plus programmatic `scrollTop` movement and previews use untrusted DOM mouse/keyboard events. The output JSON carries this disclosure. WebKitGTK offscreen throttling behavior is likewise not guaranteed to match the explicitly unthrottled Chromium baseline.
+
+`window-closed` is reported as skipped: cove-shell currently exits when its last window closes and has no tray/resident or hide-instead-of-exit design. Do not compare the small Rust launcher alone with Electron's closed-window resident tree.
+
 ## Implementation map
 
 - `src/main.rs` — CLI, shell state, Tauri window, initialization-script injection, command dispatch, in-memory preferences overlay, operation recording.
 - `src/adapter.js` — pre-renderer `window.pond` compatibility adapter, subscription registry, loud unsupported stubs, renderer error capture, boot-report capture, IPC transport tracing, and the measured `requestIdleCallback` shim.
-- `src/db.rs` — narrow read-only SQLite query plane and upstream wire-shape conversion for the measured boot/details path.
-- `src/protocol.rs` — `cove-app` renderer asset serving and confined `pond` media serving with MIME types and byte ranges.
+- `src/db.rs` — read-only SQLite query plane and upstream wire-shape conversion for the measured boot/details path.
+- `src/db/filters.rs` — upstream structured-filter compiler, value coercion, boolean combinators, and deterministic source/color SQLite functions for the implemented filter field/comparator matrix.
+- `src/oracle.rs` and `src/oracle-renderer.js` — shared-matrix oracle capture without and with the real renderer adapter boundary.
+- `src/protocol.rs` — `cove-app` renderer asset serving and confined `pond` media serving with MIME types, upstream single-range semantics, special host routing, and read-only thumbnail-cache hits.
 - `web/index.html` — placeholder frontend required by Tauri configuration; the shell actually loads the upstream renderer through `cove-app://localhost/`.
 
 ## Interpreting operation timings

@@ -1,13 +1,15 @@
 mod db;
+mod oracle;
 mod protocol;
 
 use db::DbResult;
 use rusqlite::{Connection, OpenFlags};
 use serde_json::{Map, Value, json};
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::time::Instant;
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 
 #[derive(Clone)]
@@ -20,6 +22,15 @@ struct ShellConfig {
     profile_dir: Option<PathBuf>,
     report_path: Option<PathBuf>,
     report_ms: u64,
+    oracle_report: Option<PathBuf>,
+    oracle_renderer_report: Option<PathBuf>,
+    oracle_matrix: Option<PathBuf>,
+    oracle_timeout_ms: u64,
+    bench: bool,
+    bench_events_path: Option<PathBuf>,
+    bench_settle_ms: u64,
+    bench_window_ms: u64,
+    bench_previews: u64,
 }
 
 struct ShellState {
@@ -31,10 +42,11 @@ struct ShellState {
     prefs_overlay: Mutex<Value>,
     operations: Mutex<Vec<Value>>,
     reports: Mutex<Vec<Value>>,
+    bench_events: Mutex<Vec<Value>>,
 }
 
 fn usage() -> &'static str {
-    "usage: cove-shell --library-root <pond library> --index-db <index.db> [--global-db <global.db>] [--renderer-root <out/renderer>] [--profile-dir <dir>] [--offscreen]"
+    "usage: cove-shell --library-root <pond library> --index-db <index.db> [--global-db <global.db>] [--renderer-root <out/renderer>] [--profile-dir <dir>] [--offscreen] [--report-path <file> --report-ms <ms>] [--oracle-report <file> | --oracle-renderer-report <file>] [--oracle-matrix <file>] [--oracle-timeout-ms <ms>] [--bench --bench-events-path <file> --bench-settle-ms <ms> --bench-window-ms <ms> --bench-previews <n>]"
 }
 
 fn parse_args() -> Result<ShellConfig, String> {
@@ -46,12 +58,26 @@ fn parse_args() -> Result<ShellConfig, String> {
     let mut profile_dir = None;
     let mut report_path = None;
     let mut report_ms = 12_000_u64;
+    let mut oracle_report = None;
+    let mut oracle_renderer_report = None;
+    let mut oracle_matrix = None;
+    let mut oracle_timeout_ms = 240_000_u64;
+    let mut bench = false;
+    let mut bench_events_path = None;
+    let mut bench_settle_ms = 20_000_u64;
+    let mut bench_window_ms = 15_000_u64;
+    let mut bench_previews = 12_u64;
     let args = std::env::args().skip(1).collect::<Vec<_>>();
     let mut index = 0;
     while index < args.len() {
         let arg = &args[index];
         if arg == "--offscreen" {
             offscreen = true;
+            index += 1;
+            continue;
+        }
+        if arg == "--bench" {
+            bench = true;
             index += 1;
             continue;
         }
@@ -65,10 +91,34 @@ fn parse_args() -> Result<ShellConfig, String> {
             "--renderer-root" => renderer_root = Some(PathBuf::from(value)),
             "--profile-dir" => profile_dir = Some(PathBuf::from(value)),
             "--report-path" => report_path = Some(PathBuf::from(value)),
+            "--oracle-report" => oracle_report = Some(PathBuf::from(value)),
+            "--oracle-renderer-report" => oracle_renderer_report = Some(PathBuf::from(value)),
+            "--oracle-matrix" => oracle_matrix = Some(PathBuf::from(value)),
+            "--oracle-timeout-ms" => {
+                oracle_timeout_ms = value
+                    .parse::<u64>()
+                    .map_err(|error| format!("invalid --oracle-timeout-ms {value}: {error}"))?
+            }
             "--report-ms" => {
                 report_ms = value
                     .parse::<u64>()
                     .map_err(|error| format!("invalid --report-ms {value}: {error}"))?
+            }
+            "--bench-events-path" => bench_events_path = Some(PathBuf::from(value)),
+            "--bench-settle-ms" => {
+                bench_settle_ms = value
+                    .parse::<u64>()
+                    .map_err(|error| format!("invalid --bench-settle-ms {value}: {error}"))?
+            }
+            "--bench-window-ms" => {
+                bench_window_ms = value
+                    .parse::<u64>()
+                    .map_err(|error| format!("invalid --bench-window-ms {value}: {error}"))?
+            }
+            "--bench-previews" => {
+                bench_previews = value
+                    .parse::<u64>()
+                    .map_err(|error| format!("invalid --bench-previews {value}: {error}"))?
             }
             _ => return Err(format!("unknown argument {arg}\n{}", usage())),
         }
@@ -79,6 +129,27 @@ fn parse_args() -> Result<ShellConfig, String> {
     let renderer_root = renderer_root.unwrap_or_else(|| {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/desktop/out/renderer")
     });
+    if bench_window_ms == 0 {
+        return Err("--bench-window-ms must be greater than zero".into());
+    }
+    if bench_previews == 0 {
+        return Err("--bench-previews must be greater than zero".into());
+    }
+    if bench && report_path.is_none() {
+        return Err("--bench requires --report-path so the automation can finish and exit".into());
+    }
+    if bench_events_path.is_some() && !bench {
+        return Err("--bench-events-path requires --bench".into());
+    }
+    if oracle_report.is_some() && oracle_renderer_report.is_some() {
+        return Err("--oracle-report and --oracle-renderer-report are mutually exclusive".into());
+    }
+    if oracle_matrix.is_some() && oracle_report.is_none() && oracle_renderer_report.is_none() {
+        return Err("--oracle-matrix requires an oracle report mode".into());
+    }
+    if oracle_timeout_ms == 0 {
+        return Err("--oracle-timeout-ms must be greater than zero".into());
+    }
     let canonicalize = |path: PathBuf, label: &str| {
         path.canonicalize()
             .map_err(|error| format!("{label} does not exist at {}: {error}", path.display()))
@@ -89,11 +160,26 @@ fn parse_args() -> Result<ShellConfig, String> {
         global_db: global_db
             .map(|path| canonicalize(path, "global database"))
             .transpose()?,
-        renderer_root: canonicalize(renderer_root, "renderer root")?,
+        renderer_root: if oracle_report.is_some() {
+            renderer_root
+        } else {
+            canonicalize(renderer_root, "renderer root")?
+        },
         offscreen,
         profile_dir,
         report_path,
         report_ms,
+        oracle_report,
+        oracle_renderer_report,
+        oracle_matrix: oracle_matrix
+            .map(|path| canonicalize(path, "oracle scenario matrix"))
+            .transpose()?,
+        oracle_timeout_ms,
+        bench,
+        bench_events_path,
+        bench_settle_ms,
+        bench_window_ms,
+        bench_previews,
     })
 }
 
@@ -131,6 +217,25 @@ fn read_metadata(root: &Path) -> Result<(String, String), String> {
         .unwrap_or(&fallback)
         .to_string();
     Ok((id, name))
+}
+
+fn pond_thumbnail_cache_root(global_db: Option<&Path>, library_id: &str) -> Option<PathBuf> {
+    global_db?
+        .parent()
+        .map(|app_data| app_data.join("pond-cache").join("thumbs").join(library_id))
+}
+
+fn upstream_replay_root(renderer_root: &Path) -> Option<PathBuf> {
+    let mut candidates = Vec::new();
+    if let Some(desktop_root) = renderer_root.parent().and_then(|parent| parent.parent()) {
+        candidates.push(desktop_root.join("resources").join("replay"));
+    }
+    candidates
+        .push(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/desktop/resources/replay"));
+    candidates
+        .into_iter()
+        .filter(|candidate| candidate.join("index.html").is_file())
+        .find_map(|candidate| candidate.canonicalize().ok().or(Some(candidate)))
 }
 
 fn system_locale() -> String {
@@ -204,6 +309,7 @@ impl ShellState {
     fn open(config: ShellConfig) -> Result<Self, String> {
         let (library_id, library_name) = read_metadata(&config.library_root)?;
         let connection = open_readonly(&config.index_db)?;
+        db::filters::register_functions(&connection)?;
         Ok(Self {
             config,
             library_id,
@@ -213,6 +319,7 @@ impl ShellState {
             prefs_overlay: Mutex::new(json!({})),
             operations: Mutex::new(Vec::new()),
             reports: Mutex::new(Vec::new()),
+            bench_events: Mutex::new(Vec::new()),
         })
     }
 
@@ -270,10 +377,12 @@ impl ShellState {
     }
 
     fn library_query_input(&self, input: &Value) -> Value {
-        let mut augmented = input.clone();
-        let Some(object) = augmented.as_object_mut() else {
-            return augmented;
+        let mut augmented = if input.is_object() {
+            input.clone()
+        } else {
+            json!({})
         };
+        let object = augmented.as_object_mut().unwrap();
         let folder_id = input
             .get("orderFolderId")
             .and_then(Value::as_str)
@@ -303,6 +412,33 @@ impl ShellState {
         augmented
     }
 
+    fn sidebar_counts_input(&self, input: &Value) -> Value {
+        let mut augmented = if input.is_object() {
+            input.clone()
+        } else {
+            json!({})
+        };
+        let object = augmented.as_object_mut().unwrap();
+        if object.contains_key("recentIds") {
+            return augmented;
+        }
+        let prefs = self.prefs();
+        let recent_ids = prefs
+            .get("saveRecents")
+            .and_then(|recents| recents.get("entries"))
+            .and_then(Value::as_array)
+            .map(|entries| {
+                entries
+                    .iter()
+                    .filter_map(|entry| entry.get("saveId").and_then(Value::as_str))
+                    .map(str::to_string)
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        object.insert("recentIds".into(), json!(recent_ids));
+        augmented
+    }
+
     fn query_inner(&self, name: &str, input: Value) -> DbResult<Value> {
         match name {
             "library.info" => Ok(json!({
@@ -323,6 +459,7 @@ impl ShellState {
             "saves.listPage"
             | "saves.queryPage"
             | "saves.queryIds"
+            | "saves.queryCount"
             | "saves.getMany"
             | "saves.get"
             | "saves.rawJson"
@@ -335,6 +472,8 @@ impl ShellState {
             | "savedViews.list" => {
                 let input = if matches!(name, "saves.queryPage" | "saves.queryIds") {
                     self.library_query_input(&input)
+                } else if name == "saves.sidebarCounts" {
+                    self.sidebar_counts_input(&input)
                 } else {
                     input
                 };
@@ -345,6 +484,7 @@ impl ShellState {
                         db::saves_query_page(&connection, &input, &self.library_id)
                     }
                     "saves.queryIds" => db::saves_query_ids(&connection, &input, &self.library_id),
+                    "saves.queryCount" => db::saves_query_count(&connection, &input),
                     "saves.getMany" => db::saves_get_many(&connection, &input),
                     "saves.get" => db::saves_get(&connection, &input),
                     "saves.rawJson" => db::saves_raw_json(&connection, &input),
@@ -437,13 +577,28 @@ impl ShellState {
     }
 }
 
+fn renderer_query_error(message: String) -> String {
+    let body = if let Some(message) = message.strip_prefix("library_mismatch: ") {
+        format!("PondError: {message}")
+    } else if let Some(message) = message.strip_prefix("stale_cursor: ") {
+        format!("PondError: {message}")
+    } else if message.starts_with("[\n") {
+        message
+    } else {
+        format!("Error: {message}")
+    };
+    format!("Error invoking remote method 'pond:query': {body}")
+}
+
 #[tauri::command]
 fn pond_query(
     name: String,
     input: Option<Value>,
     state: tauri::State<'_, ShellState>,
 ) -> Result<Value, String> {
-    state.query(&name, input.unwrap_or_else(|| json!({})))
+    state
+        .query(&name, input.unwrap_or_else(|| json!({})))
+        .map_err(renderer_query_error)
 }
 
 #[tauri::command]
@@ -466,6 +621,48 @@ fn pond_report(entry: Value, state: tauri::State<'_, ShellState>) -> Result<(), 
 }
 
 #[tauri::command]
+fn pond_bench_event(
+    name: String,
+    phase: String,
+    detail: Option<Value>,
+    state: tauri::State<'_, ShellState>,
+) -> Result<(), String> {
+    if !state.config.bench {
+        return Err("cove-shell bench mode is not enabled".into());
+    }
+    let wall_clock_ms = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_millis())
+        .unwrap_or(0);
+    let event = json!({
+        "wallClockMs": wall_clock_ms,
+        "monotonicMs": state.started_at.elapsed().as_secs_f64() * 1000.0,
+        "name": name,
+        "phase": phase,
+        "detail": detail.unwrap_or(Value::Null),
+    });
+    {
+        let mut events = state.bench_events.lock().unwrap();
+        if events.len() < 500 {
+            events.push(event.clone());
+        }
+    }
+    if let Some(path) = &state.config.bench_events_path {
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+        }
+        let line = serde_json::to_string(&event).map_err(|error| error.to_string())?;
+        let mut file = fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)
+            .map_err(|error| error.to_string())?;
+        writeln!(file, "{line}").map_err(|error| error.to_string())?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
 fn pond_boot_report(state: tauri::State<'_, ShellState>) -> Result<Value, String> {
     Ok(json!({
         "libraryId": state.library_id,
@@ -475,6 +672,7 @@ fn pond_boot_report(state: tauri::State<'_, ShellState>) -> Result<Value, String
         "profileDir": state.config.profile_dir.as_ref().map(|path| path.display().to_string()),
         "operations": state.operations.lock().unwrap().clone(),
         "reports": state.reports.lock().unwrap().clone(),
+        "benchEvents": state.bench_events.lock().unwrap().clone(),
     }))
 }
 
@@ -491,6 +689,26 @@ fn pond_write_boot_report(
     }
     let text = serde_json::to_string_pretty(&report).map_err(|error| error.to_string())?;
     fs::write(path, text).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn pond_oracle_finish(
+    report: Value,
+    app: tauri::AppHandle,
+    state: tauri::State<'_, ShellState>,
+) -> Result<(), String> {
+    let Some(path) = state.config.oracle_renderer_report.clone() else {
+        return Err("cove-shell renderer oracle mode is not enabled".into());
+    };
+    let code = match oracle::write_renderer_report(&state, &path, &report) {
+        Ok(()) => 0,
+        Err(error) => {
+            eprintln!("cove-shell renderer oracle: {error}");
+            2
+        }
+    };
+    app.exit(code);
+    Ok(())
 }
 
 #[tauri::command]
@@ -512,11 +730,39 @@ fn adapter_script(state: &ShellState) -> String {
         "reportPath": state.config.report_path.as_ref().map(|path| path.display().to_string()),
         "reportMs": state.config.report_ms,
         "exitAfterReport": state.config.report_path.is_some(),
+        "bench": if state.config.bench {
+            json!({
+                "settleMs": state.config.bench_settle_ms,
+                "windowMs": state.config.bench_window_ms,
+                "previews": state.config.bench_previews,
+            })
+        } else {
+            Value::Null
+        },
     });
     include_str!("adapter.js").replace(
         "__COVE_BOOT_CONFIG__",
         &serde_json::to_string(&boot).expect("boot config serializes"),
     )
+}
+
+fn oracle_renderer_script(state: &ShellState, matrix: &Value) -> String {
+    let config = json!({
+        "libraryId": state.library_id,
+        "matrix": matrix,
+        "settleTimeoutMs": 20_000_u64,
+        "settlePollMs": 750_u64,
+        "documentReadyTimeoutMs": 30_000_u64,
+    });
+    include_str!("oracle-renderer.js")
+        .replace(
+            "__COVE_ORACLE_FORMAT__",
+            include_str!("../../../apps/desktop/scripts/oracle/format.cjs"),
+        )
+        .replace(
+            "__COVE_ORACLE_CONFIG__",
+            &serde_json::to_string(&config).expect("oracle renderer config serializes"),
+        )
 }
 
 fn main() {
@@ -534,8 +780,38 @@ fn main() {
             std::process::exit(2);
         }
     };
+    if let Some(report_path) = &state.config.oracle_report {
+        if let Err(error) = oracle::write_report(&state, report_path) {
+            eprintln!("cove-shell oracle: {error}");
+            std::process::exit(2);
+        }
+        return;
+    }
+    let oracle_init_script = if state.config.oracle_renderer_report.is_some() {
+        let matrix = match oracle::load_matrix(state.config.oracle_matrix.as_deref()) {
+            Ok(matrix) => matrix,
+            Err(error) => {
+                eprintln!("cove-shell renderer oracle: {error}");
+                std::process::exit(2);
+            }
+        };
+        let timeout_ms = state.config.oracle_timeout_ms;
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(timeout_ms));
+            eprintln!(
+                "cove-shell renderer oracle timed out after {timeout_ms} ms without a report"
+            );
+            std::process::exit(2);
+        });
+        Some(oracle_renderer_script(&state, &matrix))
+    } else {
+        None
+    };
     let init_script = adapter_script(&state);
     let renderer_root = state.config.renderer_root.clone();
+    let thumbnail_cache_root =
+        pond_thumbnail_cache_root(state.config.global_db.as_deref(), &state.library_id);
+    let replay_root = upstream_replay_root(&state.config.renderer_root);
     let profile_dir = state.config.profile_dir.clone();
     let offscreen = state.config.offscreen;
     tauri::Builder::default()
@@ -548,6 +824,9 @@ fn main() {
                     .inner_size(1440.0, 1000.0)
                     .visible(!offscreen)
                     .initialization_script(init_script.as_str());
+            if let Some(oracle_init_script) = oracle_init_script.as_ref() {
+                builder = builder.initialization_script(oracle_init_script.as_str());
+            }
             if let Some(profile_dir) = profile_dir.as_ref() {
                 fs::create_dir_all(profile_dir)?;
                 builder = builder.data_directory(profile_dir.clone());
@@ -565,14 +844,16 @@ fn main() {
             pond_query,
             pond_method,
             pond_report,
+            pond_bench_event,
             pond_boot_report,
             pond_write_boot_report,
+            pond_oracle_finish,
             pond_exit
         ])
         .register_uri_scheme_protocol("cove-app", move |_context, request| {
             protocol::serve_renderer(&renderer_root, request)
         })
-        .register_uri_scheme_protocol("pond", |context, request| {
+        .register_uri_scheme_protocol("pond", move |context, request| {
             let state = context.app_handle().state::<ShellState>();
             let uri = request.uri().to_string();
             let range = request
@@ -580,10 +861,42 @@ fn main() {
                 .get(http::header::RANGE)
                 .and_then(|value| value.to_str().ok())
                 .map(str::to_owned);
-            let response = protocol::serve_pond_library(&state.config.library_root, request);
+            let pond = protocol::PondProtocol::new(&state.config.library_root)
+                .with_thumbnail_cache_root(thumbnail_cache_root.as_deref())
+                .with_replay_root(replay_root.as_deref());
+            let response = pond.serve(request);
             state.record_media(&uri, response.status().as_u16(), range.as_deref());
             response
         })
         .run(tauri::generate_context!())
         .expect("run the Cove upstream-renderer shell experiment");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::renderer_query_error;
+
+    #[test]
+    fn renderer_errors_match_electron_ipc_wrapping() {
+        assert_eq!(
+            renderer_query_error(
+                "library_mismatch: The active Library changed. Run the search again.".into()
+            ),
+            "Error invoking remote method 'pond:query': PondError: The active Library changed. Run the search again."
+        );
+        assert_eq!(
+            renderer_query_error(
+                "stale_cursor: The sort order changed. Run the search again.".into()
+            ),
+            "Error invoking remote method 'pond:query': PondError: The sort order changed. Run the search again."
+        );
+        assert_eq!(
+            renderer_query_error("[\n  {\n    \"expected\": \"object\"\n  }\n]".into()),
+            "Error invoking remote method 'pond:query': [\n  {\n    \"expected\": \"object\"\n  }\n]"
+        );
+        assert_eq!(
+            renderer_query_error("unknown query: example".into()),
+            "Error invoking remote method 'pond:query': Error: unknown query: example"
+        );
+    }
 }

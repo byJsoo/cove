@@ -49,8 +49,8 @@ jobs:
           cargo run -p cove-harness --locked -- bench "$RUNNER_TEMP/cove-library" --iterations 3
 
   macos:
-    name: check+probes (xcode-27)
-    runs-on: xcode-27
+    name: check+probes (macos-latest)
+    runs-on: macos-latest
 
     steps:
       - uses: actions/checkout@v6

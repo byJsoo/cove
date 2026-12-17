@@ -1,4 +1,5 @@
 mod db;
+mod oracle;
 mod protocol;
 
 use db::DbResult;
@@ -21,6 +22,7 @@ struct ShellConfig {
     profile_dir: Option<PathBuf>,
     report_path: Option<PathBuf>,
     report_ms: u64,
+    oracle_report: Option<PathBuf>,
     bench: bool,
     bench_events_path: Option<PathBuf>,
     bench_settle_ms: u64,
@@ -41,7 +43,7 @@ struct ShellState {
 }
 
 fn usage() -> &'static str {
-    "usage: cove-shell --library-root <pond library> --index-db <index.db> [--global-db <global.db>] [--renderer-root <out/renderer>] [--profile-dir <dir>] [--offscreen] [--report-path <file> --report-ms <ms>] [--bench --bench-events-path <file> --bench-settle-ms <ms> --bench-window-ms <ms> --bench-previews <n>]"
+    "usage: cove-shell --library-root <pond library> --index-db <index.db> [--global-db <global.db>] [--renderer-root <out/renderer>] [--profile-dir <dir>] [--offscreen] [--report-path <file> --report-ms <ms>] [--oracle-report <file>] [--bench --bench-events-path <file> --bench-settle-ms <ms> --bench-window-ms <ms> --bench-previews <n>]"
 }
 
 fn parse_args() -> Result<ShellConfig, String> {
@@ -53,6 +55,7 @@ fn parse_args() -> Result<ShellConfig, String> {
     let mut profile_dir = None;
     let mut report_path = None;
     let mut report_ms = 12_000_u64;
+    let mut oracle_report = None;
     let mut bench = false;
     let mut bench_events_path = None;
     let mut bench_settle_ms = 20_000_u64;
@@ -82,6 +85,7 @@ fn parse_args() -> Result<ShellConfig, String> {
             "--renderer-root" => renderer_root = Some(PathBuf::from(value)),
             "--profile-dir" => profile_dir = Some(PathBuf::from(value)),
             "--report-path" => report_path = Some(PathBuf::from(value)),
+            "--oracle-report" => oracle_report = Some(PathBuf::from(value)),
             "--report-ms" => {
                 report_ms = value
                     .parse::<u64>()
@@ -134,11 +138,16 @@ fn parse_args() -> Result<ShellConfig, String> {
         global_db: global_db
             .map(|path| canonicalize(path, "global database"))
             .transpose()?,
-        renderer_root: canonicalize(renderer_root, "renderer root")?,
+        renderer_root: if oracle_report.is_some() {
+            renderer_root
+        } else {
+            canonicalize(renderer_root, "renderer root")?
+        },
         offscreen,
         profile_dir,
         report_path,
         report_ms,
+        oracle_report,
         bench,
         bench_events_path,
         bench_settle_ms,
@@ -704,6 +713,13 @@ fn main() {
             std::process::exit(2);
         }
     };
+    if let Some(report_path) = &state.config.oracle_report {
+        if let Err(error) = oracle::write_report(&state, report_path) {
+            eprintln!("cove-shell oracle: {error}");
+            std::process::exit(2);
+        }
+        return;
+    }
     let init_script = adapter_script(&state);
     let renderer_root = state.config.renderer_root.clone();
     let thumbnail_cache_root =

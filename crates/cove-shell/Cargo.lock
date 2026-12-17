@@ -384,6 +384,7 @@ dependencies = [
  "sha1",
  "tauri",
  "tauri-build",
+ "time",
  "url",
 ]
 

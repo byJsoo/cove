@@ -1,0 +1,483 @@
+(() => {
+  const CARD_SELECTOR = "[data-library-card][data-save-id]";
+  const INPUT_METHOD =
+    "untrusted DOM mouse/keyboard/wheel events plus programmatic scrollTop movement";
+  const INPUT_EVENT_TYPES = [
+    "wheel",
+    "keydown",
+    "keyup",
+    "mousedown",
+    "mouseup",
+    "mousemove",
+    "click",
+  ];
+
+  function roundMs(value) {
+    return Math.round(value * 10) / 10;
+  }
+
+  function sleep(ms) {
+    return new Promise((resolve) => {
+      setTimeout(resolve, ms);
+    });
+  }
+
+  function animationFrame() {
+    return new Promise((resolve) => {
+      requestAnimationFrame(() => resolve());
+    });
+  }
+
+  async function animationFrames(count = 2) {
+    for (let index = 0; index < count; index++) await animationFrame();
+  }
+
+  async function waitForSelector(selector, ms = 10_000) {
+    const started = performance.now();
+    while (performance.now() - started < ms) {
+      const element = document.querySelector(selector);
+      if (element) return element;
+      await sleep(50);
+    }
+    throw new Error(`waitForSelector ${selector} timed out after ${ms} ms`);
+  }
+
+  function cardSelector(id) {
+    const escaped = window.CSS?.escape ? window.CSS.escape(id) : id;
+    return `[data-library-card][data-save-id="${escaped}"]`;
+  }
+
+  function clickElement(element) {
+    element.scrollIntoView({ block: "nearest", inline: "nearest" });
+    element.focus({ preventScroll: true });
+    const rect = element.getBoundingClientRect();
+    const init = {
+      bubbles: true,
+      cancelable: true,
+      composed: true,
+      clientX: Math.round(rect.left + rect.width / 2),
+      clientY: Math.round(rect.top + rect.height / 2),
+      button: 0,
+    };
+    for (const type of ["mousedown", "mouseup", "click"]) {
+      element.dispatchEvent(new MouseEvent(type, init));
+    }
+    element.focus({ preventScroll: true });
+  }
+
+  function dispatchKey(key) {
+    const target = document.activeElement ?? document.body;
+    const init = {
+      key,
+      code: key,
+      bubbles: true,
+      cancelable: true,
+      composed: true,
+    };
+    target.dispatchEvent(new KeyboardEvent("keydown", init));
+    target.dispatchEvent(new KeyboardEvent("keyup", init));
+  }
+
+  async function selectCard(id) {
+    const option = await waitForSelector(
+      `${cardSelector(id)} [role="option"]`,
+      10_000,
+    );
+    clickElement(option);
+    await waitForSelector(`${cardSelector(id)}[data-selected="true"]`, 5000);
+  }
+
+  function findGridScroller() {
+    let node =
+      document.querySelector("[data-save-collection]")?.parentElement ?? null;
+    while (node) {
+      const overflowY = window.getComputedStyle(node).overflowY;
+      if (["auto", "scroll", "overlay"].includes(overflowY)) return node;
+      node = node.parentElement;
+    }
+    return document.scrollingElement ?? document.documentElement;
+  }
+
+  function dispatchBenchWheel(scroller, deltaY) {
+    const x = Math.round(window.innerWidth / 2);
+    const y = Math.round(window.innerHeight / 2);
+    const target = document.elementFromPoint(x, y) ?? scroller;
+    target.dispatchEvent(
+      new WheelEvent("wheel", {
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+        clientX: x,
+        clientY: y,
+        deltaX: 0,
+        deltaY,
+      }),
+    );
+  }
+
+  function scrollerSnapshot(scroller) {
+    if (!scroller) return null;
+    return {
+      top: scroller.scrollTop,
+      maximum: Math.max(0, scroller.scrollHeight - scroller.clientHeight),
+      clientWidth: scroller.clientWidth,
+      clientHeight: scroller.clientHeight,
+      windowWidth: window.innerWidth,
+      windowHeight: window.innerHeight,
+      scrollHeight: scroller.scrollHeight,
+    };
+  }
+
+  function emptyEventCounts() {
+    return {
+      total: 0,
+      wheel: 0,
+      key: 0,
+      mouse: 0,
+      keydown: 0,
+      keyup: 0,
+      mousedown: 0,
+      mouseup: 0,
+      mousemove: 0,
+      click: 0,
+    };
+  }
+
+  function addInputEvent(counts, type) {
+    counts.total += 1;
+    if (Object.hasOwn(counts, type)) counts[type] += 1;
+    if (type === "keydown" || type === "keyup") counts.key += 1;
+    if (
+      type === "mousedown" ||
+      type === "mouseup" ||
+      type === "mousemove" ||
+      type === "click"
+    ) {
+      counts.mouse += 1;
+    }
+  }
+
+  function startInputProbe(options = {}) {
+    const scroller = options.scroller ?? findGridScroller();
+    const events = emptyEventCounts();
+    const trusted = emptyEventCounts();
+    const untrusted = emptyEventCounts();
+    const deltaY = {
+      count: 0,
+      trustedCount: 0,
+      total: 0,
+      absTotal: 0,
+      positive: 0,
+      negative: 0,
+    };
+    const initial = scrollerSnapshot(scroller);
+    const scroll = {
+      events: 0,
+      startTop: initial?.top ?? null,
+      endTop: initial?.top ?? null,
+      minTop: initial?.top ?? null,
+      maxTop: initial?.top ?? null,
+      movement: 0,
+      maximum: initial?.maximum ?? null,
+      clientWidth: initial?.clientWidth ?? null,
+      clientHeight: initial?.clientHeight ?? null,
+      windowWidth: initial?.windowWidth ?? null,
+      windowHeight: initial?.windowHeight ?? null,
+      scrollHeight: initial?.scrollHeight ?? null,
+    };
+    let lastTop = initial?.top ?? null;
+    let stopped = false;
+    let finalReport = null;
+
+    const listener = (event) => {
+      if (stopped) return;
+      addInputEvent(events, event.type);
+      addInputEvent(event.isTrusted ? trusted : untrusted, event.type);
+      if (event.type !== "wheel") return;
+      const amount = event.deltaY ?? 0;
+      deltaY.count += 1;
+      if (event.isTrusted) deltaY.trustedCount += 1;
+      deltaY.total += amount;
+      deltaY.absTotal += Math.abs(amount);
+      if (amount > 0) deltaY.positive += amount;
+      if (amount < 0) deltaY.negative += amount;
+    };
+
+    const sampleScroll = () => {
+      if (!scroller) return;
+      const top = scroller.scrollTop;
+      if (lastTop !== null && top !== lastTop) {
+        scroll.movement += Math.abs(top - lastTop);
+      }
+      scroll.endTop = top;
+      scroll.minTop =
+        scroll.minTop === null ? top : Math.min(scroll.minTop, top);
+      scroll.maxTop =
+        scroll.maxTop === null ? top : Math.max(scroll.maxTop, top);
+      lastTop = top;
+    };
+
+    const scrollListener = () => {
+      if (stopped) return;
+      scroll.events += 1;
+      sampleScroll();
+    };
+
+    for (const type of INPUT_EVENT_TYPES) {
+      window.addEventListener(type, listener, {
+        capture: true,
+        passive: true,
+      });
+    }
+    scroller?.addEventListener("scroll", scrollListener, { passive: true });
+
+    return {
+      stop() {
+        if (finalReport) return finalReport;
+        stopped = true;
+        for (const type of INPUT_EVENT_TYPES) {
+          window.removeEventListener(type, listener, true);
+        }
+        scroller?.removeEventListener("scroll", scrollListener);
+        sampleScroll();
+        const end = scrollerSnapshot(scroller);
+        if (end) {
+          scroll.maximum = end.maximum;
+          scroll.clientWidth = end.clientWidth;
+          scroll.clientHeight = end.clientHeight;
+          scroll.windowWidth = end.windowWidth;
+          scroll.windowHeight = end.windowHeight;
+          scroll.scrollHeight = end.scrollHeight;
+        }
+        finalReport = {
+          events,
+          trusted,
+          untrusted,
+          deltaY,
+          scroll,
+        };
+        return finalReport;
+      },
+    };
+  }
+
+  function percentile(sorted, percent) {
+    if (sorted.length === 0) return null;
+    const index = Math.max(
+      0,
+      Math.min(
+        sorted.length - 1,
+        Math.ceil((percent / 100) * sorted.length) - 1,
+      ),
+    );
+    return sorted[index];
+  }
+
+  function summarizeFrameIntervals(intervals) {
+    const sorted = [...intervals].sort((left, right) => left - right);
+    const total = intervals.reduce((sum, value) => sum + value, 0);
+    return {
+      count: intervals.length,
+      meanMs: intervals.length ? roundMs(total / intervals.length) : null,
+      p50Ms: percentile(sorted, 50),
+      p95Ms: percentile(sorted, 95),
+      p99Ms: percentile(sorted, 99),
+      maxMs: sorted.length ? sorted.at(-1) : null,
+      gapsOver32Ms: intervals.filter((value) => value > 32).length,
+      gapsOver50Ms: intervals.filter((value) => value > 50).length,
+    };
+  }
+
+  function startFrameStats() {
+    const intervals = [];
+    let active = true;
+    let last = null;
+    let finalReport = null;
+    const tick = (now) => {
+      if (!active) return;
+      if (last !== null) intervals.push(now - last);
+      last = now;
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+    return {
+      stop() {
+        if (finalReport) return finalReport;
+        active = false;
+        finalReport = summarizeFrameIntervals(intervals);
+        return finalReport;
+      },
+    };
+  }
+
+  function thumbnailReport() {
+    const cards = [...document.querySelectorAll("[data-library-card]")];
+    const report = {
+      cards: cards.length,
+      images: 0,
+      cardsWithoutImages: 0,
+      incomplete: 0,
+      naturalWidthZero: 0,
+      blankOrIncomplete: 0,
+    };
+    for (const card of cards) {
+      const images = [...card.querySelectorAll("img")];
+      if (images.length === 0) report.cardsWithoutImages += 1;
+      for (const image of images) {
+        report.images += 1;
+        const incomplete = !image.complete;
+        const zeroWidth = image.naturalWidth === 0;
+        if (incomplete) report.incomplete += 1;
+        if (zeroWidth) report.naturalWidthZero += 1;
+        if (incomplete || zeroWidth) report.blankOrIncomplete += 1;
+      }
+    }
+    return report;
+  }
+
+  async function browseGrid(ms, options = {}) {
+    const scroller = options.scroller ?? findGridScroller();
+    const startTop = scroller.scrollTop;
+    const started = performance.now();
+    const end = started + ms;
+    const tickMs = 16;
+    let turns = 0;
+    let reversals = 0;
+    let maximum = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+    let position = startTop;
+    let scrollMovement = 0;
+    while (performance.now() < end) {
+      const elapsed = Math.min(ms, performance.now() - started);
+      const dueTurns = Math.floor(elapsed / tickMs) + 1;
+      while (turns < dueTurns) {
+        const phase = Math.floor(turns / 200);
+        const direction = phase % 2 === 0 ? 120 : -120;
+        dispatchBenchWheel(scroller, direction);
+        maximum = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+        const nextPosition = Math.max(
+          0,
+          Math.min(maximum, position + direction),
+        );
+        scrollMovement += Math.abs(nextPosition - position);
+        position = nextPosition;
+        scroller.scrollTop = position;
+        turns += 1;
+        if (turns % 200 === 0) reversals += 1;
+      }
+      await sleep(1);
+    }
+    return {
+      startTop,
+      endTop: scroller.scrollTop,
+      maximum,
+      clientWidth: scroller.clientWidth,
+      clientHeight: scroller.clientHeight,
+      windowWidth: window.innerWidth,
+      windowHeight: window.innerHeight,
+      scrollHeight: scroller.scrollHeight,
+      steps: turns,
+      events: turns,
+      reversals,
+      scrollMovement,
+    };
+  }
+
+  async function browseGridWithTelemetry(ms) {
+    const scroller = findGridScroller();
+    const inputProbe = startInputProbe({ scroller });
+    const frameStats = startFrameStats();
+    try {
+      const result = await browseGrid(ms, { scroller });
+      return {
+        ...result,
+        inputProbe: inputProbe.stop(),
+        frameStats: frameStats.stop(),
+        thumbnails: thumbnailReport(),
+      };
+    } catch (error) {
+      inputProbe.stop();
+      frameStats.stop();
+      throw error;
+    }
+  }
+
+  async function previewCards(count) {
+    const ids = [...document.querySelectorAll(CARD_SELECTOR)]
+      .slice(0, count)
+      .flatMap((element) =>
+        element.dataset.saveId ? [element.dataset.saveId] : [],
+      );
+    if (ids.length === 0) throw new Error("The grid shows no cards to preview");
+    for (const id of ids) {
+      await selectCard(id);
+      dispatchKey("Enter");
+      await waitForSelector("[data-save-details]", 10_000);
+      await sleep(800);
+      dispatchKey("Escape");
+      await waitForSelector(cardSelector(id), 10_000);
+    }
+    return { count: ids.length, ids };
+  }
+
+  function observeFirstCard(options = {}) {
+    const timeoutMs = options.timeoutMs ?? 30_000;
+    return new Promise((resolve, reject) => {
+      let observer = null;
+      const timer = setTimeout(() => {
+        observer?.disconnect();
+        reject(
+          new Error(
+            `first Library card was not observed within ${timeoutMs} ms`,
+          ),
+        );
+      }, timeoutMs);
+      const finish = (alreadyPresent) => {
+        clearTimeout(timer);
+        observer?.disconnect();
+        resolve({
+          atMs: roundMs(performance.now()),
+          timeOrigin: performance.timeOrigin ?? null,
+          alreadyPresent,
+        });
+      };
+      if (document.querySelector(CARD_SELECTOR)) {
+        finish(true);
+        return;
+      }
+      observer = new MutationObserver(() => {
+        if (document.querySelector(CARD_SELECTOR)) finish(false);
+      });
+      observer.observe(document, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ["data-save-id"],
+      });
+    });
+  }
+
+  Object.defineProperty(window, "__pondBenchInput", {
+    configurable: true,
+    value: {
+      inputMode: "untrusted",
+      inputMethod: INPUT_METHOD,
+      sleep,
+      animationFrame,
+      animationFrames,
+      waitForSelector,
+      cardSelector,
+      clickElement,
+      dispatchKey,
+      selectCard,
+      findGridScroller,
+      dispatchBenchWheel,
+      browseGrid,
+      browseGridWithTelemetry,
+      previewCards,
+      startInputProbe,
+      startFrameStats,
+      thumbnailReport,
+      observeFirstCard,
+    },
+  });
+})();

@@ -740,9 +740,14 @@ fn adapter_script(state: &ShellState) -> String {
             Value::Null
         },
     });
-    include_str!("adapter.js").replace(
+    let adapter = include_str!("adapter.js").replace(
         "__COVE_BOOT_CONFIG__",
         &serde_json::to_string(&boot).expect("boot config serializes"),
+    );
+    format!(
+        "{}\n{}",
+        include_str!("../../../apps/desktop/scripts/bench-input.js"),
+        adapter
     )
 }
 

@@ -10,8 +10,8 @@ The harness has these pieces:
 
 | Piece | Path | Role |
 | --- | --- | --- |
-| Shared base scenario matrix | [`apps/desktop/scripts/oracle/scenario-matrix.json`](../apps/desktop/scripts/oracle/scenario-matrix.json) | Canonical six-Save scenario IDs, operations, static inputs, dynamic references, volatile-field declarations, and unordered-array declarations; 66 scenarios total. |
-| Rich scenario matrix | [`apps/desktop/scripts/oracle/scenario-matrix-rich.json`](../apps/desktop/scripts/oracle/scenario-matrix-rich.json) | The base scenarios plus structured-filter and rich-fixture coverage; 83 scenarios total. |
+| Shared base scenario matrix | [`apps/desktop/scripts/oracle/scenario-matrix.json`](../apps/desktop/scripts/oracle/scenario-matrix.json) | Canonical six-Save scenario IDs, operations, static inputs, dynamic references, volatile-field declarations, and unordered-array declarations; 73 scenarios total. |
+| Rich scenario matrix | [`apps/desktop/scripts/oracle/scenario-matrix-rich.json`](../apps/desktop/scripts/oracle/scenario-matrix-rich.json) | The base scenarios plus structured-filter and rich-fixture coverage; 92 scenarios total. |
 | Upstream capture | [`apps/desktop/scripts/oracle-window-pond.cjs`](../apps/desktop/scripts/oracle-window-pond.cjs) | Boots the unchanged upstream Electron app and invokes every scenario through `window.pond.query`. |
 | Cove capture | [`crates/cove-shell/src/oracle.rs`](../crates/cove-shell/src/oracle.rs) | Runs the same matrix through the real Rust query implementation and exits before creating a Tauri window. |
 | Cove renderer capture | [`crates/cove-shell/src/oracle-renderer.js`](../crates/cove-shell/src/oracle-renderer.js) | Boots the Tauri shell with the upstream renderer and runs the same matrix through the real `window.pond.query` adapter path. |
@@ -45,11 +45,13 @@ The base matrix currently covers:
 - `saves.listPage`, including absent/empty input, null and invalid cursor shapes, keyset page chaining, and limit clamping;
 - `saves.queryPage` and `saves.queryIds`, including ascending/descending saved-at order, keyset page chaining, cursor validation, Library mismatch errors, folder/save/untagged/uncategorized/source/saved-since scopes;
 - `saves.getMany`, `saves.get`, and `saves.rawJson`, including missing and empty IDs;
+- `settings.get` and `library.recent` shell state;
+- `saves.filePath` primary-file resolution plus auxiliary, out-of-range, missing-Save, and empty-ID failures;
 - `saves.sidebarCounts`, `queue.summary`, `folders.list`, `folders.memberships`, `folders.metadata.get`, `folders.previews`, `folders.downloading`, `folders.summaries`, `tags.list`, `tagGroups.list`, `savedViews.list`, plus the `saves.list`, `saves.query`, `saves.searchFts`, `saves.splitPosts`, `saves.listBlankDocuments`, and `saves.mentionedBy` surfaces.
 
-The rich matrix repeats those scenarios and adds coverage for structured filters, nonempty registry/task/post data, note-shaped Saves, blank-document-shaped rows, split posts, fixed-date ranges, canonical source identity, folder scope, color-near matching, aspect ratios, rating coercion, format filters, unsupported-comparator failure, non-null raw JSON payload preservation, rich `saves.get`, and rich sidebar/queue/tag/folder/view read surfaces.
+The rich matrix repeats those scenarios and adds coverage for structured filters, nonempty registry/task/post data, note-shaped Saves, blank-document-shaped rows, split posts, fixed-date ranges, canonical source identity, folder scope, color-near matching, aspect ratios, rating coercion, format filters, unsupported-comparator failure, no-files and missing-file `saves.filePath` failures, non-null raw JSON payload preservation, rich `saves.get`, and rich sidebar/queue/tag/folder/view read surfaces.
 
-Structured filters, standalone keyword/FTS search, generalized ordered-ID queries, split-post reads, folder metadata/preview/summary reads, tag-group reads, and mention reads are implemented in Cove Shell for the captured matrix. `queryPage`/`queryIds` keyword scopes, manual ordering, random ordering, pinned Saves, and non-`savedAt` query-page sorts remain outside the implemented slice. The base six-Save fixture still has null `raw_json`/`raw_slim` on every Save; the rich fixture is the raw-payload fixture.
+Structured filters, standalone keyword/FTS search, generalized ordered-ID queries, split-post reads, folder metadata/preview/summary reads, tag-group reads, mention reads, application settings state, recent-Library state, and Save file-path resolution are implemented in Cove Shell for the captured matrix. `queryPage`/`queryIds` keyword scopes, manual ordering, random ordering, pinned Saves, and non-`savedAt` query-page sorts remain outside the implemented slice. The base six-Save fixture still has null `raw_json`/`raw_slim` on every Save; the rich fixture is the raw-payload fixture.
 
 ## Artifact encoding
 
@@ -68,7 +70,8 @@ The comparator always reports exact semantic JSON diffs first. Object key order 
 
 - `saves.queryPage.output.revision` and `saves.queryIds.output.revision` are volatile because `revision` is SQLite `total_changes()` on each process's own connection;
 - `saves.sidebarCounts.output.recentlyAdded` is volatile because it depends on wall-clock query time;
-- `library.info.output.path` is volatile because it is machine-local.
+- `library.info.output.path` is volatile because it is machine-local;
+- `settings.get.output.libraryRoot`, the first `library.recent` output path, and `saves.filePath.output.path` are volatile because they are machine-local absolute paths.
 
 Unordered APIs are reported separately rather than silently treated as ordered:
 
@@ -82,19 +85,19 @@ For those operations the report distinguishes an order-only exact mismatch from 
 
 The current captured evidence is stronger than the original smoke matrix but still has explicit boundaries:
 
-- Base six-Save renderer-boundary matrix: 66 scenarios, 48 exact matches, 18 exact differences, **66/66 normalized matches and 0 normalized differences**. Every exact-only difference is the declared volatile `output.revision` field.
-- Rich frozen-fixture renderer-boundary matrix: 83 scenarios, 51 exact matches, 32 exact differences, **83/83 normalized matches and 0 normalized differences**. Every exact-only difference is the declared volatile `output.revision` field.
+- Base six-Save renderer-boundary matrix: 73 scenarios, 55 exact matches, 18 exact differences, **73/73 normalized matches and 0 normalized differences**. Every exact-only difference is the declared volatile `output.revision` field.
+- Rich frozen-fixture renderer-boundary matrix: 92 scenarios, 60 exact matches, 32 exact differences, **92/92 normalized matches and 0 normalized differences**. Every exact-only difference is the declared volatile `output.revision` field.
 - `revision` is SQLite `total_changes()` on each process's own connection. Upstream Electron can write during maintenance, while Cove opens the index read-only and normally reports `0`. This field is therefore volatile in the comparator; normalized parity is strong evidence, not a claim that the two database connections literally observe the same mutation counter.
-- The rich upstream artifact recorded 78 successful scenarios and 5 intentional error scenarios, with no dynamic-reference resolution errors. The Cove renderer artifact matches that outcome distribution after normalization.
+- The base upstream artifact recorded 69 successful scenarios and 4 intentional error scenarios; the rich upstream artifact recorded 87 successful scenarios and 5 intentional error scenarios. Neither had dynamic-reference resolution errors. The Cove renderer artifacts match those outcome distributions after normalization.
 
 Current raw artifacts on the measurement machine:
 
-- Base upstream capture: `/data/cove-shared/bench-artifacts/oracle-reads-20261217-r3/upstream.json`
-- Base Cove renderer capture: `/data/cove-shared/bench-artifacts/oracle-reads-20261217-r3/cove-renderer.json`
-- Base diff: `/data/cove-shared/bench-artifacts/oracle-reads-20261217-r3/diff-renderer.json`
-- Rich upstream capture: `/data/cove-shared/bench-artifacts/oracle-rich-reads-20261217-r1/upstream.json`
-- Rich Cove renderer capture: `/data/cove-shared/bench-artifacts/oracle-rich-reads-20261217-r1/cove-renderer.json`
-- Rich diff: `/data/cove-shared/bench-artifacts/oracle-rich-reads-20261217-r1/diff-renderer.json`
+- Base upstream capture: `/data/cove-shared/bench-artifacts/oracle-reads-20261217-r4/upstream.json`
+- Base Cove renderer capture: `/data/cove-shared/bench-artifacts/oracle-reads-20261217-r4/cove-renderer.json`
+- Base diff: `/data/cove-shared/bench-artifacts/oracle-reads-20261217-r4/diff-renderer.json`
+- Rich upstream capture: `/data/cove-shared/bench-artifacts/oracle-rich-reads-20261217-r2/upstream.json`
+- Rich Cove renderer capture: `/data/cove-shared/bench-artifacts/oracle-rich-reads-20261217-r2/cove-renderer.json`
+- Rich diff: `/data/cove-shared/bench-artifacts/oracle-rich-reads-20261217-r2/diff-renderer.json`
 
 Two renderer-boundary behaviors were discovered only because the matrix runs through the real adapter:
 

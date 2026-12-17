@@ -54,7 +54,7 @@ Explicitly out of scope for this cycle:
 | --- | --- | --- |
 | M0. Control plane | This document, consolidated context, cleaned workspace, parallel-lane ownership | Complete |
 | M1. Oracle harness | Upstream capture script, Cove oracle mode, comparator, raw artifacts | Complete |
-| M2. Core query parity | 49/49 base and 66/66 rich normalized scenario parity through the renderer boundary | Complete for the implemented read/query slice |
+| M2. Core query parity | 73/73 base and 92/92 rich normalized scenario parity through the renderer boundary | Complete for the implemented read/query slice |
 | M3. Benchmark harness | Shell process-tree sampler and scenario driver comparable to the Electron baseline | Complete |
 | M4. Benchmark evidence | Three fresh-profile shell runs at 100 and 5,000 Saves against the prepared corpora | Complete with input-method caveats |
 | M5. Query expansion | Structured filter implementation and rich-matrix coverage | Complete for structured filters; keyword/ordering/pins remain open |

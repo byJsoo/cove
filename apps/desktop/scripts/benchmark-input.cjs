@@ -94,6 +94,9 @@ function browsingInputWarnings(detail = {}, options = {}) {
       "the grid was scrollable but the browsing input produced no commanded scroll movement",
     );
   }
+  if (detail.paginationWarmup?.complete === false) {
+    warnings.push("grid pagination did not finish warming before browsing");
+  }
   if (detail.geometry?.stable === false) {
     warnings.push(
       "grid geometry and rendered-card image state did not stabilize before browsing",

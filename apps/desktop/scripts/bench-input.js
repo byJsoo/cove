@@ -421,6 +421,60 @@
     };
   }
 
+  /**
+   * Scrolls the virtual grid through its lazy result pages before measurement.
+   * The measured pass then starts from the same fully materialized scroll extent in every shell.
+   */
+  async function warmGridPagination(options = {}) {
+    const scroller = options.scroller ?? findGridScroller();
+    const stableMs = options.stableMs ?? 1000;
+    const timeoutMs = options.timeoutMs ?? 60_000;
+    const sampleMs = options.sampleMs ?? 100;
+    const started = performance.now();
+    const start = gridGeometryReport(scroller);
+    const priorScrollBehavior = scroller.style.scrollBehavior;
+    scroller.style.scrollBehavior = "auto";
+    let jumps = 0;
+    let extentChanges = 0;
+    let lastExtent = null;
+    let stableSince = started;
+    let latest = start;
+    let complete = false;
+    try {
+      while (performance.now() - started < timeoutMs) {
+        latest = gridGeometryReport(scroller);
+        scroller.scrollTop = latest.maximum;
+        jumps += 1;
+        await sleep(sampleMs);
+        latest = gridGeometryReport(scroller);
+        const extent = `${latest.maximum}:${latest.scrollHeight}`;
+        const now = performance.now();
+        if (extent !== lastExtent) {
+          if (lastExtent !== null) extentChanges += 1;
+          lastExtent = extent;
+          stableSince = now;
+        } else if (now - stableSince >= stableMs) {
+          complete = true;
+          break;
+        }
+      }
+      scroller.scrollTop = 0;
+      await animationFrames(2);
+    } finally {
+      scroller.style.scrollBehavior = priorScrollBehavior;
+    }
+    return {
+      complete,
+      timedOut: !complete,
+      elapsedMs: roundMs(performance.now() - started),
+      stableMs,
+      jumps,
+      extentChanges,
+      start,
+      end: latest,
+    };
+  }
+
   async function browseGrid(ms, options = {}) {
     const scroller = options.scroller ?? findGridScroller();
     const startTop = scroller.scrollTop;
@@ -441,6 +495,9 @@
       capture: true,
       passive: false,
     });
+    /** CSS `scroll-behavior: smooth` otherwise turns each command into a timed animation whose unfinished tail depends on the engine. */
+    const priorScrollBehavior = scroller.style.scrollBehavior;
+    scroller.style.scrollBehavior = "auto";
     try {
       while (performance.now() < end) {
         const elapsed = Math.min(ms, performance.now() - started);
@@ -462,6 +519,7 @@
         await sleep(1);
       }
     } finally {
+      scroller.style.scrollBehavior = priorScrollBehavior;
       window.removeEventListener("wheel", preventWheelDefault, true);
     }
     const finalMaximum = Math.max(
@@ -584,6 +642,7 @@
       startFrameStats,
       thumbnailReport,
       settleGridGeometry,
+      warmGridPagination,
       observeFirstCard,
     },
   });

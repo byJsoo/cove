@@ -360,6 +360,11 @@ async function measure(ctx, win) {
   scenarios["window-open"] = await idle();
   onStep("browsing");
   await ctx.navigate("/");
+  const browsingWarmup = await evalIn(
+    win,
+    "window.__pondBenchInput.warmGridPagination()",
+    75_000,
+  );
   const browsingGeometry = await evalIn(
     win,
     "window.__pondBenchInput.settleGridGeometry()",
@@ -370,6 +375,7 @@ async function measure(ctx, win) {
     memoryMB: browsing.peakMB,
     cpuPercent: browsing.cpuPercent,
     ...(browsing.detail ?? {}),
+    paginationWarmup: browsingWarmup,
     geometry: browsingGeometry,
   };
   onStep("previews");

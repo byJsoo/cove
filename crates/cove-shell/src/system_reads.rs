@@ -35,10 +35,7 @@ fn is_auxiliary_kind(kind: &str) -> bool {
     )
 }
 
-/** Lexically normalize an absolute Unix path the way Node's path.resolve does,
- * without requiring the target to exist. Cove's first runtime targets use Unix
- * path semantics; Windows path behavior remains a platform milestone. */
-fn normalize_absolute(path: &str) -> String {
+fn normalize_posix_absolute(path: &str) -> String {
     let mut parts: Vec<&str> = Vec::new();
     for part in path.split('/') {
         match part {
@@ -56,7 +53,90 @@ fn normalize_absolute(path: &str) -> String {
     }
 }
 
+fn windows_root(path: &str) -> Option<(String, String)> {
+    let path = path.replace('/', "\\");
+    if let Some(rest) = path.strip_prefix("\\\\") {
+        let mut pieces = rest.split('\\').filter(|piece| !piece.is_empty());
+        let server = pieces.next()?;
+        let share = pieces.next()?;
+        let prefix_len = 2 + server.len() + 1 + share.len();
+        let consumed = if path.len() > prefix_len {
+            prefix_len + 1
+        } else {
+            prefix_len
+        };
+        return Some((
+            format!("\\\\{server}\\{share}\\"),
+            path[consumed..].to_string(),
+        ));
+    }
+    let bytes = path.as_bytes();
+    if bytes.len() >= 3 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' && bytes[2] == b'\\' {
+        return Some((path[..3].to_string(), path[3..].to_string()));
+    }
+    if let Some(rest) = path.strip_prefix('\\') {
+        return Some(("\\".to_string(), rest.to_string()));
+    }
+    None
+}
+
+/** Lexically normalize an absolute Windows path the way Node's win32 path.resolve
+ * does for the absolute paths Cove handles. Drive-relative paths are outside the
+ * Library use case here; absolute drive and UNC paths keep their casing. */
+fn normalize_windows_absolute(path: &str) -> String {
+    let path = path.replace('/', "\\");
+    let Some((root, rest)) = windows_root(&path) else {
+        return path.trim_end_matches('\\').to_string();
+    };
+    let mut parts: Vec<&str> = Vec::new();
+    for part in rest.split('\\') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                parts.pop();
+            }
+            _ => parts.push(part),
+        }
+    }
+    if parts.is_empty() {
+        root
+    } else {
+        format!("{}{}", root, parts.join("\\"))
+    }
+}
+
+fn windows_base_root(path: &str) -> String {
+    windows_root(path)
+        .map(|(root, _)| root)
+        .unwrap_or_else(|| "\\".to_string())
+}
+
+fn windows_join(base: &Path, child: &str) -> String {
+    let child = child.replace('/', "\\");
+    let base_text = base.to_string_lossy().replace('/', "\\");
+    if child.starts_with("\\\\") || windows_root(&child).is_some_and(|(root, _)| root.len() > 1) {
+        return normalize_windows_absolute(&child);
+    }
+    if let Some(rest) = child.strip_prefix('\\') {
+        return normalize_windows_absolute(&format!("{}{}", windows_base_root(&base_text), rest));
+    }
+    normalize_windows_absolute(&format!("{}\\{}", base_text.trim_end_matches('\\'), child))
+}
+
+/** Lexically normalize an absolute path the way Node's platform path.resolve does,
+ * without requiring the target to exist. */
+fn normalize_absolute(path: &str) -> String {
+    if cfg!(windows) {
+        normalize_windows_absolute(path)
+    } else {
+        normalize_posix_absolute(path)
+    }
+}
+
 fn node_join(base: &Path, child: &str) -> String {
+    if cfg!(windows) {
+        return windows_join(base, child);
+    }
     let mut joined = base.to_string_lossy().trim_end_matches('/').to_string();
     joined.push('/');
     joined.push_str(child);
@@ -99,7 +179,8 @@ fn resolve_file_path(
     }
     let path = file.get("path").and_then(Value::as_str).unwrap_or("");
     let (saves_root, absolute) = resolve_save_file(library_root, id, path);
-    if absolute != saves_root && !absolute.starts_with(&format!("{saves_root}/")) {
+    let separator = std::path::MAIN_SEPARATOR;
+    if absolute != saves_root && !absolute.starts_with(&format!("{saves_root}{separator}")) {
         return failure("unsafe_path");
     }
     if !Path::new(&absolute).exists() {
@@ -787,6 +868,38 @@ mod tests {
         ));
         fs::create_dir_all(&root).unwrap();
         root
+    }
+
+    #[test]
+    fn windows_paths_normalize_and_join_like_node_win32() {
+        assert_eq!(
+            normalize_windows_absolute("C:/Libs/A.pond//"),
+            "C:\\Libs\\A.pond"
+        );
+        assert_eq!(
+            normalize_windows_absolute("C:\\Libs\\A.pond\\"),
+            "C:\\Libs\\A.pond"
+        );
+        assert_eq!(normalize_windows_absolute("C:\\foo\\..\\bar"), "C:\\bar");
+        assert_eq!(
+            normalize_windows_absolute("\\\\server\\share"),
+            "\\\\server\\share\\"
+        );
+        assert_eq!(
+            windows_join(
+                Path::new("C:\\Libraries\\My.pond\\items\\save.info"),
+                "image.png"
+            ),
+            "C:\\Libraries\\My.pond\\items\\save.info\\image.png"
+        );
+        assert_eq!(
+            windows_join(Path::new("C:\\Libraries\\My.pond"), "\\cache\\x"),
+            "C:\\cache\\x"
+        );
+        assert_eq!(
+            windows_join(Path::new("C:\\Libraries\\My.pond"), "..\\outside.png"),
+            "C:\\Libraries\\outside.png"
+        );
     }
 
     #[test]

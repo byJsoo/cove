@@ -1,6 +1,7 @@
 mod db;
 mod oracle;
 mod protocol;
+mod system_reads;
 
 use db::DbResult;
 use rusqlite::{Connection, OpenFlags};
@@ -323,6 +324,17 @@ impl ShellState {
         })
     }
 
+    fn app_data_root(&self) -> Option<PathBuf> {
+        if let Some(parent) = self.config.global_db.as_deref().and_then(Path::parent) {
+            return Some(parent.to_path_buf());
+        }
+        self.config
+            .index_db
+            .parent()
+            .and_then(Path::parent)
+            .map(Path::to_path_buf)
+    }
+
     fn prefs(&self) -> Value {
         let mut prefs = json!({});
         merge_json(
@@ -449,6 +461,30 @@ impl ShellState {
                 "accent": Value::Null,
             })),
             "settings.getPrefs" => Ok(self.prefs()),
+            "settings.get" | "saves.filePath" | "library.recent" => match name {
+                "settings.get" => {
+                    let Some(global_db) = self.config.global_db.as_deref() else {
+                        return Err("settings global database is unavailable".into());
+                    };
+                    let connection = open_readonly(global_db)?;
+                    system_reads::settings_get(&connection, &self.config.library_root)
+                }
+                "saves.filePath" => {
+                    let connection = self.connection.lock().unwrap();
+                    Ok(system_reads::save_file_path(
+                        &connection,
+                        &input,
+                        &self.config.library_root,
+                    ))
+                }
+                "library.recent" => {
+                    let Some(app_data) = self.app_data_root() else {
+                        return Err("application data root is unavailable".into());
+                    };
+                    system_reads::recent_libraries(&app_data, &self.config.library_root)
+                }
+                _ => unreachable!(),
+            },
             "settings.setPrefs" => {
                 {
                     let mut overlay = self.prefs_overlay.lock().unwrap();
@@ -518,15 +554,6 @@ impl ShellState {
                     _ => unreachable!(),
                 }
             }
-            "library.recent" => Ok(json!([{
-                "path": self.config.library_root.display().to_string(),
-                "name": self.library_name,
-                "available": true,
-                "active": true,
-                "lastOpened": 0,
-                "icon": Value::Null,
-                "accent": Value::Null,
-            }])),
             "accounts.list" => Ok(json!({ "accounts": [] })),
             "updates.currentNotice" | "updates.lastInstall" => Ok(Value::Null),
             "canvases.list" | "fish.list" | "fish.sections" | "notifications.list"

@@ -116,17 +116,19 @@
       );
   }
 
-  const LIST_DATE_FIELDS = {
+  const WIRE_DATE_FIELDS = {
     "folders.list": ["createdAt"],
+    "settings.get": ["updatedAt"],
     "tags.list": ["createdAt", "lastUsedAt"],
     "tagGroups.list": ["createdAt"],
     "savedViews.list": ["createdAt"],
   };
 
-  function reviveListDates(name, result) {
-    const fields = LIST_DATE_FIELDS[name];
-    if (!fields || !Array.isArray(result)) return result;
-    for (const row of result) {
+  function reviveWireDates(name, result) {
+    const fields = WIRE_DATE_FIELDS[name];
+    if (!fields || !result || typeof result !== "object") return result;
+    const rows = Array.isArray(result) ? result : [result];
+    for (const row of rows) {
       if (!row || typeof row !== "object") continue;
       for (const field of fields) {
         if (typeof row[field] === "number" && Number.isFinite(row[field])) {
@@ -173,7 +175,7 @@
       return Promise.reject(new Error("Tauri invoke is unavailable"));
     }
     return invoke("pond_query", { name, input }).then(
-      (result) => reviveListDates(name, restoreWireUndefined(result)),
+      (result) => reviveWireDates(name, restoreWireUndefined(result)),
       (error) => {
         throw ipcError(error);
       },

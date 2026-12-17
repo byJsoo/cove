@@ -33,12 +33,37 @@
       "operations": ["library.info"],
       "path": ["path"],
       "reason": "the Library path is machine-local"
+    },
+    {
+      "operations": ["settings.get"],
+      "path": ["libraryRoot"],
+      "reason": "the active Library path is machine-local"
+    },
+    {
+      "operations": ["library.recent"],
+      "path": [0, "path"],
+      "reason": "recent Library entries contain machine-local absolute paths"
+    },
+    {
+      "operations": ["saves.filePath"],
+      "path": ["path"],
+      "reason": "resolved Save file paths are machine-local absolute paths"
     }
   ],
   "scenarios": [
     {
       "id": "library.info.empty-input",
       "operation": "library.info",
+      "input": {}
+    },
+    {
+      "id": "library.recent.empty-input",
+      "operation": "library.recent",
+      "input": {}
+    },
+    {
+      "id": "settings.get.empty-input",
+      "operation": "settings.get",
       "input": {}
     },
     {
@@ -214,6 +239,77 @@
       "input": {
         "sortKey": "savedAt",
         "sortDir": "desc"
+      }
+    },
+    {
+      "id": "saves.filePath.primary",
+      "operation": "saves.filePath",
+      "input": {
+        "id": {
+          "$oracleRef": {
+            "scenario": "saves.queryIds.default",
+            "path": ["output", "ids", 1]
+          }
+        },
+        "fileIndex": 0
+      }
+    },
+    {
+      "id": "saves.filePath.auxiliary",
+      "operation": "saves.filePath",
+      "input": {
+        "id": {
+          "$oracleRef": {
+            "scenario": "saves.queryIds.default",
+            "path": ["output", "ids", 1]
+          }
+        },
+        "fileIndex": 1
+      }
+    },
+    {
+      "id": "saves.filePath.out-of-range",
+      "operation": "saves.filePath",
+      "input": {
+        "id": {
+          "$oracleRef": {
+            "scenario": "saves.queryIds.default",
+            "path": ["output", "ids", 1]
+          }
+        },
+        "fileIndex": 99
+      }
+    },
+    {
+      "id": "saves.filePath.missing-save",
+      "operation": "saves.filePath",
+      "input": {
+        "id": "oracle-missing-save",
+        "fileIndex": 0
+      }
+    },
+    {
+      "id": "saves.filePath.empty-id",
+      "operation": "saves.filePath",
+      "input": {
+        "id": "",
+        "fileIndex": 0
+      }
+    },
+    {
+      "id": "saves.filePath.no-files",
+      "operation": "saves.filePath",
+      "input": {
+        "id": "01M9ZBJGG00000000000000007",
+        "fileIndex": 0
+      }
+    },
+    {
+      "id": "saves.filePath.missing-file",
+      "operation": "saves.filePath",
+      "input": {
+        "id": "01M9ZBJGG00000000000000002",
+        "fileIndex": 0
       }
     },
     {

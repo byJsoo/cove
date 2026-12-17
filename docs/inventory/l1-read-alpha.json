@@ -21,7 +21,7 @@
       "name": "settings.get",
       "group": "settings",
       "upstreamAccess": "read",
-      "coveStatus": "missing",
+      "coveStatus": "implemented",
       "disposition": "exact-read",
       "rationale": "application settings state used across shell surfaces"
     },
@@ -37,7 +37,7 @@
       "name": "library.recent",
       "group": "library",
       "upstreamAccess": "read",
-      "coveStatus": "stubbed",
+      "coveStatus": "implemented",
       "disposition": "exact-read",
       "rationale": "recent Library list used by workspace and menu state"
     },
@@ -197,7 +197,7 @@
       "name": "saves.filePath",
       "group": "saves",
       "upstreamAccess": "read",
-      "coveStatus": "missing",
+      "coveStatus": "implemented",
       "disposition": "exact-read",
       "rationale": "read-only file-location resolution for detail/menu behavior"
     },

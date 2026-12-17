@@ -2359,7 +2359,7 @@
         "interface": "QueryResults",
         "file": "apps/desktop/src/shared/query-contracts.ts"
       },
-      "coveStatus": "stubbed"
+      "coveStatus": "implemented"
     },
     {
       "name": "library.recent.pickIcon",
@@ -4339,7 +4339,7 @@
         "interface": "SavesReadQueryResults",
         "file": "apps/desktop/src/shared/saves-read-contracts.ts"
       },
-      "coveStatus": "missing"
+      "coveStatus": "implemented"
     },
     {
       "name": "saves.findDuplicates",
@@ -5629,7 +5629,7 @@
         "interface": "SystemQueryResults",
         "file": "apps/desktop/src/shared/query-contracts-system.ts"
       },
-      "coveStatus": "missing"
+      "coveStatus": "implemented"
     },
     {
       "name": "settings.getOnboarded",
@@ -6796,10 +6796,10 @@
       "missing": 0
     },
     "byCoveStatus": {
-      "implemented": 26,
+      "implemented": 29,
       "adapted-memory-only": 1,
-      "stubbed": 10,
-      "missing": 411
+      "stubbed": 9,
+      "missing": 409
     }
   }
 }

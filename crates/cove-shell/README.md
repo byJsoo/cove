@@ -26,8 +26,8 @@ The evidence and caveats are curated in [`../../docs/upstream-renderer-shell.md`
 - `settings.setPrefs` updates only an in-memory overlay for renderer compatibility. It does not write `settings.json`, `global.db`, or the index database.
 - `pond://` Save media is confined to `<library>/items/<save-id>.info/`; encoded path traversal is rejected. `_meta`, `_excerpts`, and `_video_cache` are read-only Library routes, `_replay` serves only the upstream static asset allowlist, and `_render-card` fails explicitly. Thumbnail query parameters serve existing upstream-compatible cache hits only.
   Cove does not generate thumbnails or write the cache; misses fall back to the source file, matching upstream's generation-failure fallback but not its write-capable derivative pipeline.
-- The query plane is a read-only subset. It covers the measured boot/details surface plus upstream structured filter compilation for the implemented field/comparator matrix.
-- Keyword search/FTS, manual ordering, random ordering, pinned Saves, extension keyword scope, non-`savedAt` query sorts, writes, capture, sync, inference, multiwindow previews, and most product subsystems are not implemented.
+- The query plane is a read-only subset. It covers the measured boot/details surface, upstream structured filter compilation for the implemented field/comparator matrix, standalone keyword/FTS search, generalized ordered-ID queries, application settings, recent Libraries, and read-only Save file-path resolution.
+- Query-page keyword scopes, manual ordering, random ordering, pinned Saves, extension keyword scope, non-`savedAt` query sorts, writes, capture, sync, inference, multiwindow previews, and most product subsystems are not implemented.
 - Empty placeholder answers are used where the boot only needs a correctly shaped empty surface, such as accounts, canvases, fish, excerpts, notifications, and blank-document applications.
 - Linux WebKitGTK evidence does not imply macOS WKWebView or Windows WebView2 behavior.
 
@@ -140,6 +140,7 @@ Benchmark input is **not trusted operating-system input**. WebKitGTK does not ex
 - `src/main.rs` — CLI, shell state, Tauri window, initialization-script injection, command dispatch, in-memory preferences overlay, operation recording.
 - `src/adapter.js` — pre-renderer `window.pond` compatibility adapter, subscription registry, loud unsupported stubs, renderer error capture, boot-report capture, IPC transport tracing, and the measured `requestIdleCallback` shim.
 - `src/db.rs` — read-only SQLite query plane and upstream wire-shape conversion for the measured boot/details path.
+- `src/system_reads.rs` — upstream-shaped application settings, recent-Library, download-default normalization, and confined Save file-path resolution reads.
 - `src/db/filters.rs` — upstream structured-filter compiler, value coercion, boolean combinators, and deterministic source/color SQLite functions for the implemented filter field/comparator matrix.
 - `src/oracle.rs` and `src/oracle-renderer.js` — shared-matrix oracle capture without and with the real renderer adapter boundary.
 - `src/protocol.rs` — `cove-app` renderer asset serving and confined `pond` media serving with MIME types, upstream single-range semantics, special host routing, and read-only thumbnail-cache hits.

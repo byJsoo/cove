@@ -21,9 +21,9 @@ There are 36 exact-read operations. Current status comes from the generated inve
 | Operation | Upstream access | Cove status now | Why it is in L1 |
 | --- | --- | --- | --- |
 | `settings.getPrefs` | read | implemented | boot preferences and viewer/grid behavior |
-| `settings.get` | read | missing | application settings state used across shell surfaces |
+| `settings.get` | read | implemented | application settings state used across shell surfaces |
 | `library.info` | read | implemented | active Library identity, path, and boot gate |
-| `library.recent` | read | stubbed | recent Library list used by workspace and menu state |
+| `library.recent` | read | implemented | recent Library list used by workspace and menu state |
 | `saves.listPage` | read | implemented | full Save-pool paging fallback and boot hydration |
 | `saves.list` | read | implemented | bounded full-list fallback used by maintenance and navigation paths |
 | `saves.queryPage` | read | implemented | hot grid query page path |
@@ -43,7 +43,7 @@ There are 36 exact-read operations. Current status comes from the generated inve
 | `saves.listNoteVersions` | read | missing | note-version list rendering |
 | `saves.mediaTiming` | read | missing | video frame-rate/timing behavior in the media viewer |
 | `saves.loadSubtitles` | read | missing | video subtitle loading in the media viewer |
-| `saves.filePath` | read | missing | read-only file-location resolution for detail/menu behavior |
+| `saves.filePath` | read | implemented | read-only file-location resolution for detail/menu behavior |
 | `excerpts.list` | read | stubbed | excerpt associations in detail surfaces |
 | `excerpts.get` | read | missing | single excerpt hydration |
 | `excerpts.getMany` | read | missing | batch excerpt hydration |

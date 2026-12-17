@@ -25,8 +25,8 @@ The right next move is therefore scoped adaptation rather than either of the ext
 | Area | Result | Interpretation |
 | --- | --- | --- |
 | Upstream renderer boot | Passed for the measured Linux x64 image grid/details path | The unchanged upstream UI can run in the shell; this is not replacement UI evidence. |
-| Base oracle matrix | 49/49 normalized matches, 0 normalized differences | Scoped renderer-boundary response parity on the six-Save fixture. |
-| Rich oracle matrix | 66/66 normalized matches, 0 normalized differences | Scoped parity across structured filters, nonempty queue/tag/folder/view data, notes, split-post fixture rows, errors, and non-null raw payload preservation. |
+| Base oracle matrix | 73/73 normalized matches, 0 normalized differences | Scoped renderer-boundary response parity on the six-Save fixture. |
+| Rich oracle matrix | 92/92 normalized matches, 0 normalized differences | Scoped parity across structured filters, nonempty queue/tag/folder/view data, notes, split-post fixture rows, settings/recent-Library/file-path reads, errors, and non-null raw payload preservation. |
 | Structured filters | Implemented for all 40 upstream field IDs and their comparator sets | Correctness coverage is much stronger; the rich oracle exercises a representative structured-filter matrix, not every field/comparator combination. Keyword/FTS, manual/random ordering, pins, extension keyword scope, and non-`savedAt` sorts remain absent. |
 | Idle process tree | Lower memory and much lower CPU than Electron | Promising, but the shell omits background/product subsystems, so this cannot be treated as equivalent-product savings. |
 | Browsing process tree | Similar memory, materially higher CPU | Not a performance win; input-method caveats prevent a definitive condemnation, but the evidence is unfavorable. |
@@ -41,18 +41,18 @@ The oracle harness and matrices are documented in [`oracle-response-diff.md`](or
 
 ### Base six-Save matrix
 
-- 49 scenarios;
-- 31 exact matches and 18 exact differences;
-- **49/49 normalized matches and 0 normalized differences**;
+- 73 scenarios;
+- 55 exact matches and 18 exact differences;
+- **73/73 normalized matches and 0 normalized differences**;
 - every exact-only difference is the declared volatile `output.revision` field.
 
 ### Rich frozen-fixture matrix
 
-- 66 scenarios;
-- 34 exact matches and 32 exact differences;
-- **66/66 normalized matches and 0 normalized differences**;
+- 92 scenarios;
+- 60 exact matches and 32 exact differences;
+- **92/92 normalized matches and 0 normalized differences**;
 - every exact-only difference is the declared volatile `output.revision` field;
-- upstream recorded 61 successful scenarios and 5 intentional error scenarios, with no dynamic-reference resolution errors; Cove matched those outcomes after normalization.
+- upstream recorded 87 successful scenarios and 5 intentional error scenarios, with no dynamic-reference resolution errors; Cove matched those outcomes after normalization.
 
 `revision` is SQLite `total_changes()` on each process's own connection. Electron can write during maintenance; Cove opens the index read-only and normally reports `0`. The field is therefore explicitly volatile. This is strong semantic evidence for the captured surface, but it is not a claim that two separate database connections literally observe the same mutation counter.
 

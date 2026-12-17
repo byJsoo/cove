@@ -202,12 +202,21 @@ function parseCoveStatus(shellMainFile = SHELL_MAIN_FILE) {
     }
   }
 
+  const systemBranch = source.match(
+    /"settings\.get"(?:\s*\|\s*"[a-zA-Z0-9]+\.[^"]+")+\s*=>/,
+  );
+  if (systemBranch) {
+    for (const match of systemBranch[0].matchAll(/"([a-zA-Z0-9]+\.[^"]+)"/g)) {
+      implemented.add(match[1]);
+    }
+  }
+
   for (const name of ["library.info", "settings.getPrefs"])
     implemented.add(name);
   adapted.add("settings.setPrefs");
 
   const staticBranch = source.match(
-    /"library\.recent"[\s\S]*?"libraryHealth\.overview"\s*=>\s*Ok\(json!\(\{/,
+    /"accounts\.list"[\s\S]*?"libraryHealth\.overview"\s*=>\s*Ok\(json!\(\{/,
   );
   if (staticBranch) {
     for (const match of staticBranch[0].matchAll(/"([a-zA-Z0-9]+\.[^"]+)"/g)) {

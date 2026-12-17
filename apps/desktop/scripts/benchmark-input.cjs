@@ -94,6 +94,29 @@ function browsingInputWarnings(detail = {}, options = {}) {
       "the grid was scrollable but the browsing input produced no commanded scroll movement",
     );
   }
+  if (detail.geometry?.stable === false) {
+    warnings.push(
+      "grid geometry and rendered-card image state did not stabilize before browsing",
+    );
+  }
+  if (
+    Number.isFinite(detail.maximum) &&
+    Number.isFinite(detail.finalMaximum) &&
+    detail.maximum !== detail.finalMaximum
+  ) {
+    warnings.push(
+      `grid scroll geometry changed during browsing (${detail.maximum}px maximum before, ${detail.finalMaximum}px after)`,
+    );
+  }
+  if (
+    Number.isFinite(detail.expectedEndTop) &&
+    Number.isFinite(detail.endTop) &&
+    Math.abs(detail.endTop - detail.expectedEndTop) > 1
+  ) {
+    warnings.push(
+      `browsing ended at scrollTop ${detail.endTop} instead of the commanded ${detail.expectedEndTop}`,
+    );
+  }
   if ((detail.thumbnails?.cards ?? 0) === 0) {
     warnings.push("thumbnail telemetry observed no rendered Library cards");
   }

@@ -229,9 +229,11 @@
     await benchInput.sleep(config.settleMs);
     await benchScenario("window-open", () => benchInput.sleep(config.windowMs));
     await navigateHome();
-    await benchScenario("browsing", () =>
-      benchInput.browseGridWithTelemetry(config.windowMs),
-    );
+    const browsingGeometry = await benchInput.settleGridGeometry();
+    await benchScenario("browsing", async () => ({
+      ...(await benchInput.browseGridWithTelemetry(config.windowMs)),
+      geometry: browsingGeometry,
+    }));
     await navigateHome();
     await benchScenario("previews", () =>
       benchInput.previewCards(config.previews),

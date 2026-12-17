@@ -126,6 +126,30 @@ void test("browsingInputWarnings reports broken dose, trust, frame, scroll, and 
   );
 });
 
+void test("browsingInputWarnings reports unstable geometry and commanded-position drift", () => {
+  const detail = {
+    ...browsingDetail(),
+    endTop: 1900,
+    expectedEndTop: 2000,
+    finalMaximum: 2800,
+    geometry: { stable: false },
+  };
+  const warnings = browsingInputWarnings(detail, {
+    windowMs: 3000,
+    expectedTrusted: false,
+  });
+  for (const pattern of [
+    /did not stabilize before browsing/,
+    /changed during browsing \(2742px maximum before, 2800px after\)/,
+    /ended at scrollTop 1900 instead of the commanded 2000/,
+  ]) {
+    assert.ok(
+      warnings.some((warning) => pattern.test(warning)),
+      `missing ${pattern} in ${warnings.join("; ")}`,
+    );
+  }
+});
+
 void test("the shared renderer input script parses and exposes its marker API", () => {
   const source = benchInputSource();
   const script = new vm.Script(source, { filename: "bench-input.js" });
@@ -145,6 +169,7 @@ void test("the shared renderer input script parses and exposes its marker API", 
     "startInputProbe",
     "startFrameStats",
     "thumbnailReport",
+    "settleGridGeometry",
     "findGridScroller",
     "dispatchBenchWheel",
   ]) {

@@ -360,11 +360,17 @@ async function measure(ctx, win) {
   scenarios["window-open"] = await idle();
   onStep("browsing");
   await ctx.navigate("/");
+  const browsingGeometry = await evalIn(
+    win,
+    "window.__pondBenchInput.settleGridGeometry()",
+    35_000,
+  );
   const browsing = await scenario(() => browseMeasured(win));
   scenarios.browsing = {
     memoryMB: browsing.peakMB,
     cpuPercent: browsing.cpuPercent,
     ...(browsing.detail ?? {}),
+    geometry: browsingGeometry,
   };
   onStep("previews");
   await ctx.navigate("/");

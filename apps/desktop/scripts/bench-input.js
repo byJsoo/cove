@@ -335,41 +335,147 @@
     return report;
   }
 
+  function gridGeometryReport(scroller) {
+    const cards = [...document.querySelectorAll(CARD_SELECTOR)];
+    let incompleteImages = 0;
+    let zeroWidthImages = 0;
+    for (const card of cards) {
+      for (const image of card.querySelectorAll("img")) {
+        if (!image.complete) incompleteImages += 1;
+        if (image.naturalWidth === 0) zeroWidthImages += 1;
+      }
+    }
+    return {
+      cards: cards.length,
+      incompleteImages,
+      zeroWidthImages,
+      top: scroller.scrollTop,
+      maximum: Math.max(0, scroller.scrollHeight - scroller.clientHeight),
+      clientWidth: scroller.clientWidth,
+      clientHeight: scroller.clientHeight,
+      windowWidth: window.innerWidth,
+      windowHeight: window.innerHeight,
+      scrollHeight: scroller.scrollHeight,
+    };
+  }
+
+  function geometrySignature(report) {
+    return [
+      report.cards,
+      report.incompleteImages,
+      report.zeroWidthImages,
+      report.maximum,
+      report.clientWidth,
+      report.clientHeight,
+      report.windowWidth,
+      report.windowHeight,
+      report.scrollHeight,
+    ].join(":");
+  }
+
+  function preventWheelDefault(event) {
+    event.preventDefault();
+  }
+
+  /** Waits for masonry geometry and rendered-card image state to stop changing before a measured scroll. */
+  async function settleGridGeometry(options = {}) {
+    const scroller = options.scroller ?? findGridScroller();
+    const stableMs = options.stableMs ?? 750;
+    const timeoutMs = options.timeoutMs ?? 20_000;
+    const sampleMs = options.sampleMs ?? 50;
+    const started = performance.now();
+    let lastSignature = null;
+    let stableSince = started;
+    let samples = 0;
+    const first = gridGeometryReport(scroller);
+    let latest = first;
+    while (performance.now() - started < timeoutMs) {
+      latest = gridGeometryReport(scroller);
+      samples += 1;
+      const signature = geometrySignature(latest);
+      const now = performance.now();
+      if (signature !== lastSignature) {
+        lastSignature = signature;
+        stableSince = now;
+      } else if (now - stableSince >= stableMs) {
+        return {
+          stable: true,
+          timedOut: false,
+          elapsedMs: roundMs(now - started),
+          stableMs,
+          samples,
+          start: first,
+          end: latest,
+        };
+      }
+      await sleep(sampleMs);
+    }
+    return {
+      stable: false,
+      timedOut: true,
+      elapsedMs: roundMs(performance.now() - started),
+      stableMs,
+      samples,
+      start: first,
+      end: latest,
+    };
+  }
+
   async function browseGrid(ms, options = {}) {
     const scroller = options.scroller ?? findGridScroller();
     const startTop = scroller.scrollTop;
+    const initialMaximum = Math.max(
+      0,
+      scroller.scrollHeight - scroller.clientHeight,
+    );
+    const initialScrollHeight = scroller.scrollHeight;
     const started = performance.now();
     const end = started + ms;
     const tickMs = 16;
     let turns = 0;
     let reversals = 0;
-    let maximum = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
     let position = startTop;
     let scrollMovement = 0;
-    while (performance.now() < end) {
-      const elapsed = Math.min(ms, performance.now() - started);
-      const dueTurns = Math.floor(elapsed / tickMs) + 1;
-      while (turns < dueTurns) {
-        const phase = Math.floor(turns / 200);
-        const direction = phase % 2 === 0 ? 120 : -120;
-        dispatchBenchWheel(scroller, direction);
-        maximum = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
-        const nextPosition = Math.max(
-          0,
-          Math.min(maximum, position + direction),
-        );
-        scrollMovement += Math.abs(nextPosition - position);
-        position = nextPosition;
-        scroller.scrollTop = position;
-        turns += 1;
-        if (turns % 200 === 0) reversals += 1;
+    /** Synthetic wheel events can trigger browser-native smooth scrolling. Prevent that default so every shell performs the same commanded scrollTop work. */
+    window.addEventListener("wheel", preventWheelDefault, {
+      capture: true,
+      passive: false,
+    });
+    try {
+      while (performance.now() < end) {
+        const elapsed = Math.min(ms, performance.now() - started);
+        const dueTurns = Math.floor(elapsed / tickMs) + 1;
+        while (turns < dueTurns) {
+          const phase = Math.floor(turns / 200);
+          const direction = phase % 2 === 0 ? 120 : -120;
+          dispatchBenchWheel(scroller, direction);
+          const nextPosition = Math.max(
+            0,
+            Math.min(initialMaximum, position + direction),
+          );
+          scrollMovement += Math.abs(nextPosition - position);
+          position = nextPosition;
+          scroller.scrollTop = position;
+          turns += 1;
+          if (turns % 200 === 0) reversals += 1;
+        }
+        await sleep(1);
       }
-      await sleep(1);
+    } finally {
+      window.removeEventListener("wheel", preventWheelDefault, true);
     }
+    const finalMaximum = Math.max(
+      0,
+      scroller.scrollHeight - scroller.clientHeight,
+    );
     return {
       startTop,
       endTop: scroller.scrollTop,
-      maximum,
+      expectedEndTop: position,
+      maximum: initialMaximum,
+      finalMaximum,
+      initialMaximum,
+      initialScrollHeight,
       clientWidth: scroller.clientWidth,
       clientHeight: scroller.clientHeight,
       windowWidth: window.innerWidth,
@@ -477,6 +583,7 @@
       startInputProbe,
       startFrameStats,
       thumbnailReport,
+      settleGridGeometry,
       observeFirstCard,
     },
   });

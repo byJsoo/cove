@@ -186,14 +186,6 @@
       "rationale": "video frame-rate/timing behavior in the media viewer"
     },
     {
-      "name": "saves.loadSubtitles",
-      "group": "saves",
-      "upstreamAccess": "read",
-      "coveStatus": "missing",
-      "disposition": "exact-read",
-      "rationale": "video subtitle loading in the media viewer"
-    },
-    {
       "name": "saves.filePath",
       "group": "saves",
       "upstreamAccess": "read",
@@ -887,11 +879,11 @@
     }
   ],
   "summary": {
-    "exactReadCount": 36,
+    "exactReadCount": 35,
     "ambientStaticReadCount": 30,
     "memoryOnlyWriteAdaptationCount": 1,
     "deferredReadCount": 48,
-    "selectedOperationCount": 67,
+    "selectedOperationCount": 66,
     "implementedCount": 35
   }
 }

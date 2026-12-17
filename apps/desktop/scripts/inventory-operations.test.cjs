@@ -40,6 +40,7 @@ void test("operations inventory classifies upstream access and Cove status", () 
   );
   assert.equal(byName.get("settings.setPrefs").upstreamAccess, "review");
   assert.equal(byName.get("agent.send").upstreamAccess, "review");
+  assert.equal(byName.get("saves.loadSubtitles").upstreamAccess, "review");
   assert.equal(byName.get("agent.send").coveStatus, "missing");
   assert.equal(byName.get("saves.searchFts").coveStatus, "implemented");
   assert.equal(byName.get("settings.get").coveStatus, "implemented");

@@ -16,7 +16,7 @@ This document defines the first production-shaped read surface. It is deliberate
 
 ## Exact reads required for L1
 
-There are 36 exact-read operations. Current status comes from the generated inventory and will change as implementation lands.
+There are 35 exact-read operations. Current status comes from the generated inventory and will change as implementation lands.
 
 | Operation | Upstream access | Cove status now | Why it is in L1 |
 | --- | --- | --- | --- |
@@ -42,7 +42,6 @@ There are 36 exact-read operations. Current status comes from the generated inve
 | `saves.readNoteVersion` | read | implemented | note-version detail rendering |
 | `saves.listNoteVersions` | read | implemented | note-version list rendering |
 | `saves.mediaTiming` | read | implemented | video frame-rate/timing behavior in the media viewer |
-| `saves.loadSubtitles` | read | missing | video subtitle loading in the media viewer |
 | `saves.filePath` | read | implemented | read-only file-location resolution for detail/menu behavior |
 | `excerpts.list` | read | implemented | excerpt associations in detail surfaces |
 | `excerpts.get` | read | implemented | single excerpt hydration |
@@ -56,6 +55,8 @@ There are 36 exact-read operations. Current status comes from the generated inve
 | `tags.list` | read | implemented | tag sidebar/filter correctness |
 | `tagGroups.list` | read | implemented | tag-group sidebar correctness |
 | `queue.summary` | read | implemented | ambient queue/pipeline indicator read shape |
+
+`saves.loadSubtitles` is deliberately not an L1 read despite its name: upstream opens a file picker, imports `.vtt`/`.srt` bytes, converts SRT to VTT, and persists a replacement subtitle file through `persistSave`. It is classified as a review/write-capable operation and remains outside the read-only alpha.
 
 ## Ambient static reads required for shell compatibility
 

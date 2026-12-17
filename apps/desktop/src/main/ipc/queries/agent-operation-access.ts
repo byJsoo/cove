@@ -329,7 +329,7 @@ export const queryOperationAccess = {
   "saves.listBlankDocuments": "read",
   "saves.listOpenWith": "read",
   "saves.listPage": "read",
-  "saves.loadSubtitles": "read",
+  "saves.loadSubtitles": "review",
   "saves.mediaTiming": "read",
   "saves.mergeDuplicates": "review",
   "saves.group": "review",

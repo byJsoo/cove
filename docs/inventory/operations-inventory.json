@@ -4644,8 +4644,8 @@
     {
       "name": "saves.loadSubtitles",
       "group": "saves",
-      "upstreamAccess": "read",
-      "kind": "read",
+      "upstreamAccess": "review",
+      "kind": "write",
       "inputContract": {
         "interface": "SavesMutationQueryInputs",
         "file": "apps/desktop/src/shared/saves-mutation-contracts.ts"
@@ -6790,8 +6790,8 @@
       "window": 1
     },
     "byAccess": {
-      "read": 110,
-      "review": 176,
+      "read": 109,
+      "review": 177,
       "hidden": 162,
       "missing": 0
     },

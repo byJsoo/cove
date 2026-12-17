@@ -1,0 +1,826 @@
+{
+  "schemaVersion": 1,
+  "name": "window-pond-read-oracle-rich",
+  "unorderedArrays": [
+    {
+      "operations": ["saves.getMany"],
+      "path": [],
+      "reason": "saves.getMany is a hydration lookup keyed by id; upstream does not define result order from the input order"
+    },
+    {
+      "operations": ["folders.memberships"],
+      "path": [],
+      "reason": "folder membership rows have no upstream ORDER BY clause"
+    },
+    {
+      "operations": ["tags.list"],
+      "path": [],
+      "reason": "tags.list has no upstream ORDER BY clause"
+    }
+  ],
+  "volatileFields": [
+    {
+      "operations": ["saves.queryPage", "saves.queryIds"],
+      "path": ["revision"],
+      "reason": "revision is SQLite total_changes() on each process's own connection, not a Library-global value"
+    },
+    {
+      "operations": ["saves.sidebarCounts"],
+      "path": ["recentlyAdded"],
+      "reason": "recentlyAdded depends on the wall clock at query time"
+    },
+    {
+      "operations": ["library.info"],
+      "path": ["path"],
+      "reason": "the Library path is machine-local"
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "library.info.empty-input",
+      "operation": "library.info",
+      "input": {}
+    },
+    {
+      "id": "folders.list.empty-input",
+      "operation": "folders.list",
+      "input": {}
+    },
+    {
+      "id": "saves.queryIds.default",
+      "operation": "saves.queryIds",
+      "input": {
+        "sortKey": "savedAt",
+        "sortDir": "desc"
+      }
+    },
+    {
+      "id": "saves.listPage.absent-input",
+      "operation": "saves.listPage"
+    },
+    {
+      "id": "saves.listPage.empty-input",
+      "operation": "saves.listPage",
+      "input": {}
+    },
+    {
+      "id": "saves.listPage.limit2-first",
+      "operation": "saves.listPage",
+      "input": {
+        "limit": 2
+      }
+    },
+    {
+      "id": "saves.listPage.limit2-second-own-cursor",
+      "operation": "saves.listPage",
+      "input": {
+        "limit": 2,
+        "cursor": {
+          "$oracleRef": {
+            "scenario": "saves.listPage.limit2-first",
+            "path": ["output", "nextCursor"]
+          }
+        }
+      }
+    },
+    {
+      "id": "saves.listPage.limit2-third-own-cursor",
+      "operation": "saves.listPage",
+      "input": {
+        "limit": 2,
+        "cursor": {
+          "$oracleRef": {
+            "scenario": "saves.listPage.limit2-second-own-cursor",
+            "path": ["output", "nextCursor"]
+          }
+        }
+      }
+    },
+    {
+      "id": "saves.listPage.null-cursor",
+      "operation": "saves.listPage",
+      "input": {
+        "limit": 2,
+        "cursor": null
+      }
+    },
+    {
+      "id": "saves.listPage.invalid-cursor-shape",
+      "operation": "saves.listPage",
+      "input": {
+        "limit": 2,
+        "cursor": "not-a-cursor"
+      }
+    },
+    {
+      "id": "saves.listPage.limit-zero",
+      "operation": "saves.listPage",
+      "input": {
+        "limit": 0
+      }
+    },
+    {
+      "id": "saves.queryPage.absent-input",
+      "operation": "saves.queryPage"
+    },
+    {
+      "id": "saves.queryPage.empty-input",
+      "operation": "saves.queryPage",
+      "input": {}
+    },
+    {
+      "id": "saves.queryPage.default-limit2-first",
+      "operation": "saves.queryPage",
+      "input": {
+        "sortKey": "savedAt",
+        "sortDir": "desc",
+        "limit": 2
+      }
+    },
+    {
+      "id": "saves.queryPage.default-limit2-second-own-cursor",
+      "operation": "saves.queryPage",
+      "input": {
+        "sortKey": "savedAt",
+        "sortDir": "desc",
+        "limit": 2,
+        "cursor": {
+          "$oracleRef": {
+            "scenario": "saves.queryPage.default-limit2-first",
+            "path": ["output", "nextCursor"]
+          }
+        }
+      }
+    },
+    {
+      "id": "saves.queryPage.default-limit2-third-own-cursor",
+      "operation": "saves.queryPage",
+      "input": {
+        "sortKey": "savedAt",
+        "sortDir": "desc",
+        "limit": 2,
+        "cursor": {
+          "$oracleRef": {
+            "scenario": "saves.queryPage.default-limit2-second-own-cursor",
+            "path": ["output", "nextCursor"]
+          }
+        }
+      }
+    },
+    {
+      "id": "saves.queryPage.asc-limit2-first",
+      "operation": "saves.queryPage",
+      "input": {
+        "sortKey": "savedAt",
+        "sortDir": "asc",
+        "limit": 2
+      }
+    },
+    {
+      "id": "saves.queryPage.asc-limit2-second-own-cursor",
+      "operation": "saves.queryPage",
+      "input": {
+        "sortKey": "savedAt",
+        "sortDir": "asc",
+        "limit": 2,
+        "cursor": {
+          "$oracleRef": {
+            "scenario": "saves.queryPage.asc-limit2-first",
+            "path": ["output", "nextCursor"]
+          }
+        }
+      }
+    },
+    {
+      "id": "saves.queryPage.null-cursor",
+      "operation": "saves.queryPage",
+      "input": {
+        "sortKey": "savedAt",
+        "sortDir": "desc",
+        "limit": 2,
+        "cursor": null
+      }
+    },
+    {
+      "id": "saves.queryPage.invalid-cursor-shape",
+      "operation": "saves.queryPage",
+      "input": {
+        "sortKey": "savedAt",
+        "sortDir": "desc",
+        "limit": 2,
+        "cursor": "not-a-cursor"
+      }
+    },
+    {
+      "id": "saves.queryPage.library-mismatch",
+      "operation": "saves.queryPage",
+      "input": {
+        "libraryId": "oracle-library-mismatch",
+        "sortKey": "savedAt",
+        "sortDir": "desc"
+      }
+    },
+    {
+      "id": "saves.queryPage.stale-cursor",
+      "operation": "saves.queryPage",
+      "input": {
+        "sortKey": "savedAt",
+        "sortDir": "desc",
+        "limit": 2,
+        "cursor": {
+          "value": 0,
+          "id": "oracle-cursor-row",
+          "libraryId": {
+            "$oracleRef": {
+              "scenario": "saves.queryPage.empty-input",
+              "path": ["output", "libraryId"]
+            }
+          },
+          "sortSignature": "oracle-stale-signature"
+        }
+      }
+    },
+    {
+      "id": "saves.queryPage.scope-folder-moodboard",
+      "operation": "saves.queryPage",
+      "input": {
+        "sortKey": "savedAt",
+        "sortDir": "desc",
+        "scope": {
+          "folderIds": [
+            {
+              "$oracleRef": {
+                "scenario": "folders.list.empty-input",
+                "path": ["output", 0, "id"]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "saves.queryPage.scope-saveIds-subset",
+      "operation": "saves.queryPage",
+      "input": {
+        "sortKey": "savedAt",
+        "sortDir": "desc",
+        "scope": {
+          "saveIds": [
+            {
+              "$oracleRef": {
+                "scenario": "saves.queryIds.default",
+                "path": ["output", "ids", 1]
+              }
+            },
+            {
+              "$oracleRef": {
+                "scenario": "saves.queryIds.default",
+                "path": ["output", "ids", 5]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "saves.queryPage.scope-untagged",
+      "operation": "saves.queryPage",
+      "input": {
+        "sortKey": "savedAt",
+        "sortDir": "desc",
+        "scope": {
+          "untagged": true
+        }
+      }
+    },
+    {
+      "id": "saves.queryPage.scope-uncategorized",
+      "operation": "saves.queryPage",
+      "input": {
+        "sortKey": "savedAt",
+        "sortDir": "desc",
+        "scope": {
+          "uncategorized": true
+        }
+      }
+    },
+    {
+      "id": "saves.queryPage.scope-source-local",
+      "operation": "saves.queryPage",
+      "input": {
+        "sortKey": "savedAt",
+        "sortDir": "desc",
+        "scope": {
+          "source": "local"
+        }
+      }
+    },
+    {
+      "id": "saves.queryPage.scope-savedSince-second-newest",
+      "operation": "saves.queryPage",
+      "input": {
+        "sortKey": "savedAt",
+        "sortDir": "desc",
+        "scope": {
+          "savedSince": {
+            "$oracleRef": {
+              "scenario": "saves.listPage.limit2-first",
+              "path": ["output", "rows", 1, "savedAt"]
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "saves.queryIds.absent-input",
+      "operation": "saves.queryIds"
+    },
+    {
+      "id": "saves.queryIds.asc",
+      "operation": "saves.queryIds",
+      "input": {
+        "sortKey": "savedAt",
+        "sortDir": "asc"
+      }
+    },
+    {
+      "id": "saves.queryIds.scope-folder-moodboard",
+      "operation": "saves.queryIds",
+      "input": {
+        "sortKey": "savedAt",
+        "sortDir": "desc",
+        "scope": {
+          "folderIds": [
+            {
+              "$oracleRef": {
+                "scenario": "folders.list.empty-input",
+                "path": ["output", 0, "id"]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "saves.queryIds.library-mismatch",
+      "operation": "saves.queryIds",
+      "input": {
+        "libraryId": "oracle-library-mismatch",
+        "sortKey": "savedAt",
+        "sortDir": "desc"
+      }
+    },
+    {
+      "id": "saves.getMany.empty",
+      "operation": "saves.getMany",
+      "input": {
+        "ids": []
+      }
+    },
+    {
+      "id": "saves.getMany.reversed-two-newest",
+      "operation": "saves.getMany",
+      "input": {
+        "ids": [
+          {
+            "$oracleRef": {
+              "scenario": "saves.queryIds.default",
+              "path": ["output", "ids", 1]
+            }
+          },
+          {
+            "$oracleRef": {
+              "scenario": "saves.queryIds.default",
+              "path": ["output", "ids", 0]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "saves.getMany.missing-plus-newest",
+      "operation": "saves.getMany",
+      "input": {
+        "ids": [
+          "oracle-missing-save",
+          {
+            "$oracleRef": {
+              "scenario": "saves.queryIds.default",
+              "path": ["output", "ids", 0]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "saves.get.newest",
+      "operation": "saves.get",
+      "input": {
+        "id": {
+          "$oracleRef": {
+            "scenario": "saves.queryIds.default",
+            "path": ["output", "ids", 0]
+          }
+        }
+      }
+    },
+    {
+      "id": "saves.get.missing",
+      "operation": "saves.get",
+      "input": {
+        "id": "oracle-missing-save"
+      }
+    },
+    {
+      "id": "saves.get.empty-id",
+      "operation": "saves.get",
+      "input": {
+        "id": ""
+      }
+    },
+    {
+      "id": "saves.rawJson.newest",
+      "operation": "saves.rawJson",
+      "input": {
+        "id": {
+          "$oracleRef": {
+            "scenario": "saves.queryIds.default",
+            "path": ["output", "ids", 0]
+          }
+        }
+      }
+    },
+    {
+      "id": "saves.rawJson.missing",
+      "operation": "saves.rawJson",
+      "input": {
+        "id": "oracle-missing-save"
+      }
+    },
+    {
+      "id": "saves.rawJson.empty-id",
+      "operation": "saves.rawJson",
+      "input": {
+        "id": ""
+      }
+    },
+    {
+      "id": "saves.sidebarCounts.empty-input",
+      "operation": "saves.sidebarCounts",
+      "input": {}
+    },
+    {
+      "id": "saves.sidebarCounts.recentIds-newest-missing",
+      "operation": "saves.sidebarCounts",
+      "input": {
+        "recentIds": [
+          {
+            "$oracleRef": {
+              "scenario": "saves.queryIds.default",
+              "path": ["output", "ids", 0]
+            }
+          },
+          "oracle-missing-save"
+        ]
+      }
+    },
+    {
+      "id": "queue.summary.empty-input",
+      "operation": "queue.summary",
+      "input": {}
+    },
+    {
+      "id": "folders.memberships.empty-input",
+      "operation": "folders.memberships",
+      "input": {}
+    },
+    {
+      "id": "tags.list.empty-input",
+      "operation": "tags.list",
+      "input": {}
+    },
+    {
+      "id": "savedViews.list.empty-input",
+      "operation": "savedViews.list",
+      "input": {}
+    },
+    {
+      "id": "saves.listBlankDocuments.empty-input",
+      "operation": "saves.listBlankDocuments",
+      "input": {}
+    },
+    {
+      "id": "saves.mentionedBy.newest",
+      "operation": "saves.mentionedBy",
+      "input": {
+        "id": {
+          "$oracleRef": {
+            "scenario": "saves.queryIds.default",
+            "path": ["output", "ids", 0]
+          }
+        }
+      }
+    },
+    {
+      "id": "saves.queryPage.filter-title-contains-oracle",
+      "operation": "saves.queryPage",
+      "input": {
+        "sortKey": "savedAt",
+        "sortDir": "desc",
+        "query": {
+          "combinator": "and",
+          "rules": [
+            {
+              "field": "title",
+              "operator": "contains",
+              "value": "oracle"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "saves.queryPage.filter-tags-some-oracle",
+      "operation": "saves.queryPage",
+      "input": {
+        "sortKey": "savedAt",
+        "sortDir": "desc",
+        "query": {
+          "combinator": "and",
+          "rules": [
+            {
+              "field": "tags",
+              "operator": "some",
+              "value": ["oracle"]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "saves.queryIds.filter-tags-some-oracle",
+      "operation": "saves.queryIds",
+      "input": {
+        "sortKey": "savedAt",
+        "sortDir": "desc",
+        "query": {
+          "combinator": "and",
+          "rules": [
+            {
+              "field": "tags",
+              "operator": "some",
+              "value": ["oracle"]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "saves.queryPage.filter-nested-or-and-not",
+      "operation": "saves.queryPage",
+      "input": {
+        "sortKey": "savedAt",
+        "sortDir": "desc",
+        "query": {
+          "combinator": "and",
+          "rules": [
+            {
+              "combinator": "or",
+              "rules": [
+                {
+                  "field": "type",
+                  "operator": "eq",
+                  "value": "image"
+                },
+                {
+                  "field": "type",
+                  "operator": "eq",
+                  "value": "text"
+                }
+              ]
+            },
+            {
+              "combinator": "and",
+              "not": true,
+              "rules": [
+                {
+                  "field": "favorite",
+                  "operator": "eq",
+                  "value": true
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "saves.queryPage.filter-source-canonical-instagram",
+      "operation": "saves.queryPage",
+      "input": {
+        "sortKey": "savedAt",
+        "sortDir": "desc",
+        "query": {
+          "combinator": "and",
+          "rules": [
+            {
+              "field": "source",
+              "operator": "eq",
+              "value": "instagram.com"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "saves.queryPage.filter-rating-string-coercion",
+      "operation": "saves.queryPage",
+      "input": {
+        "sortKey": "savedAt",
+        "sortDir": "desc",
+        "query": {
+          "combinator": "and",
+          "rules": [
+            {
+              "field": "rating",
+              "operator": "gte",
+              "value": "4"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "saves.queryPage.filter-format-png",
+      "operation": "saves.queryPage",
+      "input": {
+        "sortKey": "savedAt",
+        "sortDir": "desc",
+        "query": {
+          "combinator": "and",
+          "rules": [
+            {
+              "field": "format",
+              "operator": "some",
+              "value": ["png"]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "saves.queryPage.filter-folder-color-studies",
+      "operation": "saves.queryPage",
+      "input": {
+        "sortKey": "savedAt",
+        "sortDir": "desc",
+        "query": {
+          "combinator": "and",
+          "rules": [
+            {
+              "field": "folder",
+              "operator": "some",
+              "value": ["01M9ZBJGG0000000000000000M"]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "saves.queryPage.filter-savedat-between-fixed",
+      "operation": "saves.queryPage",
+      "input": {
+        "sortKey": "savedAt",
+        "sortDir": "desc",
+        "query": {
+          "combinator": "and",
+          "rules": [
+            {
+              "field": "savedAt",
+              "operator": "between",
+              "value": [1797420000000, 1797427000000]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "saves.queryPage.filter-color-near-carousel",
+      "operation": "saves.queryPage",
+      "input": {
+        "sortKey": "savedAt",
+        "sortDir": "desc",
+        "query": {
+          "combinator": "and",
+          "rules": [
+            {
+              "field": "color",
+              "operator": "near",
+              "value": {
+                "hex": "#C44E52",
+                "tolerance": 5
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "saves.queryPage.filter-post-split-carousel",
+      "operation": "saves.queryPage",
+      "input": {
+        "sortKey": "savedAt",
+        "sortDir": "desc",
+        "query": {
+          "combinator": "and",
+          "rules": [
+            {
+              "field": "post",
+              "operator": "eq",
+              "value": "instagram:ORACLEPOST1"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "saves.queryPage.filter-note-exists",
+      "operation": "saves.queryPage",
+      "input": {
+        "sortKey": "savedAt",
+        "sortDir": "desc",
+        "query": {
+          "combinator": "and",
+          "rules": [
+            {
+              "field": "note",
+              "operator": "exists",
+              "value": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "saves.queryPage.filter-aspect-4-3",
+      "operation": "saves.queryPage",
+      "input": {
+        "sortKey": "savedAt",
+        "sortDir": "desc",
+        "query": {
+          "combinator": "and",
+          "rules": [
+            {
+              "field": "aspect",
+              "operator": "eq",
+              "value": "4:3"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "saves.queryPage.filter-unsupported-comparator-fails",
+      "operation": "saves.queryPage",
+      "input": {
+        "sortKey": "savedAt",
+        "sortDir": "desc",
+        "query": {
+          "combinator": "and",
+          "rules": [
+            {
+              "field": "title",
+              "operator": "near",
+              "value": "oracle"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "saves.queryPage.scope-notes-rich",
+      "operation": "saves.queryPage",
+      "input": {
+        "sortKey": "savedAt",
+        "sortDir": "desc",
+        "scope": {
+          "notes": true
+        }
+      }
+    },
+    {
+      "id": "saves.rawJson.rich-split",
+      "operation": "saves.rawJson",
+      "input": {
+        "id": "01M9ZBJGG00000000000000004"
+      }
+    },
+    {
+      "id": "saves.get.rich-split",
+      "operation": "saves.get",
+      "input": {
+        "id": "01M9ZBJGG00000000000000004"
+      }
+    }
+  ]
+}

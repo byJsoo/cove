@@ -136,6 +136,32 @@
     return result;
   }
 
+  /**
+   * Electron structured-clones task objects whose object literal always owns
+   * `interactive`; background tasks have the key with value undefined. Tauri
+   * JSON cannot carry undefined, so Rust omits the key and the adapter restores
+   * the upstream shape at the renderer boundary. True interactive flags survive
+   * as booleans and are never overwritten.
+   */
+  function restoreWireUndefined(value) {
+    if (Array.isArray(value)) {
+      for (const item of value) restoreWireUndefined(item);
+      return value;
+    }
+    if (!value || typeof value !== "object") return value;
+    for (const item of Object.values(value)) restoreWireUndefined(item);
+    if (
+      typeof value.op === "string" &&
+      typeof value.status === "string" &&
+      typeof value.attempts === "number" &&
+      typeof value.maxAttempts === "number" &&
+      !Object.hasOwn(value, "interactive")
+    ) {
+      value.interactive = undefined;
+    }
+    return value;
+  }
+
   function ipcError(error) {
     if (error instanceof Error) return error;
     return new Error(typeof error === "string" ? error : String(error));
@@ -146,7 +172,7 @@
       return Promise.reject(new Error("Tauri invoke is unavailable"));
     }
     return invoke("pond_query", { name, input }).then(
-      (result) => reviveListDates(name, result),
+      (result) => reviveListDates(name, restoreWireUndefined(result)),
       (error) => {
         throw ipcError(error);
       },

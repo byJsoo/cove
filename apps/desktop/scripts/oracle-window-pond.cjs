@@ -377,18 +377,30 @@ async function main() {
     onStep("seed library");
     await seedLibrary(ctx);
   }
-  onStep("wait for complete saves");
-  await until(
-    async () => {
-      const rows = await ctx.query("saves.listPage", { limit: 20 });
-      return rows.rows.length >= 6 &&
-        rows.rows.every((save) => save?.status === "complete")
-        ? rows
-        : null;
-    },
-    120_000,
-    "synthetic fixture completion",
-  );
+  if (fixture.seeded) {
+    onStep("wait for complete saves");
+    await until(
+      async () => {
+        const rows = await ctx.query("saves.listPage", { limit: 20 });
+        return rows.rows.length >= 6 &&
+          rows.rows.every((save) => save?.status === "complete")
+          ? rows
+          : null;
+      },
+      120_000,
+      "synthetic fixture completion",
+    );
+  } else {
+    onStep("wait for preserved fixture visibility");
+    await until(
+      async () => {
+        const rows = await ctx.query("saves.listPage", { limit: 20 });
+        return rows.rows.length > 0 ? rows : null;
+      },
+      30_000,
+      "preserved fixture visibility",
+    );
+  }
 
   onStep("install oracle encoder");
   await installOracleEncoder(ctx);

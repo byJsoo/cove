@@ -735,6 +735,22 @@ fn pond_exit(app: tauri::AppHandle) {
     app.exit(0);
 }
 
+fn adapter_source(boot: &Value, include_bench_input: bool) -> String {
+    let adapter = include_str!("adapter.js").replace(
+        "__COVE_BOOT_CONFIG__",
+        &serde_json::to_string(boot).expect("boot config serializes"),
+    );
+    if include_bench_input {
+        format!(
+            "{}\n{}",
+            include_str!("../../../apps/desktop/scripts/bench-input.js"),
+            adapter
+        )
+    } else {
+        adapter
+    }
+}
+
 fn adapter_script(state: &ShellState) -> String {
     let boot = json!({
         "libraryId": state.library_id,
@@ -759,15 +775,7 @@ fn adapter_script(state: &ShellState) -> String {
             Value::Null
         },
     });
-    let adapter = include_str!("adapter.js").replace(
-        "__COVE_BOOT_CONFIG__",
-        &serde_json::to_string(&boot).expect("boot config serializes"),
-    );
-    format!(
-        "{}\n{}",
-        include_str!("../../../apps/desktop/scripts/bench-input.js"),
-        adapter
-    )
+    adapter_source(&boot, state.config.bench)
 }
 
 fn oracle_renderer_script(state: &ShellState, matrix: &Value) -> String {
@@ -898,7 +906,20 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::renderer_query_error;
+    use super::{adapter_source, renderer_query_error};
+    use serde_json::json;
+
+    #[test]
+    fn benchmark_input_is_only_embedded_for_benchmark_boots() {
+        let boot = json!({ "libraryId": "library", "bench": null });
+        let production = adapter_source(&boot, false);
+        assert!(!production.contains("const INPUT_EVENT_TYPES"));
+        assert!(production.contains("window.__pondBenchInput"));
+
+        let benchmark = adapter_source(&boot, true);
+        assert!(benchmark.contains("const INPUT_EVENT_TYPES"));
+        assert!(benchmark.len() > production.len());
+    }
 
     #[test]
     fn renderer_errors_match_electron_ipc_wrapping() {

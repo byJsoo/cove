@@ -56,3 +56,57 @@ void test("committed operations inventory artifact is current", () => {
   const committed = JSON.parse(readFileSync(artifactPath, "utf8"));
   assert.deepEqual(committed, buildInventory());
 });
+
+void test("L1 read-alpha artifact is consistent with the inventory", () => {
+  const artifactPath = nodePath.resolve(
+    __dirname,
+    "../../../docs/inventory/l1-read-alpha.json",
+  );
+  const artifact = JSON.parse(readFileSync(artifactPath, "utf8"));
+  const inventory = buildInventory();
+  const byName = new Map(
+    inventory.operations.map((operation) => [operation.name, operation]),
+  );
+
+  assert.equal(artifact.schemaVersion, "cove-l1-read-alpha/v1");
+  const selected = new Set();
+  for (const operation of [
+    ...artifact.operations,
+    ...artifact.memoryOnlyWriteAdaptations,
+  ]) {
+    const inventoried = byName.get(operation.name);
+    assert.ok(inventoried, `${operation.name} is not in the typed inventory`);
+    assert.equal(operation.coveStatus, inventoried.coveStatus);
+    assert.equal(operation.upstreamAccess, inventoried.upstreamAccess);
+    assert.ok(!selected.has(operation.name), `duplicate ${operation.name}`);
+    selected.add(operation.name);
+  }
+
+  const deferredReads = new Set();
+  for (const operation of artifact.deferredReads) {
+    const inventoried = byName.get(operation.name);
+    assert.ok(inventoried, `${operation.name} is not in the typed inventory`);
+    assert.equal(operation.coveStatus, inventoried.coveStatus);
+    assert.equal(operation.upstreamAccess, inventoried.upstreamAccess);
+    assert.ok(!selected.has(operation.name), `duplicate ${operation.name}`);
+    assert.ok(
+      !deferredReads.has(operation.name),
+      `duplicate ${operation.name}`,
+    );
+    deferredReads.add(operation.name);
+  }
+
+  const uncoveredReads = inventory.operations
+    .filter(
+      (operation) =>
+        operation.upstreamAccess === "read" &&
+        !selected.has(operation.name) &&
+        !deferredReads.has(operation.name),
+    )
+    .map((operation) => operation.name);
+  assert.deepEqual(uncoveredReads, []);
+  assert.equal(
+    artifact.summary.deferredReadCount,
+    artifact.deferredReads.length,
+  );
+});

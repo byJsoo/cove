@@ -4,7 +4,7 @@
 **Current evidence:** upstream Electron baseline commit `d5865a1b` plus the shell-slice evidence linked from this checklist<br>
 **Purpose:** keep the experiment legible. This is the operational checklist for deciding whether the Tauri/Rust direction deserves more work.
 
-The detailed contract remains [`docs/tauri-port-spec.md`](tauri-port-spec.md). Raw platform evidence lives in [`docs/compatibility-matrix.md`](compatibility-matrix.md). This checklist is the map; it does not replace either document.
+The detailed contract remains [`docs/tauri-port-spec.md`](tauri-port-spec.md). Raw platform evidence lives in [`docs/compatibility-matrix.md`](compatibility-matrix.md). The focused execution sequence is in [`docs/execution-plan.md`](execution-plan.md). This checklist is the map; it does not replace those documents.
 
 Status meanings:
 

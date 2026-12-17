@@ -24,12 +24,13 @@ void test("parseBenchmarkInput accepts the environment and CLI untrusted control
     "untrusted",
   );
   assert.equal(parseBenchmarkInput(["--input=trusted"], {}), "trusted");
+  assert.equal(parseBenchmarkInput(["--input=xtest"], {}), "xtest");
 });
 
 void test("parseBenchmarkInput rejects invalid and repeated input modes", () => {
   assert.throws(
     () => parseBenchmarkInput([], { POND_BENCH_INPUT: "dom" }),
-    /trusted or untrusted/,
+    /trusted, untrusted, or xtest/,
   );
   assert.throws(() => parseBenchmarkInput(["--input"], {}), /--input=trusted/);
   assert.throws(
@@ -51,6 +52,11 @@ void test("inputMetadata discloses the input implementation", () => {
   assert.equal(untrusted.trusted, false);
   assert.match(untrusted.method, /untrusted DOM/);
   assert.match(untrusted.implementation, /bench-input\.js/);
+  const xtest = inputMetadata("xtest");
+  assert.equal(xtest.mode, "xtest");
+  assert.equal(xtest.trusted, true);
+  assert.match(xtest.method, /XTest/);
+  assert.match(xtest.implementation, /xdotool/);
 });
 
 function browsingDetail({ trustedWheel = 0, untrustedWheel = 188 } = {}) {
@@ -83,6 +89,27 @@ void test("browsingInputWarnings accepts matching trusted and untrusted input te
       { windowMs: 3000, expectedTrusted: true },
     ),
     [],
+  );
+});
+
+void test("browsingInputWarnings permits renderer wheel coalescing under OS input", () => {
+  const detail = {
+    ...browsingDetail({ trustedWheel: 110, untrustedWheel: 0 }),
+    events: 110,
+    xtest: { steps: 188, events: 188 },
+  };
+  detail.inputProbe.events.wheel = 110;
+  assert.deepEqual(
+    browsingInputWarnings(detail, { windowMs: 3000, expectedTrusted: true }),
+    [],
+  );
+  detail.inputProbe.events.wheel = 0;
+  detail.inputProbe.trusted.wheel = 0;
+  assert.ok(
+    browsingInputWarnings(detail, {
+      windowMs: 3000,
+      expectedTrusted: true,
+    }).some((warning) => /produced no renderer wheel events/.test(warning)),
   );
 });
 
@@ -165,6 +192,8 @@ void test("the shared renderer input script parses and exposes its marker API", 
   for (const name of [
     "browseGrid",
     "browseGridWithTelemetry",
+    "browseGridExternal",
+    "configureInputMode",
     "previewCards",
     "observeFirstCard",
     "waitForSelector",

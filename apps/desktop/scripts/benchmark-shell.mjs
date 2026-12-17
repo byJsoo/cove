@@ -261,6 +261,145 @@ function watchBenchEvents(file, onEvent) {
   };
 }
 
+function xtestDose(windowMs) {
+  const tickMs = 16;
+  const totalTurns = Math.ceil(windowMs / tickMs);
+  const args = [
+    "mousemove",
+    String(Math.round(WINDOW_WIDTH / 2)),
+    String(Math.round(WINDOW_HEIGHT / 2)),
+    "sleep",
+    "0.2",
+  ];
+  let remaining = totalTurns;
+  let phase = 0;
+  while (remaining > 0) {
+    const count = Math.min(200, remaining);
+    /** X11 button 5 scrolls down and button 4 scrolls up. */
+    args.push(
+      "click",
+      "--delay",
+      String(tickMs),
+      "--repeat",
+      String(count),
+      phase % 2 === 0 ? "5" : "4",
+    );
+    remaining -= count;
+    phase += 1;
+  }
+  return {
+    args,
+    steps: totalTurns,
+    events: totalTurns,
+    reversals: Math.floor(totalTurns / 200),
+  };
+}
+
+async function runXtest(args) {
+  await new Promise((resolve, reject) => {
+    const child = spawn("xdotool", args, {
+      stdio: ["ignore", "ignore", "pipe"],
+    });
+    let stderr = "";
+    child.stderr.on("data", (chunk) => {
+      stderr = `${stderr}${chunk}`.slice(-4000);
+    });
+    child.once("error", reject);
+    child.once("close", (code, signal) => {
+      if (code === 0) {
+        resolve();
+      } else {
+        reject(
+          new Error(
+            `xdotool exited with ${code ?? signal}${stderr ? `: ${stderr}` : ""}`,
+          ),
+        );
+      }
+    });
+  });
+}
+
+async function findXtestWindow(rootPid) {
+  const deadline = Date.now() + 3000;
+  while (Date.now() < deadline) {
+    const byPid = commandOutput("xdotool", [
+      "search",
+      "--pid",
+      String(rootPid),
+    ]);
+    const ids = (byPid ?? "").split(/\s+/).filter(Boolean);
+    if (ids.length > 0) return { id: ids.at(-1), method: "pid" };
+    const byName = commandOutput("xdotool", ["search", "--name", "Cove Shell"]);
+    const named = (byName ?? "").split(/\s+/).filter(Boolean);
+    if (named.length > 0) return { id: named.at(-1), method: "title" };
+    await sleep(100);
+  }
+  return null;
+}
+
+function tryXdotool(args) {
+  try {
+    execFileSync("xdotool", args.map(String), { stdio: "ignore" });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function createXtestInputDriver(rootPid, windowMs) {
+  let running = null;
+  const start = async () => {
+    const found = await findXtestWindow(rootPid);
+    const positioning = [];
+    if (found) {
+      positioning.push(
+        {
+          action: "windowmove",
+          ok: tryXdotool(["windowmove", found.id, 0, 0]),
+        },
+        {
+          action: "windowraise",
+          ok: tryXdotool(["windowraise", found.id]),
+        },
+        {
+          action: "windowactivate",
+          ok: tryXdotool(["windowactivate", found.id]),
+        },
+      );
+    }
+    const dose = xtestDose(windowMs);
+    await runXtest(dose.args);
+    return {
+      windowId: found?.id ?? null,
+      windowLookup: found?.method ?? null,
+      positioning,
+      steps: dose.steps,
+      events: dose.events,
+      reversals: dose.reversals,
+    };
+  };
+  return {
+    handleBenchEvent(event) {
+      if (event.name !== "browsing" || event.phase !== "start" || running) {
+        return;
+      }
+      running = start();
+      // oxlint-disable-next-line typescript/use-unknown-in-catch-callback-variable -- plain JavaScript cannot annotate the rejection as unknown.
+      running.catch((error) => {
+        console.error(
+          `bench:shell: xtest input failed: ${error?.message ?? error}`,
+        );
+      });
+    },
+    async finish() {
+      if (!running) {
+        throw new Error("xtest input never started at the browsing boundary");
+      }
+      return running;
+    },
+  };
+}
+
 function createProcessSampler(rootPid, { pageSize, sampleMs }) {
   const samples = [];
   let stopped = false;
@@ -311,6 +450,8 @@ async function measureShellProcess({
   sampleMs,
   clockTicks,
   pageSize,
+  xtestInput = false,
+  windowMs,
 }) {
   const spawned = spawnLoggedProcess(binary, args, {
     cwd: repoRoot,
@@ -326,8 +467,12 @@ async function measureShellProcess({
     pageSize,
     sampleMs,
   });
+  const xtestDriver = xtestInput
+    ? createXtestInputDriver(spawned.child.pid, windowMs)
+    : null;
   const markers = [];
   const watcher = watchBenchEvents(eventsPath, (event) => {
+    xtestDriver?.handleBenchEvent(event);
     const sample = sampler.sampleNow(`marker:${event.name}:${event.phase}`);
     if (sample) {
       markers.push({
@@ -386,12 +531,14 @@ async function measureShellProcess({
       `cove-shell exited without writing its boot report at ${reportPath}`,
     );
   }
+  const xtest = xtestDriver ? await xtestDriver.finish() : null;
   const report = JSON.parse(readFileSync(reportPath, "utf8"));
   return {
     markers,
     report,
     samples: sampler.samples,
     exit: result,
+    xtest,
   };
 }
 
@@ -551,6 +698,7 @@ function validityWarnings(
   profileMode,
   browsingDetail = {},
   windowMs,
+  expectedTrusted = false,
 ) {
   const warnings = [];
   if (
@@ -564,7 +712,7 @@ function validityWarnings(
   warnings.push(
     ...browsingInputWarnings(browsingDetail, {
       windowMs,
-      expectedTrusted: false,
+      expectedTrusted,
     }),
   );
   if (summary.failedOperations > 0) {
@@ -647,6 +795,8 @@ async function measureOne({
     String(options.windowMs),
     "--bench-previews",
     String(options.previews),
+    "--bench-input",
+    options.input,
   ];
   if (options.offscreen) args.push("--offscreen");
   writeFileSync(
@@ -684,12 +834,17 @@ async function measureOne({
     sampleMs: options.sampleMs,
     clockTicks,
     pageSize,
+    xtestInput: options.input === "xtest",
+    windowMs: options.windowMs,
   });
   const scenarios = buildScenarios(
     outcome.markers,
     outcome.samples,
     clockTicks,
   );
+  if (outcome.xtest) {
+    scenarios.browsing.xtest = outcome.xtest;
+  }
   const reportSummary = summarizeBootReport(outcome.report);
   const browsingEnd = outcome.markers.find(
     (marker) => marker.name === "browsing" && marker.phase === "end",
@@ -700,6 +855,7 @@ async function measureOne({
     options.profileMode,
     browsingEnd?.detail,
     options.windowMs,
+    options.input === "xtest",
   );
   const firstCardMarker = outcome.markers.find(
     (marker) => marker.name === "first-card" && marker.phase === "observed",
@@ -744,15 +900,21 @@ async function measureOne({
           "CPU time of processes that exit before a boundary snapshot is omitted, as in the Electron app-metrics baseline",
       },
       input: {
-        trusted: false,
-        mode: "untrusted",
+        trusted: options.input === "xtest",
+        mode: options.input,
         browsing:
-          "shared untrusted DOM wheel events plus programmatic scrollTop movement",
+          options.input === "xtest"
+            ? "OS-level XTest pointer wheel input observed as trusted by the renderer"
+            : "shared untrusted DOM wheel events plus programmatic scrollTop movement",
         previews: "shared untrusted DOM mouse/keyboard events",
         implementation:
-          "apps/desktop/scripts/bench-input.js embedded before the Cove adapter",
+          options.input === "xtest"
+            ? "xdotool XTest OS input synchronized to the browsing bench marker; shared renderer script supplies telemetry"
+            : "apps/desktop/scripts/bench-input.js embedded before the Cove adapter",
         disclosure:
-          "WebKitGTK does not expose Electron sendInputEvent here. Scenario input is renderer-injected and must be disclosed when comparing CPU or memory with the trusted-input Electron baseline.",
+          options.input === "xtest"
+            ? "XTest input is Linux/X11-specific and uses real windowing-system wheel events; it is the closest available Linux OS-input control, not a macOS or Windows result."
+            : "WebKitGTK does not expose Electron sendInputEvent here. Scenario input is renderer-injected and must be disclosed when comparing CPU or memory with the trusted-input Electron baseline.",
       },
       windowClosed: {
         status: "skipped",
@@ -763,8 +925,9 @@ async function measureOne({
         width: 1440,
         height: 1000,
         offscreen: options.offscreen,
-        visibility:
-          "the window is visible to the windowing system but parked far offscreen; WebKitGTK occlusion/timer behavior is not guaranteed to match Chromium's explicitly unthrottled Electron baseline",
+        visibility: options.offscreen
+          ? "the window is visible to the windowing system but parked far offscreen; WebKitGTK occlusion/timer behavior is not guaranteed to match Chromium's explicitly unthrottled Electron baseline"
+          : "the window is visible on the X display for OS-level input; Chromium and WebKitGTK compositor behavior still may differ from a user-visible composited desktop",
       },
       rendererAdaptations: {
         requestIdleCallback: outcome.report.ipcTrace?.idleCallbackPolyfilled

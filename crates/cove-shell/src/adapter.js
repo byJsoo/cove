@@ -212,12 +212,18 @@
 
   async function runBenchScenarios() {
     const config = BOOT.bench;
+    benchInput.configureInputMode(
+      config.inputMode,
+      config.inputMode === "xtest"
+        ? "OS-level XTest pointer wheel input observed as trusted by the renderer"
+        : undefined,
+    );
     const firstCardPending = benchInput.observeFirstCard({
       timeoutMs: 30_000,
     });
     await benchEvent("run", "start", {
       inputMode: benchInput.inputMode,
-      inputTrusted: false,
+      inputTrusted: config.inputMode === "xtest",
       inputMethod: benchInput.inputMethod,
       settleMs: config.settleMs,
       windowMs: config.windowMs,
@@ -232,7 +238,9 @@
     const browsingWarmup = await benchInput.warmGridPagination();
     const browsingGeometry = await benchInput.settleGridGeometry();
     await benchScenario("browsing", async () => ({
-      ...(await benchInput.browseGridWithTelemetry(config.windowMs)),
+      ...(config.inputMode === "xtest"
+        ? await benchInput.browseGridExternal(config.windowMs)
+        : await benchInput.browseGridWithTelemetry(config.windowMs)),
       paginationWarmup: browsingWarmup,
       geometry: browsingGeometry,
     }));

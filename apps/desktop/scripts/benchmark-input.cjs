@@ -1,12 +1,14 @@
 const { readFileSync } = require("node:fs");
 const nodePath = require("node:path");
 
-const INPUT_MODES = new Set(["trusted", "untrusted"]);
+const INPUT_MODES = new Set(["trusted", "untrusted", "xtest"]);
 const INPUT_METHODS = {
   trusted:
     "trusted Electron webContents.sendInputEvent mouse/keyboard/wheel input",
   untrusted:
     "untrusted DOM mouse/keyboard/wheel events plus programmatic scrollTop movement",
+  xtest:
+    "OS-level XTest pointer wheel input observed as trusted by the renderer",
 };
 
 function inputOption(argv) {
@@ -15,7 +17,9 @@ function inputOption(argv) {
     throw new Error("--input was passed twice");
   }
   if (argv.includes("--input")) {
-    throw new Error("--input must use --input=trusted or --input=untrusted");
+    throw new Error(
+      "--input must use --input=trusted, --input=untrusted, or --input=xtest",
+    );
   }
   return matches[0]?.slice("--input=".length) ?? null;
 }
@@ -23,7 +27,9 @@ function inputOption(argv) {
 function parseBenchmarkInput(argv = [], env = {}) {
   const mode = inputOption(argv) ?? env.POND_BENCH_INPUT ?? "trusted";
   if (!INPUT_MODES.has(mode)) {
-    throw new Error(`input mode must be trusted or untrusted, got ${mode}`);
+    throw new Error(
+      `input mode must be trusted, untrusted, or xtest, got ${mode}`,
+    );
   }
   return mode;
 }
@@ -31,12 +37,14 @@ function parseBenchmarkInput(argv = [], env = {}) {
 function inputMetadata(mode) {
   return {
     mode,
-    trusted: mode === "trusted",
+    trusted: mode !== "untrusted",
     method: INPUT_METHODS[mode],
     implementation:
       mode === "trusted"
         ? "Electron main-process webContents.sendInputEvent"
-        : "shared renderer script apps/desktop/scripts/bench-input.js evaluated with executeJavaScript",
+        : mode === "xtest"
+          ? "xdotool XTest OS input with shared renderer telemetry"
+          : "shared renderer script apps/desktop/scripts/bench-input.js evaluated with executeJavaScript",
   };
 }
 
@@ -52,7 +60,12 @@ function browsingInputWarnings(detail = {}, options = {}) {
       );
     }
   }
-  if (Number.isInteger(detail.steps) && detail.events !== detail.steps) {
+  const externallyDriven = Boolean(detail.xtest);
+  if (
+    !externallyDriven &&
+    Number.isInteger(detail.steps) &&
+    detail.events !== detail.steps
+  ) {
     warnings.push(
       `browsing input delivered ${detail.events ?? "unknown"} wheel events across ${detail.steps} steps`,
     );
@@ -61,6 +74,11 @@ function browsingInputWarnings(detail = {}, options = {}) {
   if (!probe) {
     warnings.push("browsing input-probe telemetry is missing");
   } else {
+    if (externallyDriven && (probe.events?.wheel ?? 0) === 0) {
+      warnings.push(
+        "OS-level browsing input produced no renderer wheel events",
+      );
+    }
     if (
       Number.isInteger(detail.events) &&
       probe.events?.wheel !== detail.events

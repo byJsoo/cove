@@ -232,6 +232,14 @@
     scroller?.addEventListener("scroll", scrollListener, { passive: true });
 
     return {
+      counts() {
+        return {
+          events: { ...events },
+          trusted: { ...trusted },
+          untrusted: { ...untrusted },
+          deltaY: { ...deltaY },
+        };
+      },
       stop() {
         if (finalReport) return finalReport;
         stopped = true;
@@ -566,6 +574,85 @@
     }
   }
 
+  /**
+   * Measures browsing while an OS-level driver supplies the actual input.
+   * The renderer waits for the commanded wheel dose so late input cannot silently vanish.
+   */
+  async function browseGridExternal(ms, options = {}) {
+    const scroller = options.scroller ?? findGridScroller();
+    const expectedSteps = options.steps ?? Math.ceil(ms / 16);
+    const graceMs = options.graceMs ?? 2000;
+    const startTop = scroller.scrollTop;
+    const initialMaximum = Math.max(
+      0,
+      scroller.scrollHeight - scroller.clientHeight,
+    );
+    const initialScrollHeight = scroller.scrollHeight;
+    const inputProbe = startInputProbe({ scroller });
+    const frameStats = startFrameStats();
+    const waitingStarted = performance.now();
+    let started;
+    try {
+      while (
+        inputProbe.counts().events.wheel === 0 &&
+        performance.now() - waitingStarted < graceMs
+      ) {
+        await sleep(5);
+      }
+      started = performance.now();
+      const minimumEnd = started + ms;
+      /**
+       * Trusted wheel input may be coalesced by the engine, so the dose length is
+       * wall-clock controlled here rather than inferred from renderer event count.
+       */
+      while (performance.now() < minimumEnd) {
+        await sleep(10);
+      }
+    } catch (error) {
+      inputProbe.stop();
+      frameStats.stop();
+      throw error;
+    }
+    const probeReport = inputProbe.stop();
+    const finalMaximum = Math.max(
+      0,
+      scroller.scrollHeight - scroller.clientHeight,
+    );
+    return {
+      startTop,
+      endTop: scroller.scrollTop,
+      maximum: initialMaximum,
+      finalMaximum,
+      initialMaximum,
+      initialScrollHeight,
+      clientWidth: scroller.clientWidth,
+      clientHeight: scroller.clientHeight,
+      windowWidth: window.innerWidth,
+      windowHeight: window.innerHeight,
+      scrollHeight: scroller.scrollHeight,
+      steps: expectedSteps,
+      events: probeReport.events.wheel,
+      reversals: Math.floor(expectedSteps / 200),
+      scrollMovement: probeReport.scroll.movement,
+      inputProbe: probeReport,
+      frameStats: frameStats.stop(),
+      thumbnails: thumbnailReport(),
+      externalInput: {
+        expectedSteps,
+        graceMs,
+        elapsedMs: roundMs(performance.now() - started),
+        inputWaitMs: roundMs(started - waitingStarted),
+      },
+    };
+  }
+
+  function configureInputMode(mode, method) {
+    const api = window.__pondBenchInput;
+    if (!api) return;
+    api.inputMode = mode;
+    if (method) api.inputMethod = method;
+  }
+
   async function previewCards(count) {
     const ids = [...document.querySelectorAll(CARD_SELECTOR)]
       .slice(0, count)
@@ -638,6 +725,8 @@
       dispatchBenchWheel,
       browseGrid,
       browseGridWithTelemetry,
+      browseGridExternal,
+      configureInputMode,
       previewCards,
       startInputProbe,
       startFrameStats,

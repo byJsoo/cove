@@ -31,6 +31,7 @@ struct ShellConfig {
     bench_settle_ms: u64,
     bench_window_ms: u64,
     bench_previews: u64,
+    bench_input: String,
 }
 
 struct ShellState {
@@ -46,7 +47,7 @@ struct ShellState {
 }
 
 fn usage() -> &'static str {
-    "usage: cove-shell --library-root <pond library> --index-db <index.db> [--global-db <global.db>] [--renderer-root <out/renderer>] [--profile-dir <dir>] [--offscreen] [--report-path <file> --report-ms <ms>] [--oracle-report <file> | --oracle-renderer-report <file>] [--oracle-matrix <file>] [--oracle-timeout-ms <ms>] [--bench --bench-events-path <file> --bench-settle-ms <ms> --bench-window-ms <ms> --bench-previews <n>]"
+    "usage: cove-shell --library-root <pond library> --index-db <index.db> [--global-db <global.db>] [--renderer-root <out/renderer>] [--profile-dir <dir>] [--offscreen] [--report-path <file> --report-ms <ms>] [--oracle-report <file> | --oracle-renderer-report <file>] [--oracle-matrix <file>] [--oracle-timeout-ms <ms>] [--bench --bench-events-path <file> --bench-settle-ms <ms> --bench-window-ms <ms> --bench-previews <n> --bench-input <untrusted|xtest>]"
 }
 
 fn parse_args() -> Result<ShellConfig, String> {
@@ -67,6 +68,7 @@ fn parse_args() -> Result<ShellConfig, String> {
     let mut bench_settle_ms = 20_000_u64;
     let mut bench_window_ms = 15_000_u64;
     let mut bench_previews = 12_u64;
+    let mut bench_input = "untrusted".to_string();
     let args = std::env::args().skip(1).collect::<Vec<_>>();
     let mut index = 0;
     while index < args.len() {
@@ -120,6 +122,7 @@ fn parse_args() -> Result<ShellConfig, String> {
                     .parse::<u64>()
                     .map_err(|error| format!("invalid --bench-previews {value}: {error}"))?
             }
+            "--bench-input" => bench_input = value.to_string(),
             _ => return Err(format!("unknown argument {arg}\n{}", usage())),
         }
         index += 2;
@@ -134,6 +137,9 @@ fn parse_args() -> Result<ShellConfig, String> {
     }
     if bench_previews == 0 {
         return Err("--bench-previews must be greater than zero".into());
+    }
+    if bench_input != "untrusted" && bench_input != "xtest" {
+        return Err("--bench-input must be untrusted or xtest".into());
     }
     if bench && report_path.is_none() {
         return Err("--bench requires --report-path so the automation can finish and exit".into());
@@ -180,6 +186,7 @@ fn parse_args() -> Result<ShellConfig, String> {
         bench_settle_ms,
         bench_window_ms,
         bench_previews,
+        bench_input,
     })
 }
 
@@ -770,6 +777,7 @@ fn adapter_script(state: &ShellState) -> String {
                 "settleMs": state.config.bench_settle_ms,
                 "windowMs": state.config.bench_window_ms,
                 "previews": state.config.bench_previews,
+                "inputMode": state.config.bench_input,
             })
         } else {
             Value::Null

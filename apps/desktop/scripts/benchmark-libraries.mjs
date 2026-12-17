@@ -2,7 +2,7 @@
  * Benchmarks memory and CPU on generated Libraries of 100, 5,000 and 50,000 Saves and prints one table.
  * Each size gets its own sandbox: one Electron run builds the Library, a fresh one measures it.
  * `--sizes=100,5000` picks other sizes; `--json=<file>` keeps the raw numbers.
- * `--input=trusted|untrusted` chooses trusted host input or the shared renderer-input control.
+ * `--input=trusted|untrusted|xtest` chooses trusted host input, the shared renderer-input control, or Linux XTest OS input.
  */
 import { spawn } from "node:child_process";
 import {

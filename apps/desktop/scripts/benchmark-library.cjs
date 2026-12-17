@@ -4,6 +4,7 @@
  * and indexes them. `measure` opens that Library in a fresh process and records memory and CPU for each scenario.
  */
 const { app } = require("electron");
+const { spawn } = require("node:child_process");
 const { randomBytes } = require("node:crypto");
 const {
   linkSync,
@@ -73,7 +74,9 @@ if (!["prepare", "measure"].includes(phase) || !(size > 0) || !sandbox) {
 }
 
 keepPainting();
-app.on("browser-window-created", (_, win) => keepOffscreen(win));
+if (inputMode !== "xtest") {
+  app.on("browser-window-created", (_, win) => keepOffscreen(win));
+}
 
 let step = "launch";
 const onStep = (name) => {
@@ -229,7 +232,7 @@ async function idle() {
 async function installBenchInput(win) {
   const installed = await evalIn(
     win,
-    `${BENCH_INPUT_SOURCE}\n;window.__pondBenchFirstCard ??= window.__pondBenchInput.observeFirstCard({ timeoutMs: 30_000 })\n;Boolean(window.__pondBenchInput)`,
+    `${BENCH_INPUT_SOURCE}\n;window.__pondBenchInput.configureInputMode(${JSON.stringify(inputMode)}, ${JSON.stringify(input.method)})\n;window.__pondBenchFirstCard ??= window.__pondBenchInput.observeFirstCard({ timeoutMs: 30_000 })\n;Boolean(window.__pondBenchInput)`,
     10_000,
   );
   if (!installed) {
@@ -314,7 +317,92 @@ async function browseTrustedWithTelemetry(win) {
   };
 }
 
+function xtestDose(windowMs) {
+  const tickMs = 16;
+  const totalTurns = Math.ceil(windowMs / tickMs);
+  const args = [
+    "mousemove",
+    String(Math.round(WINDOW_SIZE.width / 2)),
+    String(Math.round(WINDOW_SIZE.height / 2)),
+    "sleep",
+    "0.2",
+  ];
+  let remaining = totalTurns;
+  let phase = 0;
+  while (remaining > 0) {
+    const count = Math.min(200, remaining);
+    /** X11 button 5 scrolls down and button 4 scrolls up. */
+    args.push(
+      "click",
+      "--delay",
+      String(tickMs),
+      "--repeat",
+      String(count),
+      phase % 2 === 0 ? "5" : "4",
+    );
+    remaining -= count;
+    phase += 1;
+  }
+  return {
+    args,
+    steps: totalTurns,
+    events: totalTurns,
+    reversals: Math.floor(totalTurns / 200),
+  };
+}
+
+async function runXtest(args) {
+  await new Promise((resolve, reject) => {
+    const child = spawn("xdotool", args, {
+      stdio: ["ignore", "ignore", "pipe"],
+    });
+    let stderr = "";
+    child.stderr.on("data", (chunk) => {
+      stderr = `${stderr}${chunk}`.slice(-4000);
+    });
+    child.once("error", reject);
+    child.once("close", (code, signal) => {
+      if (code === 0) {
+        resolve();
+      } else {
+        reject(
+          new Error(
+            `xdotool exited with ${code ?? signal}${stderr ? `: ${stderr}` : ""}`,
+          ),
+        );
+      }
+    });
+  });
+}
+
+async function browseXtest(win) {
+  win.setPosition(0, 0);
+  win.show();
+  win.moveTop();
+  win.focus();
+  await sleep(500);
+  const dose = xtestDose(WINDOW_MS);
+  const browsing = evalIn(
+    win,
+    `window.__pondBenchInput.browseGridExternal(${WINDOW_MS}, { steps: ${dose.steps} })`,
+    WINDOW_MS + 10_000,
+  );
+  await runXtest(dose.args);
+  const detail = await browsing;
+  return {
+    ...detail,
+    xtest: {
+      steps: dose.steps,
+      events: dose.events,
+      reversals: dose.reversals,
+    },
+  };
+}
+
 function browseMeasured(win) {
+  if (inputMode === "xtest") {
+    return browseXtest(win);
+  }
   if (inputMode === "untrusted") {
     return evalIn(
       win,
@@ -327,7 +415,7 @@ function browseMeasured(win) {
 
 /** Opens the first cards in the grid one after another and lets each preview load before closing it. */
 async function preview(ctx, win) {
-  if (inputMode === "untrusted") {
+  if (inputMode !== "trusted") {
     return evalIn(
       win,
       `window.__pondBenchInput.previewCards(${PREVIEWS})`,

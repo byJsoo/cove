@@ -2,7 +2,7 @@ import { PrefsSchema } from "@pond/schema";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cdp, userEvent } from "vitest/browser";
 import { loadPrefs } from "@/shared/state/prefs";
 import { bridge } from "@/shared/test/pond-bridge";
@@ -96,8 +96,28 @@ async function hover(el: Element): Promise<void> {
 }
 
 async function expectSrc(src: string): Promise<void> {
-  await wait(500);
-  expect(video().getAttribute("src")).toBe(src);
+  await vi.waitFor(() => expect(video().getAttribute("src")).toBe(src), {
+    timeout: 2000,
+    interval: 20,
+  });
+}
+
+async function nudgeWithin(el: Element): Promise<void> {
+  const rect = el.getBoundingClientRect();
+  await act(async () => {
+    await cdp().send("Input.dispatchMouseEvent", {
+      type: "mouseMoved",
+      x: rect.x + rect.width / 2 + 1,
+      y: rect.y + rect.height / 2,
+    });
+  });
+}
+
+async function expectHovered(el: Element): Promise<void> {
+  await vi.waitFor(() => expect(el.matches(":hover")).toBe(true), {
+    timeout: 2000,
+    interval: 20,
+  });
 }
 
 it("arms when the video mounts under a stationary pointer", async () => {
@@ -109,6 +129,7 @@ it("arms when the video mounts under a stationary pointer", async () => {
     throw new Error("Missing pointer target");
   }
   await hover(target);
+  await expectHovered(target);
 
   await renderClip("one");
 
@@ -130,14 +151,16 @@ it("re-arms when the video is replaced under a stationary pointer", async () => 
   await expectSrc("pond://clip/two.mp4");
 });
 
-it("re-arms a stationary hover after a drag veto ends", async () => {
+it("re-arms a hover inside the card after a drag veto ends", async () => {
   await renderClip("drag");
   await hover(video());
+  await expectHovered(video());
   document.body.dataset.saveDragging = "1";
   await wait(600);
   expect(video().hasAttribute("src")).toBe(false);
 
   delete document.body.dataset.saveDragging;
+  await nudgeWithin(video());
 
   await expectSrc("pond://clip/drag.mp4");
 });

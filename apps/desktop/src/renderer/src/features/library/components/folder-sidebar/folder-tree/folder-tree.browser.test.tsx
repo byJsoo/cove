@@ -316,6 +316,7 @@ async function mountOverflowing(
   await harness.mount();
   await settleSidebarLayout(harness);
   const scroller = folderScroller();
+  scroller.style.overflowX = "hidden";
   scroller.scrollTop =
     scroller.scrollHeight - scroller.clientHeight - fromBottom;
   await framePainted();

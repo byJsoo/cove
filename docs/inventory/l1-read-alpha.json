@@ -53,7 +53,7 @@
       "name": "saves.list",
       "group": "saves",
       "upstreamAccess": "read",
-      "coveStatus": "missing",
+      "coveStatus": "implemented",
       "disposition": "exact-read",
       "rationale": "bounded full-list fallback used by maintenance and navigation paths"
     },
@@ -85,7 +85,7 @@
       "name": "saves.query",
       "group": "saves",
       "upstreamAccess": "read",
-      "coveStatus": "missing",
+      "coveStatus": "implemented",
       "disposition": "exact-read",
       "rationale": "legacy/generalized ordered-ID query path still used by renderer features"
     },
@@ -133,7 +133,7 @@
       "name": "saves.splitPosts",
       "group": "saves",
       "upstreamAccess": "read",
-      "coveStatus": "missing",
+      "coveStatus": "implemented",
       "disposition": "exact-read",
       "rationale": "split-post read behavior used by browsing and details"
     },
@@ -141,7 +141,7 @@
       "name": "saves.mentionedBy",
       "group": "saves",
       "upstreamAccess": "read",
-      "coveStatus": "stubbed",
+      "coveStatus": "implemented",
       "disposition": "exact-read",
       "rationale": "Notes that mention an open Save"
     },
@@ -245,7 +245,7 @@
       "name": "folders.metadata.get",
       "group": "folders",
       "upstreamAccess": "read",
-      "coveStatus": "missing",
+      "coveStatus": "implemented",
       "disposition": "exact-read",
       "rationale": "folder description/metadata presentation"
     },
@@ -253,7 +253,7 @@
       "name": "folders.previews",
       "group": "folders",
       "upstreamAccess": "read",
-      "coveStatus": "missing",
+      "coveStatus": "implemented",
       "disposition": "exact-read",
       "rationale": "folder preview presentation"
     },
@@ -261,7 +261,7 @@
       "name": "folders.summaries",
       "group": "folders",
       "upstreamAccess": "read",
-      "coveStatus": "missing",
+      "coveStatus": "implemented",
       "disposition": "exact-read",
       "rationale": "folder summary presentation"
     },
@@ -285,7 +285,7 @@
       "name": "tagGroups.list",
       "group": "tagGroups",
       "upstreamAccess": "read",
-      "coveStatus": "stubbed",
+      "coveStatus": "implemented",
       "disposition": "exact-read",
       "rationale": "tag-group sidebar correctness"
     },
@@ -630,7 +630,7 @@
       "name": "folders.downloading",
       "group": "folders",
       "upstreamAccess": "read",
-      "coveStatus": "missing",
+      "coveStatus": "implemented",
       "deferredBecause": "capture/import/download subsystem"
     },
     {

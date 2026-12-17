@@ -171,7 +171,7 @@ Acceptance gate:
 Required work:
 
 1. Maintain a machine-readable static inventory of upstream query operations, grouped by read/write/deferred subsystem. Reconcile it with runtime `window.pond` traces.
-2. Use the generated inventory as the coverage baseline. It currently records 448 typed query operations: 110 upstream-classified reads, 176 review/write operations, and 162 hidden/internal-or-unclassified operations. Cove Shell has 17 implemented operations, 1 memory-only adaptation, 12 stubs, and 418 missing operations. These counts are evidence of distance from production parity, not a promise that every operation must be ported in L1.
+2. Use the generated inventory as the coverage baseline. It currently records 448 typed query operations: 110 upstream-classified reads, 176 review/write operations, and 162 hidden/internal-or-unclassified operations. Cove Shell has 26 implemented operations, 1 memory-only adaptation, 10 stubs, and 411 missing operations. These counts are evidence of distance from production parity, not a promise that every operation must be ported in L1.
 3. Define the exact L1 read-alpha operation set. Initial candidates:
    - core Saves page/id/count/get/raw operations;
    - sidebar/folder/tag/view reads;

@@ -91,12 +91,12 @@ Not every open probe item blocks the first vertical slice. File import, rich cli
 - [x] Try to boot the real upstream renderer bundle in the Tauri shell, or document precisely why that is impractical. See [`docs/upstream-renderer-shell.md`](upstream-renderer-shell.md).
 - [x] Implement the minimum preload compatibility adapter; unsupported operations must fail loudly.
 - [x] Open a deterministic synthetic Library read-only through Rust.
-- [x] Implement the minimum query contract with exact IDs, ordering, counts, cursor behavior, revision behavior, and hydrated fields. Renderer-boundary oracle coverage now includes the base 49-scenario matrix and rich 66-scenario matrix; both have zero normalized differences. Exact-only differences are the declared volatile SQLite `revision` counter, so this is scoped normalized parity rather than universal exact equivalence.
+- [x] Implement the minimum query contract with exact IDs, ordering, counts, cursor behavior, revision behavior, and hydrated fields. Renderer-boundary oracle coverage now includes the base 66-scenario matrix and rich 83-scenario matrix; both have zero normalized differences. Exact-only differences are the declared volatile SQLite `revision` counter, so this is scoped normalized parity rather than universal exact equivalence.
 - [x] Serve thumbnails/originals through a platform-aware protocol with correct MIME types, caching, CORS behavior, and ranges. Range correctness is unit-tested; runtime video seeking remains open.
 - [x] Render enough of the upstream-shaped Library/grid surface for a meaningful comparison.
 - [x] Record every renderer compatibility shim and omitted subsystem.
 
-**Current Gate 2 answer:** partial and much stronger. On Linux x64 the unchanged upstream renderer booted in Tauri/WebKitGTK, rendered the upstream grid/details surface, served media through `pond://`, and the implemented query surface reached 49/49 plus 66/66 normalized scenario parity through the real renderer boundary. Structured filters, nonempty queue/tag/folder/view data, notes scopes, split-post fixture rows, and non-null raw payload preservation are now exercised. This is still not product correctness: keyword/FTS, manual/random ordering, pins, generalized sorts, writes, video runtime behavior, multiplatform boots, and broader product queries remain open.
+**Current Gate 2 answer:** partial and much stronger. On Linux x64 the unchanged upstream renderer booted in Tauri/WebKitGTK, rendered the upstream grid/details surface, served media through `pond://`, and the implemented query surface reached 66/66 plus 83/83 normalized scenario parity through the real renderer boundary. Structured filters, nonempty queue/tag/folder/view data, standalone keyword/FTS search, generalized ordered-ID queries, notes scopes, split-post fixture rows, folder previews/summaries/metadata, tag groups, and non-null raw payload preservation are now exercised. This is still not product correctness: query-page keyword scopes, manual/random query-page ordering, pins, non-`savedAt` query-page sorts, writes, video runtime behavior, multiplatform boots, and broader product queries remain open.
 
 ## Gate 3: real performance comparison
 
@@ -175,7 +175,7 @@ Every review should inspect raw evidence, compare it with the gates in the spec,
 
 1. Build the measurement-truth harness first: comparable input, startup to first usable card, input latency, frame timing/dropped frames, blank visible thumbnails, warm profiles, and memory attribution.
 2. Measure Tauri IPC transport alternatives before expanding high-payload query operations, and extract/reconcile the Rust core so renderer, shell, and data-plane costs can be separated.
-3. Use [`docs/inventory/operations-inventory.json`](inventory/operations-inventory.json) to define the exact L1 read-alpha operation surface; keyword/FTS, manual/random ordering, pins, extension keyword scope, and non-`savedAt` sorts remain priority read gaps.
+3. Use [`docs/inventory/operations-inventory.json`](inventory/operations-inventory.json) to define the exact L1 read-alpha operation surface; query-page keyword scopes, manual/random query-page ordering, pins, non-`savedAt` query-page sorts, note/excerpt/media reads, and settings/recent-Library reads remain priority read gaps.
 4. Exercise real video/audio/PDF/EPUB behavior through the upstream renderer rather than relying only on protocol unit tests.
 5. Boot the same upstream renderer shell on macOS/WKWebView and Windows/WebView2 and measure packaging shape before making any tri-platform claim.
 6. Produce the controlled-write safety design, but do not implement writes without explicit approval.

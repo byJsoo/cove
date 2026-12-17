@@ -1849,7 +1849,7 @@
         "interface": "FolderQueryResults",
         "file": "apps/desktop/src/shared/folder-contracts.ts"
       },
-      "coveStatus": "missing"
+      "coveStatus": "implemented"
     },
     {
       "name": "folders.fileFromInbox",
@@ -1909,7 +1909,7 @@
         "interface": "FolderQueryResults",
         "file": "apps/desktop/src/shared/folder-contracts.ts"
       },
-      "coveStatus": "missing"
+      "coveStatus": "implemented"
     },
     {
       "name": "folders.metadata.set",
@@ -1969,7 +1969,7 @@
         "interface": "FolderQueryResults",
         "file": "apps/desktop/src/shared/folder-contracts.ts"
       },
-      "coveStatus": "missing"
+      "coveStatus": "implemented"
     },
     {
       "name": "folders.rename",
@@ -2074,7 +2074,7 @@
         "interface": "FolderQueryResults",
         "file": "apps/desktop/src/shared/folder-contracts.ts"
       },
-      "coveStatus": "missing"
+      "coveStatus": "implemented"
     },
     {
       "name": "folders.templates.apply",
@@ -4579,7 +4579,7 @@
         "interface": "SavesReadQueryResults",
         "file": "apps/desktop/src/shared/saves-read-contracts.ts"
       },
-      "coveStatus": "missing"
+      "coveStatus": "implemented"
     },
     {
       "name": "saves.listBlankDocuments",
@@ -4714,7 +4714,7 @@
         "interface": "SavesReadQueryResults",
         "file": "apps/desktop/src/shared/saves-read-contracts.ts"
       },
-      "coveStatus": "stubbed"
+      "coveStatus": "implemented"
     },
     {
       "name": "saves.mergeDuplicates",
@@ -4879,7 +4879,7 @@
         "interface": "SavesReadQueryResults",
         "file": "apps/desktop/src/shared/saves-read-contracts.ts"
       },
-      "coveStatus": "missing"
+      "coveStatus": "implemented"
     },
     {
       "name": "saves.queryCount",
@@ -5494,7 +5494,7 @@
         "interface": "SavesReadQueryResults",
         "file": "apps/desktop/src/shared/saves-read-contracts.ts"
       },
-      "coveStatus": "missing"
+      "coveStatus": "implemented"
     },
     {
       "name": "saves.splittableCount",
@@ -6199,7 +6199,7 @@
         "interface": "TagGroupQueryResults",
         "file": "apps/desktop/src/shared/tag-group-contracts.ts"
       },
-      "coveStatus": "stubbed"
+      "coveStatus": "implemented"
     },
     {
       "name": "tagGroups.merge",
@@ -6796,10 +6796,10 @@
       "missing": 0
     },
     "byCoveStatus": {
-      "implemented": 17,
+      "implemented": 26,
       "adapted-memory-only": 1,
-      "stubbed": 12,
-      "missing": 418
+      "stubbed": 10,
+      "missing": 411
     }
   }
 }

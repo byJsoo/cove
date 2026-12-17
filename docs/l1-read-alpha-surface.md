@@ -25,18 +25,18 @@ There are 36 exact-read operations. Current status comes from the generated inve
 | `library.info` | read | implemented | active Library identity, path, and boot gate |
 | `library.recent` | read | stubbed | recent Library list used by workspace and menu state |
 | `saves.listPage` | read | implemented | full Save-pool paging fallback and boot hydration |
-| `saves.list` | read | missing | bounded full-list fallback used by maintenance and navigation paths |
+| `saves.list` | read | implemented | bounded full-list fallback used by maintenance and navigation paths |
 | `saves.queryPage` | read | implemented | hot grid query page path |
 | `saves.queryIds` | read | implemented | ordered full-result ID navigation path |
 | `saves.queryCount` | read | implemented | count-only query validation and smart-folder UI |
-| `saves.query` | read | missing | legacy/generalized ordered-ID query path still used by renderer features |
+| `saves.query` | read | implemented | legacy/generalized ordered-ID query path still used by renderer features |
 | `saves.searchFts` | read | implemented | keyword/FTS search correctness |
 | `saves.get` | read | implemented | single-Save hydration and verification |
 | `saves.getMany` | read | implemented | visible-card and detail hydration |
 | `saves.sidebarCounts` | read | implemented | sidebar Library/Inbox/Trash/tag/folder counts |
 | `saves.rawJson` | read | implemented | detail-view raw capture payload fidelity |
-| `saves.splitPosts` | read | missing | split-post read behavior used by browsing and details |
-| `saves.mentionedBy` | read | stubbed | Notes that mention an open Save |
+| `saves.splitPosts` | read | implemented | split-post read behavior used by browsing and details |
+| `saves.mentionedBy` | read | implemented | Notes that mention an open Save |
 | `saves.listBlankDocuments` | read | implemented | blank-document/menu read state |
 | `saves.readNote` | read | missing | text/note detail rendering |
 | `saves.readNoteVersion` | read | missing | note-version detail rendering |
@@ -49,12 +49,12 @@ There are 36 exact-read operations. Current status comes from the generated inve
 | `excerpts.getMany` | read | missing | batch excerpt hydration |
 | `folders.list` | read | implemented | folder tree and sidebar correctness |
 | `folders.memberships` | read | implemented | save/folder membership correctness |
-| `folders.metadata.get` | read | missing | folder description/metadata presentation |
-| `folders.previews` | read | missing | folder preview presentation |
-| `folders.summaries` | read | missing | folder summary presentation |
+| `folders.metadata.get` | read | implemented | folder description/metadata presentation |
+| `folders.previews` | read | implemented | folder preview presentation |
+| `folders.summaries` | read | implemented | folder summary presentation |
 | `savedViews.list` | read | implemented | saved-view sidebar correctness |
 | `tags.list` | read | implemented | tag sidebar/filter correctness |
-| `tagGroups.list` | read | stubbed | tag-group sidebar correctness |
+| `tagGroups.list` | read | implemented | tag-group sidebar correctness |
 | `queue.summary` | read | implemented | ambient queue/pipeline indicator read shape |
 
 ## Ambient static reads required for shell compatibility

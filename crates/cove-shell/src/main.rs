@@ -460,16 +460,25 @@ impl ShellState {
             | "saves.queryPage"
             | "saves.queryIds"
             | "saves.queryCount"
+            | "saves.list"
+            | "saves.query"
             | "saves.searchFts"
             | "saves.getMany"
             | "saves.get"
             | "saves.rawJson"
             | "saves.sidebarCounts"
             | "saves.listBlankDocuments"
+            | "saves.splitPosts"
+            | "saves.mentionedBy"
             | "queue.summary"
             | "folders.list"
             | "folders.memberships"
+            | "folders.metadata.get"
+            | "folders.previews"
+            | "folders.summaries"
+            | "folders.downloading"
             | "tags.list"
+            | "tagGroups.list"
             | "savedViews.list" => {
                 let input = if matches!(name, "saves.queryPage" | "saves.queryIds") {
                     self.library_query_input(&input)
@@ -486,16 +495,25 @@ impl ShellState {
                     }
                     "saves.queryIds" => db::saves_query_ids(&connection, &input, &self.library_id),
                     "saves.queryCount" => db::saves_query_count(&connection, &input),
+                    "saves.list" => db::saves_list(&connection, &input),
+                    "saves.query" => db::saves_query(&connection, &input),
                     "saves.searchFts" => db::saves_search_fts(&connection, &input),
                     "saves.getMany" => db::saves_get_many(&connection, &input),
                     "saves.get" => db::saves_get(&connection, &input),
                     "saves.rawJson" => db::saves_raw_json(&connection, &input),
                     "saves.sidebarCounts" => db::sidebar_counts(&connection, &input),
                     "saves.listBlankDocuments" => db::saves_list_blank_documents(&connection),
+                    "saves.splitPosts" => db::split_posts(&connection),
+                    "saves.mentionedBy" => db::saves_mentioned_by(&connection, &input),
                     "queue.summary" => db::queue_summary(&connection),
                     "folders.list" => db::list_folders(&connection),
                     "folders.memberships" => db::folder_memberships(&connection),
+                    "folders.metadata.get" => db::folder_metadata_get(&connection, &input),
+                    "folders.previews" => db::folder_previews(&connection, &input),
+                    "folders.summaries" => db::folder_summaries(&connection, &input),
+                    "folders.downloading" => db::folder_downloading_count(&connection, &input),
                     "tags.list" => db::list_tags(&connection),
+                    "tagGroups.list" => db::list_tag_groups(&connection),
                     "savedViews.list" => db::list_saved_views(&connection),
                     _ => unreachable!(),
                 }
@@ -511,9 +529,8 @@ impl ShellState {
             }])),
             "accounts.list" => Ok(json!({ "accounts": [] })),
             "updates.currentNotice" | "updates.lastInstall" => Ok(Value::Null),
-            "canvases.list" | "fish.list" | "fish.sections" | "tagGroups.list"
-            | "notifications.list" | "excerpts.list" => Ok(json!([])),
-            "saves.mentionedBy" => Ok(json!({ "ids": [] })),
+            "canvases.list" | "fish.list" | "fish.sections" | "notifications.list"
+            | "excerpts.list" => Ok(json!([])),
             "libraryHealth.overview" => Ok(json!({
                 "check": Value::Null,
                 "job": Value::Null,

@@ -204,6 +204,7 @@ impl ShellState {
     fn open(config: ShellConfig) -> Result<Self, String> {
         let (library_id, library_name) = read_metadata(&config.library_root)?;
         let connection = open_readonly(&config.index_db)?;
+        db::filters::register_functions(&connection)?;
         Ok(Self {
             config,
             library_id,

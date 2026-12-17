@@ -1,3 +1,5 @@
+pub mod filters;
+
 use rusqlite::{Connection, Row, params_from_iter, types::Value as SqlValue};
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
@@ -286,24 +288,12 @@ fn query_save_rows(
     Ok(out)
 }
 
-fn input_value<'a>(input: &'a Value, key: &str) -> Option<&'a Value> {
-    input.get(key).filter(|value| !value.is_null())
-}
-
 fn input_array(input: &Value, key: &str) -> Vec<Value> {
     input
         .get(key)
         .and_then(Value::as_array)
         .cloned()
         .unwrap_or_default()
-}
-
-fn query_is_empty(query: Option<&Value>) -> bool {
-    let Some(query) = query else { return true };
-    query
-        .get("rules")
-        .and_then(Value::as_array)
-        .is_none_or(|rules| rules.is_empty())
 }
 
 fn unsupported(feature: &str) -> String {
@@ -388,7 +378,7 @@ fn scope_array(input: &Value, key: &str) -> Option<Vec<Value>> {
     scope_value(input, key).and_then(Value::as_array).cloned()
 }
 
-fn scoped_where(input: &Value) -> DbResult<(String, Vec<SqlValue>)> {
+fn scoped_where(conn: &Connection, input: &Value) -> DbResult<(String, Vec<SqlValue>)> {
     let mut clauses = Vec::new();
     let mut params = Vec::new();
     let deleted_only = scope_bool(input, "deletedOnly");
@@ -398,9 +388,13 @@ fn scoped_where(input: &Value) -> DbResult<(String, Vec<SqlValue>)> {
         clauses.push("deleted_at IS NULL".to_string());
         clauses.push("status = 'complete'".to_string());
     }
-    let query = input_value(input, "query");
-    if !query_is_empty(query) {
-        return Err(unsupported("structured filter rules"));
+    // `query` present-but-`null` fails upstream's request schema; an absent
+    // key defaults to the empty query and adds no clause.
+    if let Some(query) = input.get("query")
+        && let Some((clause, mut bound)) = filters::build_where(conn, query)?
+    {
+        clauses.push(clause);
+        params.append(&mut bound);
     }
     if input
         .get("keywords")
@@ -524,7 +518,7 @@ fn query_page_or_ids(
     {
         return Err("library_mismatch: The active Library changed. Run the search again.".into());
     }
-    let (where_sql, mut params) = scoped_where(input)?;
+    let (where_sql, mut params) = scoped_where(conn, input)?;
     let revision = conn
         .query_row("SELECT total_changes()", [], |row| row.get::<usize, i64>(0))
         .map_err(db_error)?;
@@ -1152,6 +1146,193 @@ mod tests {
         )
         .unwrap();
         assert_eq!(result["ids"], json!(["active-new", "active-old", "inbox"]));
+    }
+
+    fn filter_fixture() -> Connection {
+        let conn = Connection::open_in_memory().unwrap();
+        filters::register_functions(&conn).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE saves (
+              id TEXT PRIMARY KEY, status TEXT, deleted_at INTEGER, saved_at INTEGER,
+              tags TEXT, title TEXT, source TEXT, site_name TEXT, url TEXT,
+              media_type TEXT, favorite INTEGER, notes TEXT, raw_json TEXT,
+              raw_slim TEXT
+            );
+            CREATE TABLE save_folders (save_id TEXT, folder_id TEXT);",
+        )
+        .unwrap();
+        for (id, status, deleted, saved, tags, title, source) in [
+            ("tagged", "complete", None, 300, "[\"X\"]", "Alpha", "local"),
+            ("plain", "complete", None, 200, "[]", "Beta", "local"),
+            ("web", "complete", None, 100, "[]", "Gamma", "web"),
+            (
+                "ingesting",
+                "ingesting",
+                None,
+                400,
+                "[\"X\"]",
+                "Delta",
+                "local",
+            ),
+            (
+                "trashed",
+                "complete",
+                Some(500),
+                500,
+                "[\"X\"]",
+                "Epsilon",
+                "local",
+            ),
+        ] {
+            conn.execute(
+                "INSERT INTO saves (id,status,deleted_at,saved_at,tags,title,source,\
+                 media_type,favorite,raw_json,raw_slim,url,site_name,notes)
+                 VALUES (?1,?2,?3,?4,?5,?6,?7,'image',0,'{}','{}','',?8,NULL)",
+                rusqlite::params![
+                    id,
+                    status,
+                    deleted,
+                    saved,
+                    tags,
+                    title,
+                    source,
+                    if source == "web" { "x.com" } else { "" }
+                ],
+            )
+            .unwrap();
+        }
+        conn
+    }
+
+    #[test]
+    fn query_page_compiles_structured_filters_inside_live_scope() {
+        let conn = filter_fixture();
+        let input = json!({
+            "sortKey": "savedAt",
+            "sortDir": "desc",
+            "query": {
+                "combinator": "and",
+                "rules": [{ "field": "tags", "operator": "some", "value": ["x"] }],
+            },
+        });
+        let page = saves_query_page(&conn, &input, "library").unwrap();
+        // The ingesting and trashed rows carry the tag but are out of scope.
+        assert_eq!(page["ids"], json!(["tagged"]));
+        assert_eq!(page["total"], json!(1));
+
+        let ids = saves_query_ids(&conn, &input, "library").unwrap();
+        assert_eq!(ids["ids"], json!(["tagged"]));
+
+        // Trash scope keeps only deleted rows and still applies the filter.
+        let trashed = saves_query_page(
+            &conn,
+            &json!({
+                "sortKey": "savedAt",
+                "sortDir": "desc",
+                "scope": { "deletedOnly": true },
+                "query": {
+                    "combinator": "and",
+                    "rules": [{ "field": "tags", "operator": "some", "value": ["x"] }],
+                },
+            }),
+            "library",
+        )
+        .unwrap();
+        assert_eq!(trashed["ids"], json!(["trashed"]));
+
+        // The filter combines with the existing scope clauses.
+        let scoped = saves_query_page(
+            &conn,
+            &json!({
+                "sortKey": "savedAt",
+                "sortDir": "desc",
+                "scope": { "source": "web" },
+                "query": {
+                    "combinator": "and",
+                    "rules": [{ "field": "title", "operator": "contains", "value": "gamma" }],
+                },
+            }),
+            "library",
+        )
+        .unwrap();
+        assert_eq!(scoped["ids"], json!(["web"]));
+
+        // A registered `pond_source_identity` powers the source field.
+        let sourced = saves_query_page(
+            &conn,
+            &json!({
+                "sortKey": "savedAt",
+                "sortDir": "desc",
+                "query": {
+                    "combinator": "and",
+                    "rules": [{ "field": "source", "operator": "eq", "value": "x.com" }],
+                },
+            }),
+            "library",
+        )
+        .unwrap();
+        assert_eq!(sourced["ids"], json!(["web"]));
+    }
+
+    #[test]
+    fn query_page_fails_loudly_on_unsupported_or_invalid_filters() {
+        let conn = filter_fixture();
+        let error = saves_query_page(
+            &conn,
+            &json!({
+                "sortKey": "savedAt",
+                "query": {
+                    "combinator": "and",
+                    "rules": [{ "field": "title", "operator": "near", "value": "x" }],
+                },
+            }),
+            "library",
+        )
+        .unwrap_err();
+        assert_eq!(error, "Unsupported filter: title near");
+
+        let invalid = saves_query_page(
+            &conn,
+            &json!({
+                "sortKey": "savedAt",
+                "query": {
+                    "combinator": "and",
+                    "rules": [{ "field": "tags", "operator": "some", "value": "x" }],
+                },
+            }),
+            "library",
+        )
+        .unwrap_err();
+        assert_eq!(invalid, "Invalid filter: tags some");
+
+        // `query: null` fails upstream request validation too.
+        let null_query =
+            saves_query_page(&conn, &json!({ "query": Value::Null }), "library").unwrap_err();
+        assert!(null_query.starts_with("invalid filter query"));
+    }
+
+    #[test]
+    fn query_still_rejects_unimplemented_features() {
+        let conn = filter_fixture();
+        let keyword =
+            saves_query_page(&conn, &json!({ "keywords": "alpha" }), "library").unwrap_err();
+        assert!(keyword.contains("keyword search"));
+        let notes =
+            saves_query_page(&conn, &json!({ "scope": { "notes": true } }), "library").unwrap_err();
+        assert!(notes.contains("notes scope"));
+        let manual = saves_query_page(
+            &conn,
+            &json!({ "sortKey": "manual", "_manualOrder": ["tagged"] }),
+            "library",
+        )
+        .unwrap_err();
+        assert!(manual.contains("manual ordering") || manual.contains("sort key manual"));
+        let pinned =
+            saves_query_page(&conn, &json!({ "_pinnedIds": ["tagged"] }), "library").unwrap_err();
+        assert!(pinned.contains("pinned Saves"));
+        let sorted =
+            saves_query_page(&conn, &json!({ "sortKey": "title" }), "library").unwrap_err();
+        assert!(sorted.contains("sort key title"));
     }
 
     #[test]

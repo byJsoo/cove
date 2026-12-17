@@ -1309,7 +1309,7 @@
         "interface": "ExcerptQueryResults",
         "file": "apps/desktop/src/shared/excerpt-contracts.ts"
       },
-      "coveStatus": "missing"
+      "coveStatus": "implemented"
     },
     {
       "name": "excerpts.getMany",
@@ -1324,7 +1324,7 @@
         "interface": "ExcerptQueryResults",
         "file": "apps/desktop/src/shared/excerpt-contracts.ts"
       },
-      "coveStatus": "missing"
+      "coveStatus": "implemented"
     },
     {
       "name": "excerpts.issues",
@@ -1354,7 +1354,7 @@
         "interface": "ExcerptQueryResults",
         "file": "apps/desktop/src/shared/excerpt-contracts.ts"
       },
-      "coveStatus": "stubbed"
+      "coveStatus": "implemented"
     },
     {
       "name": "excerpts.moveToSource",
@@ -4609,7 +4609,7 @@
         "interface": "SavesMutationQueryResults",
         "file": "apps/desktop/src/shared/saves-mutation-contracts.ts"
       },
-      "coveStatus": "missing"
+      "coveStatus": "implemented"
     },
     {
       "name": "saves.listOpenWith",
@@ -4644,8 +4644,8 @@
     {
       "name": "saves.loadSubtitles",
       "group": "saves",
-      "upstreamAccess": "read",
-      "kind": "read",
+      "upstreamAccess": "review",
+      "kind": "write",
       "inputContract": {
         "interface": "SavesMutationQueryInputs",
         "file": "apps/desktop/src/shared/saves-mutation-contracts.ts"
@@ -4699,7 +4699,7 @@
         "interface": "InspectQueryResults",
         "file": "apps/desktop/src/shared/inspect-contracts.ts"
       },
-      "coveStatus": "missing"
+      "coveStatus": "implemented"
     },
     {
       "name": "saves.mentionedBy",
@@ -4984,7 +4984,7 @@
         "interface": "SavesMutationQueryResults",
         "file": "apps/desktop/src/shared/saves-mutation-contracts.ts"
       },
-      "coveStatus": "missing"
+      "coveStatus": "implemented"
     },
     {
       "name": "saves.readNoteVersion",
@@ -4999,7 +4999,7 @@
         "interface": "SavesMutationQueryResults",
         "file": "apps/desktop/src/shared/saves-mutation-contracts.ts"
       },
-      "coveStatus": "missing"
+      "coveStatus": "implemented"
     },
     {
       "name": "saves.reanalyzeColors",
@@ -6790,16 +6790,16 @@
       "window": 1
     },
     "byAccess": {
-      "read": 110,
-      "review": 176,
+      "read": 109,
+      "review": 177,
       "hidden": 162,
       "missing": 0
     },
     "byCoveStatus": {
-      "implemented": 29,
+      "implemented": 36,
       "adapted-memory-only": 1,
-      "stubbed": 9,
-      "missing": 409
+      "stubbed": 8,
+      "missing": 403
     }
   }
 }

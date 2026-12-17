@@ -1184,20 +1184,25 @@ describe("folder sidebar tree", () => {
         );
         const ids = [name, "Work"];
 
-        const collapse = await traceToggle(ids, () =>
-          harness.iconButton(`Collapse ${name}`).click(),
-        );
-        expectOneWay(collapse, 0, 1);
-        expectOneWay(collapse, 1, -1);
+        await holdAnimationClock();
+        try {
+          const collapse = await traceToggle(ids, () =>
+            harness.iconButton(`Collapse ${name}`).click(),
+          );
+          expectOneWay(collapse, 0, 1);
+          expectOneWay(collapse, 1, -1);
 
-        const scrollTop = scroller.scrollTop;
-        const expand = await traceToggle(ids, () =>
-          harness.iconButton(`Expand ${name}`).click(),
-        );
-        expect(scroller.scrollTop).toBe(scrollTop);
-        expectOneWay(expand, 0, 1);
-        expectOneWay(expand, 0, -1);
-        expectOneWay(expand, 1, 1);
+          const scrollTop = scroller.scrollTop;
+          const expand = await traceToggle(ids, () =>
+            harness.iconButton(`Expand ${name}`).click(),
+          );
+          expect(scroller.scrollTop).toBe(scrollTop);
+          expectOneWay(expand, 0, 1);
+          expectOneWay(expand, 0, -1);
+          expectOneWay(expand, 1, 1);
+        } finally {
+          await releaseAnimationClock();
+        }
       },
     );
 

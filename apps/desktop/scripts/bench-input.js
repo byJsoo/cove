@@ -486,6 +486,7 @@
     const started = performance.now();
     const end = started + ms;
     const tickMs = 16;
+    const totalTurns = Math.ceil(ms / tickMs);
     let turns = 0;
     let reversals = 0;
     let position = startTop;
@@ -499,9 +500,9 @@
     const priorScrollBehavior = scroller.style.scrollBehavior;
     scroller.style.scrollBehavior = "auto";
     try {
-      while (performance.now() < end) {
+      while (performance.now() < end + tickMs && turns < totalTurns) {
         const elapsed = Math.min(ms, performance.now() - started);
-        const dueTurns = Math.floor(elapsed / tickMs) + 1;
+        const dueTurns = Math.min(totalTurns, Math.floor(elapsed / tickMs) + 1);
         while (turns < dueTurns) {
           const phase = Math.floor(turns / 200);
           const direction = phase % 2 === 0 ? 120 : -120;

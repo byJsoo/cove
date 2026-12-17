@@ -2,6 +2,7 @@
 /* oxlint-disable no-undef -- Rust substitutes the boot config placeholder before injection. */
 (() => {
   const BOOT = __COVE_BOOT_CONFIG__;
+  const benchInput = window.__pondBenchInput;
   const tauri = window.__TAURI__;
   const invoke = tauri?.core?.invoke?.bind(tauri.core);
   const listeners = new Map();
@@ -180,179 +181,15 @@
     );
   }
 
-  function sleep(ms) {
-    return new Promise((resolve) => {
-      setTimeout(resolve, ms);
-    });
-  }
-
-  function animationFrame() {
-    return new Promise((resolve) => {
-      requestAnimationFrame(() => resolve());
-    });
-  }
-
-  async function animationFrames(count = 2) {
-    for (let index = 0; index < count; index++) await animationFrame();
-  }
-
   async function benchEvent(name, phase, detail = {}) {
     if (!invoke) throw new Error("Tauri invoke is unavailable");
     await invoke("pond_bench_event", { name, phase, detail });
   }
 
-  async function waitForSelector(selector, ms = 10_000) {
-    const started = performance.now();
-    while (performance.now() - started < ms) {
-      const element = document.querySelector(selector);
-      if (element) return element;
-      await sleep(50);
-    }
-    throw new Error(`waitForSelector ${selector} timed out after ${ms} ms`);
-  }
-
-  function cardSelector(id) {
-    const escaped = window.CSS?.escape ? window.CSS.escape(id) : id;
-    return `[data-library-card][data-save-id="${escaped}"]`;
-  }
-
-  function clickElement(element) {
-    element.scrollIntoView({ block: "nearest", inline: "nearest" });
-    element.focus({ preventScroll: true });
-    const rect = element.getBoundingClientRect();
-    const init = {
-      bubbles: true,
-      cancelable: true,
-      composed: true,
-      clientX: Math.round(rect.left + rect.width / 2),
-      clientY: Math.round(rect.top + rect.height / 2),
-      button: 0,
-    };
-    for (const type of ["mousedown", "mouseup", "click"]) {
-      element.dispatchEvent(new MouseEvent(type, init));
-    }
-    element.focus({ preventScroll: true });
-  }
-
-  function dispatchKey(key) {
-    const target = document.activeElement ?? document.body;
-    const init = {
-      key,
-      code: key,
-      bubbles: true,
-      cancelable: true,
-      composed: true,
-    };
-    target.dispatchEvent(new KeyboardEvent("keydown", init));
-    target.dispatchEvent(new KeyboardEvent("keyup", init));
-  }
-
-  async function selectCard(id) {
-    const option = await waitForSelector(
-      `${cardSelector(id)} [role="option"]`,
-      10_000,
-    );
-    clickElement(option);
-    await waitForSelector(`${cardSelector(id)}[data-selected="true"]`, 5000);
-  }
-
-  function findGridScroller() {
-    let node =
-      document.querySelector("[data-save-collection]")?.parentElement ?? null;
-    while (node) {
-      const overflowY = window.getComputedStyle(node).overflowY;
-      if (["auto", "scroll", "overlay"].includes(overflowY)) return node;
-      node = node.parentElement;
-    }
-    return document.scrollingElement ?? document.documentElement;
-  }
-
-  function dispatchBenchWheel(scroller, deltaY) {
-    const x = Math.round(window.innerWidth / 2);
-    const y = Math.round(window.innerHeight / 2);
-    const target = document.elementFromPoint(x, y) ?? scroller;
-    target.dispatchEvent(
-      new WheelEvent("wheel", {
-        bubbles: true,
-        cancelable: true,
-        composed: true,
-        clientX: x,
-        clientY: y,
-        deltaX: 0,
-        deltaY,
-      }),
-    );
-  }
-
-  /**
-   * Approximates the Electron harness's effective 120 px wheel steps. WebKitGTK
-   * has no equivalent trusted sendInputEvent here, so movement is programmatic
-   * and disclosed. Unlike a renderer-paced sleep(16) loop, the schedule is
-   * wall-clock driven: rendering work must not silently reduce the input dose.
-   */
-  async function browseGrid(ms) {
-    const scroller = findGridScroller();
-    const startTop = scroller.scrollTop;
-    const started = performance.now();
-    const end = started + ms;
-    const tickMs = 16;
-    let turns = 0;
-    let reversals = 0;
-    let maximum = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
-    let position = startTop;
-    while (performance.now() < end) {
-      const elapsed = Math.min(ms, performance.now() - started);
-      const dueTurns = Math.floor(elapsed / tickMs) + 1;
-      while (turns < dueTurns) {
-        const phase = Math.floor(turns / 200);
-        const direction = phase % 2 === 0 ? 120 : -120;
-        dispatchBenchWheel(scroller, direction);
-        maximum = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
-        position = Math.max(0, Math.min(maximum, position + direction));
-        scroller.scrollTop = position;
-        turns += 1;
-        if (turns % 200 === 0) reversals += 1;
-      }
-      await sleep(1);
-    }
-    return {
-      startTop,
-      endTop: scroller.scrollTop,
-      maximum,
-      clientWidth: scroller.clientWidth,
-      clientHeight: scroller.clientHeight,
-      windowWidth: window.innerWidth,
-      windowHeight: window.innerHeight,
-      scrollHeight: scroller.scrollHeight,
-      steps: turns,
-      reversals,
-    };
-  }
-
-  async function previewCards(count) {
-    const ids = [
-      ...document.querySelectorAll("[data-library-card][data-save-id]"),
-    ]
-      .slice(0, count)
-      .flatMap((element) =>
-        element.dataset.saveId ? [element.dataset.saveId] : [],
-      );
-    if (ids.length === 0) throw new Error("The grid shows no cards to preview");
-    for (const id of ids) {
-      await selectCard(id);
-      dispatchKey("Enter");
-      await waitForSelector("[data-save-details]", 10_000);
-      await sleep(800);
-      dispatchKey("Escape");
-      await waitForSelector(cardSelector(id), 10_000);
-    }
-    return { count: ids.length, ids };
-  }
-
   async function navigateHome() {
     emit("onNavigate", "/");
-    await sleep(100);
-    await animationFrames(2);
+    await benchInput.sleep(100);
+    await benchInput.animationFrames(2);
   }
 
   async function benchScenario(name, work) {
@@ -375,27 +212,35 @@
 
   async function runBenchScenarios() {
     const config = BOOT.bench;
+    const firstCardPending = benchInput.observeFirstCard({
+      timeoutMs: 30_000,
+    });
     await benchEvent("run", "start", {
+      inputMode: benchInput.inputMode,
       inputTrusted: false,
-      inputMethod:
-        "untrusted DOM mouse/keyboard/wheel events plus programmatic scrollTop movement",
+      inputMethod: benchInput.inputMethod,
       settleMs: config.settleMs,
       windowMs: config.windowMs,
       previews: config.previews,
     });
-    await waitForSelector("[data-library-card][data-save-id]", 30_000);
-    await animationFrames(2);
-    await sleep(config.settleMs);
-    await benchScenario("window-open", () => sleep(config.windowMs));
+    const firstCard = await firstCardPending;
+    await benchEvent("first-card", "observed", firstCard);
+    await benchInput.animationFrames(2);
+    await benchInput.sleep(config.settleMs);
+    await benchScenario("window-open", () => benchInput.sleep(config.windowMs));
     await navigateHome();
-    await benchScenario("browsing", () => browseGrid(config.windowMs));
+    await benchScenario("browsing", () =>
+      benchInput.browseGridWithTelemetry(config.windowMs),
+    );
     await navigateHome();
-    await benchScenario("previews", () => previewCards(config.previews));
+    await benchScenario("previews", () =>
+      benchInput.previewCards(config.previews),
+    );
     await benchEvent("window-closed", "skipped", {
       reason:
         "cove-shell exits with the last window and has no tray or hide-instead-of-exit benchmark mode",
     });
-    await benchEvent("run", "end");
+    await benchEvent("run", "end", { firstCard });
   }
 
   const api = {
@@ -516,7 +361,7 @@
       }).catch(() => undefined);
     }
     /** The external sampler polls the marker file; do not exit in the same tick as the final boundary. */
-    await sleep(250);
+    await benchInput.sleep(250);
     await writeBootReport();
   }
 

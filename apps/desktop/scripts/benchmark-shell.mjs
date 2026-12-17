@@ -720,9 +720,12 @@ async function measureOne({
       },
       input: {
         trusted: false,
+        mode: "untrusted",
         browsing:
-          "untrusted DOM wheel notifications plus programmatic scrollTop movement",
-        previews: "untrusted DOM mouse/keyboard events",
+          "shared untrusted DOM wheel events plus programmatic scrollTop movement",
+        previews: "shared untrusted DOM mouse/keyboard events",
+        implementation:
+          "apps/desktop/scripts/bench-input.js embedded before the Cove adapter",
         disclosure:
           "WebKitGTK does not expose Electron sendInputEvent here. Scenario input is renderer-injected and must be disclosed when comparing CPU or memory with the trusted-input Electron baseline.",
       },

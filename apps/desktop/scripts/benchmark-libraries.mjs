@@ -2,6 +2,7 @@
  * Benchmarks memory and CPU on generated Libraries of 100, 5,000 and 50,000 Saves and prints one table.
  * Each size gets its own sandbox: one Electron run builds the Library, a fresh one measures it.
  * `--sizes=100,5000` picks other sizes; `--json=<file>` keeps the raw numbers.
+ * `--input=trusted|untrusted` chooses trusted host input or the shared renderer-input control.
  */
 import { spawn } from "node:child_process";
 import {
@@ -17,6 +18,7 @@ import path from "node:path";
 
 const require = createRequire(import.meta.url);
 const { formatTable } = require("./benchmark/report.cjs");
+const { parseBenchmarkInput } = require("./benchmark-input.cjs");
 const electron = require("electron");
 
 const here = import.meta.dirname;
@@ -26,6 +28,13 @@ const option = (name) =>
     ?.slice(name.length + 3);
 const sizes = (option("sizes") ?? "100,5000,50000").split(",").map(Number);
 const json = option("json");
+let inputMode;
+try {
+  inputMode = parseBenchmarkInput(process.argv.slice(2), process.env);
+} catch (error) {
+  console.error(`bench:libraries: ${error?.message ?? error}`);
+  process.exit(2);
+}
 
 if (!existsSync(path.join(here, "../out/main/index.js"))) {
   console.error(
@@ -49,6 +58,7 @@ function run(phase, saves, sandbox, output) {
         POND_BENCH_PHASE: phase,
         POND_BENCH_SAVES: String(saves),
         POND_BENCH_OUTPUT: output,
+        POND_BENCH_INPUT: inputMode,
       },
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -87,7 +97,7 @@ for (const saves of sizes) {
 
 const [first] = runs;
 console.log(
-  `Pond ${require("../package.json").version} · ${first.platform} ${first.arch} · Electron ${first.electron} · memory is ${first.memory}, CPU is a share of one core`,
+  `Pond ${require("../package.json").version} · ${first.platform} ${first.arch} · Electron ${first.electron} · input is ${first.input.mode} · memory is ${first.memory}, CPU is a share of one core`,
 );
 console.log("");
 console.log(formatTable(runs));

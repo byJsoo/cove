@@ -849,11 +849,15 @@ async function measureOne({
   const browsingEnd = outcome.markers.find(
     (marker) => marker.name === "browsing" && marker.phase === "end",
   );
+  let browsingDetail = browsingEnd?.detail;
+  if (browsingDetail && outcome.xtest) {
+    browsingDetail = { ...browsingDetail, xtest: outcome.xtest };
+  }
   const warnings = validityWarnings(
     reportSummary,
     profile.preExisting,
     options.profileMode,
-    browsingEnd?.detail,
+    browsingDetail,
     options.windowMs,
     options.input === "xtest",
   );

@@ -270,10 +270,12 @@ impl ShellState {
     }
 
     fn library_query_input(&self, input: &Value) -> Value {
-        let mut augmented = input.clone();
-        let Some(object) = augmented.as_object_mut() else {
-            return augmented;
+        let mut augmented = if input.is_object() {
+            input.clone()
+        } else {
+            json!({})
         };
+        let object = augmented.as_object_mut().unwrap();
         let folder_id = input
             .get("orderFolderId")
             .and_then(Value::as_str)
@@ -303,6 +305,33 @@ impl ShellState {
         augmented
     }
 
+    fn sidebar_counts_input(&self, input: &Value) -> Value {
+        let mut augmented = if input.is_object() {
+            input.clone()
+        } else {
+            json!({})
+        };
+        let object = augmented.as_object_mut().unwrap();
+        if object.contains_key("recentIds") {
+            return augmented;
+        }
+        let prefs = self.prefs();
+        let recent_ids = prefs
+            .get("saveRecents")
+            .and_then(|recents| recents.get("entries"))
+            .and_then(Value::as_array)
+            .map(|entries| {
+                entries
+                    .iter()
+                    .filter_map(|entry| entry.get("saveId").and_then(Value::as_str))
+                    .map(str::to_string)
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        object.insert("recentIds".into(), json!(recent_ids));
+        augmented
+    }
+
     fn query_inner(&self, name: &str, input: Value) -> DbResult<Value> {
         match name {
             "library.info" => Ok(json!({
@@ -323,6 +352,7 @@ impl ShellState {
             "saves.listPage"
             | "saves.queryPage"
             | "saves.queryIds"
+            | "saves.queryCount"
             | "saves.getMany"
             | "saves.get"
             | "saves.rawJson"
@@ -335,6 +365,8 @@ impl ShellState {
             | "savedViews.list" => {
                 let input = if matches!(name, "saves.queryPage" | "saves.queryIds") {
                     self.library_query_input(&input)
+                } else if name == "saves.sidebarCounts" {
+                    self.sidebar_counts_input(&input)
                 } else {
                     input
                 };
@@ -345,6 +377,7 @@ impl ShellState {
                         db::saves_query_page(&connection, &input, &self.library_id)
                     }
                     "saves.queryIds" => db::saves_query_ids(&connection, &input, &self.library_id),
+                    "saves.queryCount" => db::saves_query_count(&connection, &input),
                     "saves.getMany" => db::saves_get_many(&connection, &input),
                     "saves.get" => db::saves_get(&connection, &input),
                     "saves.rawJson" => db::saves_raw_json(&connection, &input),

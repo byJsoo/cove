@@ -1,6 +1,14 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "ignoreBinaries": ["iconutil", "cl", "lipo", "mkfifo", "ffmpeg", "chflags"],
+  "ignoreBinaries": [
+    "iconutil",
+    "cl",
+    "lipo",
+    "mkfifo",
+    "ffmpeg",
+    "chflags",
+    "xdotool"
+  ],
   "workspaces": {
     "apps/desktop": {
       "entry": [

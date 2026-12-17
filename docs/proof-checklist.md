@@ -4,7 +4,7 @@
 **Current evidence:** upstream Electron baseline commit `d5865a1b`, renderer smoke evidence, renderer-boundary oracle matrices, and Linux x64 shell process-tree measurements linked from this checklist<br>
 **Purpose:** keep the experiment legible. This is the operational checklist for deciding whether the Tauri/Rust direction deserves more work.
 
-The detailed contract remains [`docs/tauri-port-spec.md`](tauri-port-spec.md). Raw platform evidence lives in [`docs/compatibility-matrix.md`](compatibility-matrix.md). The focused execution sequence is in [`docs/execution-plan.md`](execution-plan.md). The end-of-cycle evidence review is [`docs/vertical-slice-review.md`](vertical-slice-review.md). This checklist is the map; it does not replace those documents.
+The detailed contract remains [`docs/tauri-port-spec.md`](tauri-port-spec.md). Raw platform evidence lives in [`docs/compatibility-matrix.md`](compatibility-matrix.md). The focused execution sequence is in [`docs/execution-plan.md`](execution-plan.md). The end-of-cycle evidence review is [`docs/vertical-slice-review.md`](vertical-slice-review.md). The post-vertical-slice production adaptation contract is [`docs/production-adaptation-scope.md`](production-adaptation-scope.md). This checklist is the map; it does not replace those documents.
 
 Status meanings:
 
@@ -19,6 +19,18 @@ Status meanings:
 **We have passed the first upstream-renderer boot smoke test, captured normalized oracle parity for the implemented read/query slice on base and rich synthetic fixtures, and measured the Linux x64 shell process tree at 100 and 5,000 Saves. The performance result is mixed rather than a decisive win.**
 
 In plain language: the real upstream renderer can boot in a Tauri shell for the measured image-grid/details path, and the implemented read-only query surface now matches the upstream oracle after only explicitly declared normalizations on the captured matrices. That makes the direction technically credible. It is still not a product port, not a tri-platform runtime verdict, not a write-safe migration, and not proof that the Tauri/WebKit process tree is a clear performance win.
+
+## Production adaptation readiness
+
+The next cycle uses the readiness levels defined in [`production-adaptation-scope.md`](production-adaptation-scope.md). Current status:
+
+| Level | Name | Current status | Evidence position |
+| --- | --- | --- | --- |
+| L0 | Evidence loop | Done | PR #1 contains the bootable vertical slice, oracle matrices, and process-tree measurements. |
+| L1 | Measurement-valid read alpha | In progress | Correctness evidence is strong for the captured slice; input comparability, startup, frames, transport attribution, broader reads, media runtime, and platform smoke remain open. |
+| L2 | Controlled write alpha | Not started | Design may begin in the next cycle; implementation remains gated on explicit write approval and L1 evidence. |
+| L3 | Production beta candidate | Not started | Requires high-traffic product coverage, packaging/updater/platform evidence, realistic scale, and no unsupported silent operations. |
+| L4 | Production replacement | Not started | A multi-month parity/explicit-delta program, not an end-of-week claim. |
 
 ## Gate 0: repository and measurement contract
 
@@ -161,11 +173,11 @@ Every review should inspect raw evidence, compare it with the gates in the spec,
 
 ## Immediate next actions
 
-1. Build a comparable input path for WebKitGTK or drive both shells at the windowing-system level, then repeat browsing CPU and frame-timing measurements.
-2. Measure startup to first usable card, input latency, dropped frames, warm WebKit profiles, and thumbnail-cache behavior before treating the mixed process-tree result as a performance verdict.
-3. Isolate renderer cost from data-plane cost and evaluate hybrid Rust-core/Electron-shell alternatives before porting more product surface.
-4. Implement keyword/FTS, manual ordering, random ordering, pins, extension keyword scope, and non-`savedAt` sorts only if another read-only expansion cycle is approved.
-5. Exercise real video range playback through the upstream renderer rather than relying only on protocol unit tests.
-6. Boot the same upstream renderer shell on macOS/WKWebView and Windows/WebView2 before making any tri-platform claim.
+1. Build the measurement-truth harness first: comparable input, startup to first usable card, input latency, frame timing/dropped frames, blank visible thumbnails, warm profiles, and memory attribution.
+2. Measure Tauri IPC transport alternatives before expanding high-payload query operations, and extract/reconcile the Rust core so renderer, shell, and data-plane costs can be separated.
+3. Use [`docs/inventory/operations-inventory.json`](inventory/operations-inventory.json) to define the exact L1 read-alpha operation surface; keyword/FTS, manual/random ordering, pins, extension keyword scope, and non-`savedAt` sorts remain priority read gaps.
+4. Exercise real video/audio/PDF/EPUB behavior through the upstream renderer rather than relying only on protocol unit tests.
+5. Boot the same upstream renderer shell on macOS/WKWebView and Windows/WebView2 and measure packaging shape before making any tri-platform claim.
+6. Produce the controlled-write safety design, but do not implement writes without explicit approval.
 
 The vertical-slice question now has a sharper answer: **the implemented oracle surface matches closely enough for measurement, but the complete process tree does not yet show a decisive win.**

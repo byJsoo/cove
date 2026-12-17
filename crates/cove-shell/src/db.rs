@@ -1,4 +1,4 @@
-use rusqlite::{Connection, Row, params_from_iter, types::Value as SqlValue};
+use rusqlite::{Connection, OptionalExtension, Row, params_from_iter, types::Value as SqlValue};
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
 
@@ -114,9 +114,15 @@ fn projection(columns: &[Column]) -> String {
 
 fn json_column(row: &Row<'_>, index: usize) -> rusqlite::Result<Value> {
     let text = row.get::<usize, Option<String>>(index)?;
-    Ok(text
-        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
-        .unwrap_or(Value::Null))
+    text.map_or(Ok(Value::Null), |text| {
+        serde_json::from_str::<Value>(&text).map_err(|error| {
+            rusqlite::Error::FromSqlConversionFailure(
+                index,
+                rusqlite::types::Type::Text,
+                Box::new(error),
+            )
+        })
+    })
 }
 
 fn save_from_row(row: &Row<'_>) -> rusqlite::Result<Value> {
@@ -134,8 +140,13 @@ fn save_from_row(row: &Row<'_>) -> rusqlite::Result<Value> {
                 .map_or(Value::Null, |value| json!(value)),
             Kind::Bool => row
                 .get::<usize, Option<i64>>(index)?
-                .map_or(Value::Bool(false), |value| Value::Bool(value != 0)),
+                .map_or(Value::Null, |value| Value::Bool(value == 1)),
             Kind::Json => json_column(row, index)?,
+        };
+        let value = if matches!(column.wire, "savedAt" | "createdAt") && value.is_null() {
+            json!(0)
+        } else {
+            value
         };
         out.insert(column.wire.to_string(), value);
     }
@@ -179,9 +190,20 @@ fn task_from_row(row: &Row<'_>) -> rusqlite::Result<(String, String, Value)> {
             out.insert(key.to_string(), json!(0));
         }
     }
-    let payload = row.get::<usize, Option<String>>(TASK_COLUMNS.len() + 1)?;
+    let payload_index = TASK_COLUMNS.len() + 1;
+    let payload = row
+        .get::<usize, Option<String>>(payload_index)?
+        .map(|text| {
+            serde_json::from_str::<Value>(&text).map_err(|error| {
+                rusqlite::Error::FromSqlConversionFailure(
+                    payload_index,
+                    rusqlite::types::Type::Text,
+                    Box::new(error),
+                )
+            })
+        })
+        .transpose()?;
     let interactive = payload
-        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
         .and_then(|payload| {
             payload
                 .get("priority")
@@ -306,26 +328,78 @@ fn query_is_empty(query: Option<&Value>) -> bool {
         .is_none_or(|rules| rules.is_empty())
 }
 
+fn note_save_where_sql() -> String {
+    const CONTENT: &str = "(select value from json_each(saves.files) where coalesce(json_extract(value, '$.kind'), '') not in (select value from json_each('[\"thumbnail\",\"thumbnail_dark\",\"avatar\",\"source_icon\",\"poster\",\"article\"]')))";
+    format!(
+        "(lower(coalesce(saves.media_type, '')) = 'text'
+          and saves.source not in (select value from json_each('[\"twitter\",\"threads\"]'))
+          and (
+            exists (select 1 from {CONTENT} as note_file where lower(json_extract(note_file.value, '$.path')) like '%.md' or lower(json_extract(note_file.value, '$.path')) like '%.markdown' or json_extract(note_file.value, '$.kind') = 'locked_note')
+            or (saves.source = 'local' and not exists (select 1 from {CONTENT} as note_file))
+          ))"
+    )
+}
+
+fn reject_structured_query(query: Option<&Value>) -> DbResult<()> {
+    if !query_is_empty(query) {
+        return Err(unsupported("structured filter rules"));
+    }
+    Ok(())
+}
+
+fn trivial_query_clause(query: Option<&Value>) -> DbResult<Option<&'static str>> {
+    reject_structured_query(query)?;
+    Ok(match query {
+        Some(query) if query.get("not").and_then(Value::as_bool).unwrap_or(false) => Some("0"),
+        _ => None,
+    })
+}
+
+fn json_sql_value(value: &Value) -> SqlValue {
+    match value {
+        Value::Null => SqlValue::Null,
+        Value::Bool(value) => SqlValue::Integer(i64::from(*value)),
+        Value::Number(value) => {
+            if let Some(value) = value.as_i64() {
+                SqlValue::Integer(value)
+            } else if let Some(value) = value.as_u64() {
+                i64::try_from(value)
+                    .map_or_else(|_| SqlValue::Real(value as f64), SqlValue::Integer)
+            } else {
+                SqlValue::Real(value.as_f64().unwrap_or(f64::NAN))
+            }
+        }
+        Value::String(value) => SqlValue::Text(value.clone()),
+        _ => SqlValue::Null,
+    }
+}
+
 fn unsupported(feature: &str) -> String {
     format!("cove-shell read-only slice does not implement {feature} yet")
 }
 
 pub fn saves_list_page(conn: &Connection, input: &Value) -> DbResult<Value> {
-    let limit = input
-        .get("limit")
-        .and_then(Value::as_i64)
-        .unwrap_or(250)
-        .clamp(1, 500);
-    let cursor = input.get("cursor").filter(|value| !value.is_null());
+    let requested_limit = input.get("limit").and_then(Value::as_i64).unwrap_or(250);
+    let limit = if requested_limit == 0 {
+        250
+    } else {
+        requested_limit
+    }
+    .clamp(1, 500);
+    let cursor = input
+        .get("cursor")
+        .filter(|value| !value.is_null())
+        .and_then(|cursor| {
+            let saved_at = cursor.get("savedAt").filter(|value| value.is_number())?;
+            let id = cursor
+                .get("id")
+                .and_then(Value::as_str)
+                .filter(|id| !id.is_empty())?;
+            Some((json_sql_value(saved_at), id.to_string()))
+        });
     let mut params = Vec::new();
-    let where_sql = if let Some(cursor) = cursor {
-        let saved_at = cursor.get("savedAt").and_then(Value::as_i64).unwrap_or(0);
-        let id = cursor
-            .get("id")
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_string();
-        params.push(SqlValue::Integer(saved_at));
+    let where_sql = if let Some((saved_at, id)) = cursor.clone() {
+        params.push(saved_at);
         params.push(SqlValue::Text(id));
         "WHERE (saved_at, id) < (?, ?)"
     } else {
@@ -398,9 +472,8 @@ fn scoped_where(input: &Value) -> DbResult<(String, Vec<SqlValue>)> {
         clauses.push("deleted_at IS NULL".to_string());
         clauses.push("status = 'complete'".to_string());
     }
-    let query = input_value(input, "query");
-    if !query_is_empty(query) {
-        return Err(unsupported("structured filter rules"));
+    if let Some(clause) = trivial_query_clause(input_value(input, "query"))? {
+        clauses.push(clause.to_string());
     }
     if input
         .get("keywords")
@@ -418,9 +491,12 @@ fn scoped_where(input: &Value) -> DbResult<(String, Vec<SqlValue>)> {
         );
     }
     if scope_bool(input, "notes") {
-        return Err(unsupported("notes scope"));
+        clauses.push(note_save_where_sql());
     }
-    if let Some(inbox) = scope_value(input, "inbox").and_then(Value::as_str) {
+    if let Some(inbox) = scope_value(input, "inbox")
+        .and_then(Value::as_str)
+        .filter(|value| !value.is_empty())
+    {
         clauses.push("inbox_state = ?".to_string());
         params.push(SqlValue::Text(inbox.to_string()));
     }
@@ -460,6 +536,8 @@ fn scoped_where(input: &Value) -> DbResult<(String, Vec<SqlValue>)> {
     Ok((format!("WHERE {}", clauses.join(" AND ")), params))
 }
 
+const UNPINNED_RANK: i64 = 1_000_000_000;
+
 fn query_signature(input: &Value) -> String {
     let sort_key = input
         .get("sortKey")
@@ -491,6 +569,21 @@ pub fn saves_query_ids(conn: &Connection, input: &Value, library_id: &str) -> Db
     query_page_or_ids(conn, input, library_id, false)
 }
 
+pub fn saves_query_count(conn: &Connection, input: &Value) -> DbResult<Value> {
+    let mut clauses = vec!["deleted_at IS NULL".to_string()];
+    if let Some(clause) = trivial_query_clause(input_value(input, "query"))? {
+        clauses.push(clause.to_string());
+    }
+    let count = conn
+        .query_row(
+            &format!("SELECT COUNT(*) FROM saves WHERE {}", clauses.join(" AND ")),
+            [],
+            |row| row.get::<usize, i64>(0),
+        )
+        .map_err(db_error)?;
+    Ok(json!({ "count": count }))
+}
+
 fn query_page_or_ids(
     conn: &Connection,
     input: &Value,
@@ -503,11 +596,37 @@ fn query_page_or_ids(
     if !input_array(input, "_pinnedIds").is_empty() {
         return Err(unsupported("pinned Saves"));
     }
-    let sort_key = input
-        .get("sortKey")
-        .and_then(Value::as_str)
-        .unwrap_or("savedAt");
-    if sort_key != "savedAt" {
+    let sort_key_input = input.get("sortKey");
+    let sort_key = sort_key_input.and_then(Value::as_str).unwrap_or("savedAt");
+    let unpinned_recency = match sort_key_input {
+        None => true,
+        Some(Value::String(key)) => key == "savedAt",
+        Some(_) => false,
+    };
+    const UPSTREAM_SORT_KEYS: &[&str] = &[
+        "random",
+        "manual",
+        "createdAt",
+        "deletedAt",
+        "editedAt",
+        "publishedAt",
+        "title",
+        "tagName",
+        "tagCount",
+        "duration",
+        "fileSize",
+        "rating",
+        "fileCount",
+        "width",
+        "height",
+        "dimensions",
+        "aspectRatio",
+        "creator",
+        "source",
+        "type",
+        "post",
+    ];
+    if sort_key != "savedAt" && UPSTREAM_SORT_KEYS.contains(&sort_key) {
         return Err(unsupported(&format!("sort key {sort_key}")));
     }
     let sort_dir = input
@@ -520,7 +639,7 @@ fn query_page_or_ids(
     if input
         .get("libraryId")
         .and_then(Value::as_str)
-        .is_some_and(|request_library| request_library != library_id)
+        .is_some_and(|request_library| !request_library.is_empty() && request_library != library_id)
     {
         return Err("library_mismatch: The active Library changed. Run the search again.".into());
     }
@@ -537,34 +656,69 @@ fn query_page_or_ids(
     };
     if let Some(cursor) = cursor {
         if cursor.get("libraryId").and_then(Value::as_str) != Some(library_id) {
-            return Err("library_mismatch: This cursor belongs to another Library".into());
+            return Err(
+                "library_mismatch: This cursor belongs to another Library. Run the search again."
+                    .into(),
+            );
         }
         if cursor.get("sortSignature").and_then(Value::as_str) != Some(signature.as_str()) {
-            return Err("stale_cursor: The sort order changed".into());
+            return Err("stale_cursor: The sort order changed. Run the search again.".into());
         }
     }
     let ascending = sort_dir == "asc";
     let mut cursor_sql = String::new();
     if let Some(cursor) = cursor {
-        let value = cursor.get("value").and_then(Value::as_i64).unwrap_or(0);
+        let value = cursor.get("value").cloned().unwrap_or(Value::Null);
         let id = cursor
             .get("id")
             .and_then(Value::as_str)
             .unwrap_or_default()
             .to_string();
-        if ascending {
-            cursor_sql = " AND (saved_at > ? OR (saved_at = ? AND id < ?))".to_string();
-            params.push(SqlValue::Integer(value));
-            params.push(SqlValue::Integer(value));
-            params.push(SqlValue::Text(id));
+        let rank = cursor
+            .get("rank")
+            .and_then(Value::as_i64)
+            .unwrap_or(UNPINNED_RANK);
+        let sql_value = json_sql_value(&value);
+        let fast_cursor = unpinned_recency && rank == UNPINNED_RANK && !value.is_null();
+        if fast_cursor {
+            if ascending {
+                cursor_sql = " AND (saved_at > ? OR (saved_at = ? AND id < ?))".to_string();
+                params.push(sql_value.clone());
+                params.push(sql_value);
+                params.push(SqlValue::Text(id));
+            } else {
+                cursor_sql = " AND (saved_at, id) < (?, ?)".to_string();
+                params.push(sql_value);
+                params.push(SqlValue::Text(id));
+            }
         } else {
-            cursor_sql = " AND (saved_at, id) < (?, ?)".to_string();
-            params.push(SqlValue::Integer(value));
-            params.push(SqlValue::Text(id));
+            let (within_sql, mut within_params) = if value.is_null() {
+                (
+                    "saved_at IS NULL AND id < ?".to_string(),
+                    vec![SqlValue::Text(id)],
+                )
+            } else {
+                let comparison = if ascending { ">" } else { "<" };
+                (
+                    format!(
+                        "saved_at IS NULL OR saved_at {comparison} ? OR (saved_at = ? AND id < ?)"
+                    ),
+                    vec![sql_value.clone(), sql_value, SqlValue::Text(id)],
+                )
+            };
+            cursor_sql =
+                format!(" AND ({UNPINNED_RANK} > ? OR ({UNPINNED_RANK} = ? AND ({within_sql})))");
+            params.push(SqlValue::Integer(rank));
+            params.push(SqlValue::Integer(rank));
+            params.append(&mut within_params);
         }
     }
     let direction = if ascending { "ASC" } else { "DESC" };
-    let order_sql = format!("ORDER BY saved_at {direction}, id DESC");
+    let order_sql = if unpinned_recency {
+        format!("ORDER BY saved_at {direction}, id DESC")
+    } else {
+        format!("ORDER BY (saved_at IS NULL) ASC, saved_at {direction}, id DESC")
+    };
     let where_with_cursor = where_sql.clone() + &cursor_sql;
     if page {
         let limit = input
@@ -573,7 +727,8 @@ fn query_page_or_ids(
             .unwrap_or(250)
             .clamp(1, 500);
         let total_sql = format!("SELECT COUNT(*) FROM saves {where_sql}");
-        let total = conn
+        let tx = conn.unchecked_transaction().map_err(db_error)?;
+        let total = tx
             .query_row(&total_sql, params_from_iter(count_params.iter()), |row| {
                 row.get::<usize, i64>(0)
             })
@@ -582,15 +737,19 @@ fn query_page_or_ids(
             "SELECT id, saved_at FROM saves {where_with_cursor} {order_sql} LIMIT {}",
             limit + 1
         );
-        let mut statement = conn.prepare(&sql).map_err(db_error)?;
+        let mut statement = tx.prepare(&sql).map_err(db_error)?;
         let rows = statement
             .query_map(params_from_iter(params.iter()), |row| {
-                Ok((row.get::<usize, String>(0)?, row.get::<usize, i64>(1)?))
+                Ok((
+                    row.get::<usize, String>(0)?,
+                    row.get::<usize, Option<i64>>(1)?,
+                ))
             })
             .map_err(db_error)?;
         let mut rows = rows
             .collect::<rusqlite::Result<Vec<_>>>()
             .map_err(db_error)?;
+        drop(statement);
         let extra = rows.len() as i64 > limit;
         if extra {
             rows.truncate(limit as usize);
@@ -608,6 +767,7 @@ fn query_page_or_ids(
         } else {
             None
         };
+        tx.commit().map_err(db_error)?;
         return Ok(json!({
             "ids": ids,
             "total": total,
@@ -638,6 +798,7 @@ pub fn saves_get_many(conn: &Connection, input: &Value) -> DbResult<Value> {
     let ids = input_array(input, "ids")
         .into_iter()
         .filter_map(|value| value.as_str().map(str::to_string))
+        .filter(|id| !id.is_empty())
         .collect::<Vec<_>>();
     if ids.is_empty() {
         return Ok(json!([]));
@@ -683,14 +844,17 @@ pub fn saves_raw_json(conn: &Connection, input: &Value) -> DbResult<Value> {
     if id.is_empty() {
         return Ok(json!({ "id": "", "rawJson": Value::Null }));
     }
-    let raw = conn
+    let raw_text = conn
         .query_row("SELECT raw_json FROM saves WHERE id = ?", [id], |row| {
             row.get::<usize, Option<String>>(0)
         })
-        .ok()
-        .flatten()
-        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
-        .unwrap_or(Value::Null);
+        .optional()
+        .map_err(db_error)?
+        .flatten();
+    let raw = match raw_text {
+        Some(text) => serde_json::from_str::<Value>(&text).map_err(db_error)?,
+        None => Value::Null,
+    };
     Ok(json!({ "id": id, "rawJson": raw }))
 }
 
@@ -733,70 +897,109 @@ pub fn queue_summary(conn: &Connection) -> DbResult<Value> {
     .map_err(db_error)
 }
 
+const LIVE_SAVE_WHERE: &str = "saves.deleted_at IS NULL AND saves.status = 'complete'";
+
+fn recursive_folder_counts(conn: &Connection, save_where: &str) -> DbResult<Vec<(String, i64)>> {
+    let sql = format!(
+        "WITH RECURSIVE folder_tree(root_id, folder_id) AS (
+          SELECT id, id FROM folders
+          UNION
+          SELECT folder_tree.root_id, folders.id
+          FROM folder_tree
+          JOIN folders ON folders.parent_id = folder_tree.folder_id
+        )
+        SELECT folder_tree.root_id, COUNT(DISTINCT save_folders.save_id)
+        FROM folder_tree
+        JOIN save_folders ON save_folders.folder_id = folder_tree.folder_id
+        WHERE save_folders.save_id IN (SELECT saves.id FROM saves WHERE {save_where})
+        GROUP BY folder_tree.root_id"
+    );
+    let mut statement = conn.prepare(&sql).map_err(db_error)?;
+    let rows = statement
+        .query_map([], |row| {
+            Ok((row.get::<usize, String>(0)?, row.get::<usize, i64>(1)?))
+        })
+        .map_err(db_error)?;
+    let mut out = Vec::new();
+    for row in rows {
+        out.push(row.map_err(db_error)?);
+    }
+    Ok(out)
+}
+
+fn folder_count_map(rows: Vec<(String, i64)>) -> Value {
+    Value::Object(
+        rows.into_iter()
+            .map(|(id, count)| (id, json!(count)))
+            .collect::<Map<_, _>>(),
+    )
+}
+
+fn split_posts_count(conn: &Connection) -> DbResult<i64> {
+    conn.query_row(
+        &format!(
+            "SELECT COUNT(*) FROM (
+              SELECT 1
+              FROM save_relations r JOIN saves ON saves.id = r.save_id
+              WHERE r.kind = 'post' AND {LIVE_SAVE_WHERE}
+              GROUP BY r.target
+              HAVING COUNT(*) > 1
+            )"
+        ),
+        [],
+        |row| row.get::<usize, i64>(0),
+    )
+    .map_err(db_error)
+}
+
 pub fn sidebar_counts(conn: &Connection, input: &Value) -> DbResult<Value> {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_err(db_error)?
         .as_millis() as i64;
+    sidebar_counts_at(conn, input, now)
+}
+
+fn sidebar_counts_at(conn: &Connection, input: &Value, now: i64) -> DbResult<Value> {
+    let tx = conn.unchecked_transaction().map_err(db_error)?;
     let recent_since = now - 7 * 24 * 60 * 60 * 1000;
-    let row = conn
-        .query_row(
-            "SELECT
-              COUNT(*),
-              SUM(CASE WHEN json_array_length(coalesce(tags,'[]'))=0 THEN 1 ELSE 0 END),
-              SUM(CASE WHEN NOT EXISTS(SELECT 1 FROM save_folders WHERE save_id=saves.id) THEN 1 ELSE 0 END),
-              SUM(CASE WHEN saved_at >= ? THEN 1 ELSE 0 END),
-              SUM(CASE WHEN lower(coalesce(media_type,'')) = 'text' THEN 1 ELSE 0 END),
-              SUM(CASE WHEN inbox_state = 'review' THEN 1 ELSE 0 END),
-              SUM(CASE WHEN inbox_state = 'snoozed' THEN 1 ELSE 0 END)
-             FROM saves WHERE deleted_at IS NULL",
-            [recent_since],
-            |row| {
-                Ok((
-                    row.get::<usize, i64>(0)?,
-                    row.get::<usize, Option<i64>>(1)?.unwrap_or(0),
-                    row.get::<usize, Option<i64>>(2)?.unwrap_or(0),
-                    row.get::<usize, Option<i64>>(3)?.unwrap_or(0),
-                    row.get::<usize, Option<i64>>(4)?.unwrap_or(0),
-                    row.get::<usize, Option<i64>>(5)?.unwrap_or(0),
-                    row.get::<usize, Option<i64>>(6)?.unwrap_or(0),
-                ))
-            },
-        )
+    let note_where = note_save_where_sql();
+    let aggregate_sql = format!(
+        "SELECT
+          COUNT(*),
+          SUM(CASE WHEN json_array_length(coalesce(tags,'[]'))=0 THEN 1 ELSE 0 END),
+          SUM(CASE WHEN NOT EXISTS(SELECT 1 FROM save_folders WHERE save_id=saves.id) THEN 1 ELSE 0 END),
+          SUM(CASE WHEN saved_at >= ? THEN 1 ELSE 0 END),
+          SUM(CASE WHEN {note_where} THEN 1 ELSE 0 END),
+          SUM(CASE WHEN inbox_state = 'review' THEN 1 ELSE 0 END),
+          SUM(CASE WHEN inbox_state = 'snoozed' THEN 1 ELSE 0 END)
+         FROM saves WHERE {LIVE_SAVE_WHERE}"
+    );
+    let row = tx
+        .query_row(&aggregate_sql, [recent_since], |row| {
+            Ok((
+                row.get::<usize, i64>(0)?,
+                row.get::<usize, Option<i64>>(1)?.unwrap_or(0),
+                row.get::<usize, Option<i64>>(2)?.unwrap_or(0),
+                row.get::<usize, Option<i64>>(3)?.unwrap_or(0),
+                row.get::<usize, Option<i64>>(4)?.unwrap_or(0),
+                row.get::<usize, Option<i64>>(5)?.unwrap_or(0),
+                row.get::<usize, Option<i64>>(6)?.unwrap_or(0),
+            ))
+        })
         .map_err(db_error)?;
-    let trash = conn
+    let trash = tx
         .query_row(
             "SELECT COUNT(*) FROM saves WHERE deleted_at IS NOT NULL",
             [],
             |row| row.get::<usize, i64>(0),
         )
         .map_err(db_error)?;
-    let mut folder_counts = Map::new();
-    let mut statement = conn
-        .prepare(
-            "WITH RECURSIVE folder_tree(root_id, folder_id) AS (
-              SELECT id, id FROM folders
-              UNION
-              SELECT folder_tree.root_id, folders.id
-              FROM folder_tree
-              JOIN folders ON folders.parent_id = folder_tree.folder_id
-            )
-            SELECT folder_tree.root_id, COUNT(DISTINCT save_folders.save_id)
-            FROM folder_tree
-            JOIN save_folders ON save_folders.folder_id = folder_tree.folder_id
-            WHERE save_folders.save_id IN (SELECT id FROM saves WHERE deleted_at IS NULL)
-            GROUP BY folder_tree.root_id",
-        )
-        .map_err(db_error)?;
-    let rows = statement
-        .query_map([], |row| {
-            Ok((row.get::<usize, String>(0)?, row.get::<usize, i64>(1)?))
-        })
-        .map_err(db_error)?;
-    for row in rows {
-        let (id, count) = row.map_err(db_error)?;
-        folder_counts.insert(id, json!(count));
-    }
+    let folder_rows = recursive_folder_counts(&tx, LIVE_SAVE_WHERE)?;
+    let downloading_rows = recursive_folder_counts(
+        &tx,
+        "saves.deleted_at IS NULL AND saves.status = 'ingesting'",
+    )?;
     let recent_ids = input_array(input, "recentIds");
     let mut recently_used = 0_i64;
     let recent_id_texts = recent_ids
@@ -806,17 +1009,17 @@ pub fn sidebar_counts(conn: &Connection, input: &Value) -> DbResult<Value> {
         .collect::<Vec<_>>();
     if !recent_id_texts.is_empty() {
         let placeholders = vec!["?"; recent_id_texts.len()].join(",");
-        recently_used = conn
+        recently_used = tx
             .query_row(
                 &format!(
-                    "SELECT COUNT(*) FROM saves WHERE deleted_at IS NULL AND id IN ({placeholders})"
+                    "SELECT COUNT(*) FROM saves WHERE {LIVE_SAVE_WHERE} AND id IN ({placeholders})"
                 ),
                 params_from_iter(recent_id_texts.iter()),
                 |row| row.get::<usize, i64>(0),
             )
             .map_err(db_error)?;
     }
-    Ok(json!({
+    let output = json!({
         "library": row.0,
         "untagged": row.1,
         "uncategorized": row.2,
@@ -824,12 +1027,14 @@ pub fn sidebar_counts(conn: &Connection, input: &Value) -> DbResult<Value> {
         "inbox": row.5,
         "inboxSnoozed": row.6,
         "recentlyUsed": recently_used,
-        "splitPosts": 0,
+        "splitPosts": split_posts_count(&tx)?,
         "notes": row.4,
         "trash": trash,
-        "folders": Value::Object(folder_counts),
-        "foldersDownloading": {},
-    }))
+        "folders": folder_count_map(folder_rows),
+        "foldersDownloading": folder_count_map(downloading_rows),
+    });
+    tx.commit().map_err(db_error)?;
+    Ok(output)
 }
 
 pub fn list_folders(conn: &Connection) -> DbResult<Value> {
@@ -958,7 +1163,9 @@ mod tests {
         conn.execute_batch(&format!(
             "CREATE TABLE saves ({save_columns});
              CREATE TABLE tasks (save_id TEXT, {task_columns}, payload TEXT);
-             CREATE TABLE save_folders (save_id TEXT, folder_id TEXT);"
+             CREATE TABLE folders (id TEXT PRIMARY KEY, parent_id TEXT, name TEXT, color TEXT, sort_order INTEGER, created_at INTEGER);
+             CREATE TABLE save_folders (save_id TEXT, folder_id TEXT);
+             CREATE TABLE save_relations (kind TEXT, save_id TEXT, target TEXT, detail TEXT);"
         ))
         .unwrap();
     }
@@ -1005,6 +1212,7 @@ mod tests {
         assert!(row["tags"].is_array());
         assert!(row["files"].is_array());
         assert!(row["rawJson"].is_object());
+        assert_eq!(row.get("title"), Some(&Value::Null));
         assert!(row.get("tasks").is_none());
         conn.execute(
             "INSERT INTO tasks (save_id, op, status, attempts, max_attempts, next_run_at, updated_at, payload)
@@ -1044,6 +1252,296 @@ mod tests {
         assert_eq!(one["phash"], json!("abc123"));
         let raw = saves_raw_json(&conn, &json!({ "id": "older" })).unwrap();
         assert_eq!(raw, json!({ "id": "older", "rawJson": {} }));
+    }
+
+    #[test]
+    fn missing_save_ids_are_omitted_or_null_like_upstream() {
+        let conn = wire_fixture();
+        let rows = saves_get_many(&conn, &json!({ "ids": ["missing", "older"] })).unwrap();
+        assert_eq!(rows.as_array().unwrap().len(), 1);
+        assert_eq!(rows[0]["id"], json!("older"));
+        assert_eq!(
+            saves_get(&conn, &json!({ "id": "missing" })).unwrap(),
+            Value::Null
+        );
+        assert_eq!(
+            saves_raw_json(&conn, &json!({ "id": "missing" })).unwrap(),
+            json!({ "id": "missing", "rawJson": Value::Null })
+        );
+    }
+
+    #[test]
+    fn malformed_json_columns_fail_instead_of_becoming_null() {
+        let conn = wire_fixture();
+        conn.execute("UPDATE saves SET tags='not-json' WHERE id='newer'", [])
+            .unwrap();
+        assert!(saves_get(&conn, &json!({ "id": "newer" })).is_err());
+        conn.execute("UPDATE saves SET raw_json='not-json' WHERE id='older'", [])
+            .unwrap();
+        assert!(saves_raw_json(&conn, &json!({ "id": "older" })).is_err());
+        conn.execute(
+            "INSERT INTO tasks (save_id, op, status, payload) VALUES ('older', 'finalize', 'pending', 'not-json')",
+            [],
+        )
+        .unwrap();
+        assert!(saves_get(&conn, &json!({ "id": "older" })).is_err());
+    }
+
+    #[test]
+    fn nullable_wire_columns_follow_upstream_null_and_default_rules() {
+        let conn = wire_fixture();
+        conn.execute(
+            "UPDATE saves SET saved_at=NULL, created_at=NULL, favorite=2, flip_x=NULL WHERE id='newer'",
+            [],
+        )
+        .unwrap();
+        let row = saves_get(&conn, &json!({ "id": "newer" })).unwrap();
+        assert_eq!(row["savedAt"], json!(0));
+        assert_eq!(row["createdAt"], json!(0));
+        assert_eq!(row["favorite"], json!(false));
+        assert_eq!(row["flipX"], Value::Null);
+    }
+
+    #[test]
+    fn list_page_treats_zero_limit_and_bad_cursor_as_upstream_defaults() {
+        let conn = wire_fixture();
+        let zero = saves_list_page(&conn, &json!({ "limit": 0 })).unwrap();
+        assert_eq!(zero["rows"].as_array().unwrap().len(), 2);
+        let malformed = saves_list_page(
+            &conn,
+            &json!({ "limit": 1, "cursor": { "savedAt": 0, "id": "" } }),
+        )
+        .unwrap();
+        assert_eq!(malformed["total"], json!(2));
+        assert_eq!(malformed["rows"][0]["id"], json!("newer"));
+    }
+
+    #[test]
+    fn tasks_follow_pipeline_order_and_wire_defaults() {
+        let conn = wire_fixture();
+        for (op, payload) in [
+            ("finalize", r#"{"priority":"interactive"}"#),
+            ("harvest_metadata", r#"{"priority":"background"}"#),
+            ("fetch_blobs", r#"{"priority":"interactive"}"#),
+        ] {
+            conn.execute(
+                "INSERT INTO tasks (save_id, op, status, attempts, max_attempts, payload)
+                 VALUES ('newer', ?1, 'pending', 0, 5, ?2)",
+                rusqlite::params![op, payload],
+            )
+            .unwrap();
+        }
+        let row = saves_get(&conn, &json!({ "id": "newer" })).unwrap();
+        let tasks = row["tasks"].as_array().unwrap();
+        assert_eq!(
+            tasks
+                .iter()
+                .map(|task| task["op"].as_str().unwrap())
+                .collect::<Vec<_>>(),
+            vec!["harvest_metadata", "fetch_blobs", "finalize"]
+        );
+        assert_eq!(
+            tasks[0],
+            json!({
+                "op": "harvest_metadata",
+                "status": "pending",
+                "attempts": 0,
+                "maxAttempts": 5,
+                "generationId": Value::Null,
+                "deferredReason": Value::Null,
+                "lastError": Value::Null,
+                "nextRunAt": 0,
+                "leaseExpiresAt": Value::Null,
+                "failedAt": Value::Null,
+                "completedAt": Value::Null,
+                "updatedAt": 0
+            })
+        );
+        assert!(tasks[0].get("interactive").is_none());
+        assert_eq!(tasks[1]["interactive"], json!(true));
+    }
+
+    fn sidebar_fixture() -> (Connection, i64) {
+        let conn = Connection::open_in_memory().unwrap();
+        create_wire_tables(&conn);
+        let now = 1_000_000_000_000_i64;
+        let day = 24 * 60 * 60 * 1000;
+        let recent = now - 1_000;
+        let old = now - 8 * day;
+        insert_save(&conn, "newer", recent, "complete", None);
+        insert_save(&conn, "loose", recent, "complete", None);
+        insert_save(&conn, "older", old, "complete", None);
+        insert_save(&conn, "ingesting", recent, "ingesting", None);
+        insert_save(&conn, "deleted", recent, "complete", Some(now - 1));
+        conn.execute_batch(
+            "UPDATE saves SET inbox_state='review' WHERE id='loose';
+             UPDATE saves SET inbox_state='snoozed' WHERE id='older';
+             INSERT INTO folders (id,parent_id,name,sort_order,created_at) VALUES
+               ('root',NULL,'Root',0,1),
+               ('child','root','Child',0,1),
+               ('leaf','child','Leaf',0,1),
+               ('empty',NULL,'Empty',0,1);
+             INSERT INTO save_folders (save_id,folder_id) VALUES
+               ('newer','child'),
+               ('older','leaf'),
+               ('ingesting','leaf'),
+               ('deleted','leaf');
+             INSERT INTO save_relations (kind,save_id,target) VALUES
+               ('post','newer','instagram:DAbC'),
+               ('post','older','instagram:DAbC'),
+               ('post','loose','instagram:solo'),
+               ('post','ingesting','instagram:dead'),
+               ('post','deleted','instagram:dead');",
+        )
+        .unwrap();
+        (conn, now)
+    }
+
+    #[test]
+    fn sidebar_counts_use_live_scope_recursive_folders_and_split_posts() {
+        let (conn, now) = sidebar_fixture();
+        let counts = sidebar_counts_at(
+            &conn,
+            &json!({ "recentIds": ["loose", "ingesting", "deleted", "missing"] }),
+            now,
+        )
+        .unwrap();
+        assert_eq!(
+            counts,
+            json!({
+                "library": 3,
+                "untagged": 3,
+                "uncategorized": 1,
+                "recentlyAdded": 2,
+                "inbox": 1,
+                "inboxSnoozed": 1,
+                "recentlyUsed": 1,
+                "splitPosts": 1,
+                "notes": 0,
+                "trash": 1,
+                "folders": { "root": 2, "child": 2, "leaf": 1 },
+                "foldersDownloading": { "root": 1, "child": 1, "leaf": 1 },
+            })
+        );
+    }
+
+    fn note_fixture() -> Connection {
+        let conn = Connection::open_in_memory().unwrap();
+        create_wire_tables(&conn);
+        let cases = [
+            (
+                "md",
+                "local",
+                "text",
+                r#"[{"kind":"text_file","path":"note.md"}]"#,
+            ),
+            (
+                "upper",
+                "local",
+                "text",
+                r#"[{"kind":"text_file","path":"Plan.MARKDOWN"}]"#,
+            ),
+            (
+                "web",
+                "web",
+                "text",
+                r#"[{"kind":"text_file","path":"readme.md"}]"#,
+            ),
+            ("empty-local", "local", "text", r#"[]"#),
+            (
+                "txt",
+                "local",
+                "text",
+                r#"[{"kind":"text_file","path":"notes.txt"}]"#,
+            ),
+            (
+                "aux-only",
+                "local",
+                "text",
+                r#"[{"kind":"thumbnail","path":"thumbnail.png"}]"#,
+            ),
+            (
+                "image",
+                "local",
+                "image",
+                r#"[{"kind":"image","path":"shot.png"}]"#,
+            ),
+            (
+                "twitter",
+                "twitter",
+                "text",
+                r#"[{"kind":"text_file","path":"post.md"}]"#,
+            ),
+            ("empty-web", "web", "text", r#"[]"#),
+            (
+                "mixed",
+                "local",
+                "Text",
+                r#"[{"kind":"text_file","path":"note.md"},{"kind":"image","path":"pasted.png"}]"#,
+            ),
+            (
+                "locked",
+                "web",
+                "text",
+                r#"[{"kind":"locked_note","path":"note.locked.json"}]"#,
+            ),
+            (
+                "locked-twitter",
+                "twitter",
+                "text",
+                r#"[{"kind":"locked_note","path":"note.locked.json"}]"#,
+            ),
+        ];
+        for (index, (id, source, media_type, files)) in cases.iter().enumerate() {
+            insert_save(&conn, id, 100 + index as i64, "complete", None);
+            conn.execute(
+                "UPDATE saves SET source=?2, media_type=?3, files=?4 WHERE id=?1",
+                rusqlite::params![id, source, media_type, files],
+            )
+            .unwrap();
+        }
+        for (id, status, deleted_at) in [
+            ("note-ingesting", "ingesting", None),
+            ("note-deleted", "complete", Some(999)),
+        ] {
+            insert_save(&conn, id, 900, status, deleted_at);
+            conn.execute(
+                "UPDATE saves SET source='local', media_type='text', files='[{\"kind\":\"text_file\",\"path\":\"note.md\"}]' WHERE id=?1",
+                [id],
+            )
+            .unwrap();
+        }
+        conn
+    }
+
+    #[test]
+    fn note_counts_and_scope_match_upstream_note_save_where() {
+        let conn = note_fixture();
+        let counts = sidebar_counts_at(&conn, &json!({}), 1_000).unwrap();
+        assert_eq!(counts["notes"], json!(7));
+        let page = saves_query_page(
+            &conn,
+            &json!({
+                "sortKey": "savedAt",
+                "sortDir": "asc",
+                "scope": { "notes": true }
+            }),
+            "library",
+        )
+        .unwrap();
+        assert_eq!(
+            page["ids"],
+            json!([
+                "md",
+                "upper",
+                "web",
+                "empty-local",
+                "aux-only",
+                "mixed",
+                "locked"
+            ])
+        );
+        assert_eq!(page["total"], json!(7));
     }
 
     fn query_fixture() -> Connection {
@@ -1113,7 +1611,15 @@ mod tests {
         assert_eq!(first["ids"], json!(["active-new"]));
         assert_eq!(first["total"], json!(3));
         assert_eq!(first["libraryId"], json!("library"));
-        assert!(first["nextCursor"].is_object());
+        assert_eq!(
+            first["nextCursor"],
+            json!({
+                "value": 300,
+                "id": "active-new",
+                "libraryId": "library",
+                "sortSignature": "savedAt:desc:pond::[]"
+            })
+        );
 
         let next_input = json!({
             "sortKey": "savedAt",
@@ -1123,6 +1629,83 @@ mod tests {
         });
         let second = saves_query_page(&conn, &next_input, "library").unwrap();
         assert_eq!(second["ids"], json!(["active-old"]));
+
+        let unknown_sort = saves_query_page(
+            &conn,
+            &json!({ "sortKey": "not-a-real-sort", "sortDir": "desc" }),
+            "library",
+        )
+        .unwrap();
+        assert_eq!(
+            unknown_sort["ids"],
+            json!(["active-new", "active-old", "inbox"])
+        );
+    }
+
+    #[test]
+    fn query_cursors_tie_break_ids_descending_in_both_directions() {
+        let conn = query_fixture();
+        for id in ["tie-a", "tie-b"] {
+            conn.execute(
+                "INSERT INTO saves (id,status,deleted_at,saved_at,tags,inbox_state,source,media_type)
+                 VALUES (?1,'complete',NULL,250,'[]',NULL,'local','image')",
+                [id],
+            )
+            .unwrap();
+        }
+        let descending = saves_query_page(
+            &conn,
+            &json!({ "sortKey": "savedAt", "sortDir": "desc" }),
+            "library",
+        )
+        .unwrap();
+        assert_eq!(
+            descending["ids"],
+            json!(["active-new", "tie-b", "tie-a", "active-old", "inbox"])
+        );
+        let after_tie = saves_query_page(
+            &conn,
+            &json!({
+                "sortKey": "savedAt",
+                "sortDir": "desc",
+                "cursor": {
+                    "value": 250,
+                    "id": "tie-b",
+                    "libraryId": "library",
+                    "sortSignature": "savedAt:desc:pond::[]"
+                }
+            }),
+            "library",
+        )
+        .unwrap();
+        assert_eq!(after_tie["ids"], json!(["tie-a", "active-old", "inbox"]));
+
+        let ascending = saves_query_page(
+            &conn,
+            &json!({ "sortKey": "savedAt", "sortDir": "asc" }),
+            "library",
+        )
+        .unwrap();
+        assert_eq!(
+            ascending["ids"],
+            json!(["inbox", "active-old", "tie-b", "tie-a", "active-new"])
+        );
+        let after_tie = saves_query_page(
+            &conn,
+            &json!({
+                "sortKey": "savedAt",
+                "sortDir": "asc",
+                "cursor": {
+                    "value": 250,
+                    "id": "tie-b",
+                    "libraryId": "library",
+                    "sortSignature": "savedAt:asc:pond::[]"
+                }
+            }),
+            "library",
+        )
+        .unwrap();
+        assert_eq!(after_tie["ids"], json!(["tie-a", "active-new"]));
     }
 
     #[test]
@@ -1131,6 +1714,10 @@ mod tests {
         let error = saves_query_page(&conn, &json!({ "libraryId": "other-library" }), "library")
             .unwrap_err();
         assert!(error.starts_with("library_mismatch:"));
+        assert!(
+            saves_query_page(&conn, &json!({ "libraryId": "" }), "library").is_ok(),
+            "upstream treats an empty libraryId as absent"
+        );
     }
 
     #[test]
@@ -1192,5 +1779,143 @@ mod tests {
         )
         .unwrap();
         assert_eq!(none["ids"], json!([]));
+
+        let negated_empty = saves_query_page(
+            &conn,
+            &json!({
+                "query": { "combinator": "and", "rules": [], "not": true }
+            }),
+            "library",
+        )
+        .unwrap();
+        assert_eq!(negated_empty["ids"], json!([]));
+    }
+
+    #[test]
+    fn query_count_counts_non_deleted_rows_including_ingesting() {
+        let conn = query_fixture();
+        for input in [
+            json!({ "query": Value::Null }),
+            json!({ "query": { "combinator": "and", "rules": [] } }),
+        ] {
+            assert_eq!(
+                saves_query_count(&conn, &input).unwrap(),
+                json!({ "count": 4 })
+            );
+        }
+        assert_eq!(
+            saves_query_count(
+                &conn,
+                &json!({ "query": { "combinator": "and", "rules": [], "not": true } }),
+            )
+            .unwrap(),
+            json!({ "count": 0 })
+        );
+        let error = saves_query_count(
+            &conn,
+            &json!({
+                "query": {
+                    "combinator": "and",
+                    "rules": [{ "field": "title", "operator": "contains", "value": "active" }]
+                }
+            }),
+        )
+        .unwrap_err();
+        assert!(error.contains("structured filter rules"));
+    }
+
+    #[test]
+    fn query_cursor_errors_use_upstream_names_and_messages() {
+        let conn = query_fixture();
+        let mut cursor = json!({
+            "value": 300,
+            "id": "active-new",
+            "libraryId": "other-library",
+            "sortSignature": "savedAt:desc:pond::[]"
+        });
+        let error = saves_query_page(
+            &conn,
+            &json!({ "sortKey": "savedAt", "sortDir": "desc", "cursor": cursor }),
+            "library",
+        )
+        .unwrap_err();
+        assert_eq!(
+            error,
+            "library_mismatch: This cursor belongs to another Library. Run the search again."
+        );
+
+        cursor["libraryId"] = json!("library");
+        cursor["sortSignature"] = json!("stale");
+        let error = saves_query_page(
+            &conn,
+            &json!({ "sortKey": "savedAt", "sortDir": "desc", "cursor": cursor }),
+            "library",
+        )
+        .unwrap_err();
+        assert_eq!(
+            error,
+            "stale_cursor: The sort order changed. Run the search again."
+        );
+    }
+
+    #[test]
+    fn query_page_null_cursor_value_follows_upstream_general_cursor_path() {
+        let conn = query_fixture();
+        let page = saves_query_page(
+            &conn,
+            &json!({
+                "sortKey": "savedAt",
+                "sortDir": "desc",
+                "cursor": {
+                    "value": Value::Null,
+                    "id": "active-new",
+                    "libraryId": "library",
+                    "sortSignature": "savedAt:desc:pond::[]"
+                }
+            }),
+            "library",
+        )
+        .unwrap();
+        assert_eq!(page["ids"], json!([]));
+        assert_eq!(page["total"], json!(3));
+        assert_eq!(page["nextCursor"], Value::Null);
+
+        let after_pinned_rank = saves_query_page(
+            &conn,
+            &json!({
+                "sortKey": "savedAt",
+                "sortDir": "desc",
+                "cursor": {
+                    "value": 300,
+                    "id": "active-new",
+                    "rank": 0,
+                    "libraryId": "library",
+                    "sortSignature": "savedAt:desc:pond::[]"
+                }
+            }),
+            "library",
+        )
+        .unwrap();
+        assert_eq!(
+            after_pinned_rank["ids"],
+            json!(["active-new", "active-old", "inbox"])
+        );
+
+        let string_value = saves_query_page(
+            &conn,
+            &json!({
+                "sortKey": "savedAt",
+                "sortDir": "desc",
+                "cursor": {
+                    "value": "300",
+                    "id": "active-new",
+                    "libraryId": "library",
+                    "sortSignature": "savedAt:desc:pond::[]"
+                }
+            }),
+            "library",
+        )
+        .unwrap();
+        assert_eq!(string_value["ids"], json!(["active-old", "inbox"]));
     }
 }

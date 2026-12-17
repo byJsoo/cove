@@ -116,11 +116,41 @@
       );
   }
 
-  function query(name, input = {}) {
+  const LIST_DATE_FIELDS = {
+    "folders.list": ["createdAt"],
+    "tags.list": ["createdAt", "lastUsedAt"],
+    "savedViews.list": ["createdAt"],
+  };
+
+  function reviveListDates(name, result) {
+    const fields = LIST_DATE_FIELDS[name];
+    if (!fields || !Array.isArray(result)) return result;
+    for (const row of result) {
+      if (!row || typeof row !== "object") continue;
+      for (const field of fields) {
+        if (typeof row[field] === "number" && Number.isFinite(row[field])) {
+          row[field] = new Date(row[field]);
+        }
+      }
+    }
+    return result;
+  }
+
+  function ipcError(error) {
+    if (error instanceof Error) return error;
+    return new Error(typeof error === "string" ? error : String(error));
+  }
+
+  function query(name, input) {
     if (!invoke) {
       return Promise.reject(new Error("Tauri invoke is unavailable"));
     }
-    return invoke("pond_query", { name, input });
+    return invoke("pond_query", { name, input }).then(
+      (result) => reviveListDates(name, result),
+      (error) => {
+        throw ipcError(error);
+      },
+    );
   }
 
   function sleep(ms) {

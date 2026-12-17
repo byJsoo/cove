@@ -540,13 +540,28 @@ impl ShellState {
     }
 }
 
+fn renderer_query_error(message: String) -> String {
+    let body = if let Some(message) = message.strip_prefix("library_mismatch: ") {
+        format!("PondError: {message}")
+    } else if let Some(message) = message.strip_prefix("stale_cursor: ") {
+        format!("PondError: {message}")
+    } else if message.starts_with("[\n") {
+        message
+    } else {
+        format!("Error: {message}")
+    };
+    format!("Error invoking remote method 'pond:query': {body}")
+}
+
 #[tauri::command]
 fn pond_query(
     name: String,
     input: Option<Value>,
     state: tauri::State<'_, ShellState>,
 ) -> Result<Value, String> {
-    state.query(&name, input.unwrap_or_else(|| json!({})))
+    state
+        .query(&name, input.unwrap_or_else(|| json!({})))
+        .map_err(renderer_query_error)
 }
 
 #[tauri::command]
@@ -748,4 +763,33 @@ fn main() {
         })
         .run(tauri::generate_context!())
         .expect("run the Cove upstream-renderer shell experiment");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::renderer_query_error;
+
+    #[test]
+    fn renderer_errors_match_electron_ipc_wrapping() {
+        assert_eq!(
+            renderer_query_error(
+                "library_mismatch: The active Library changed. Run the search again.".into()
+            ),
+            "Error invoking remote method 'pond:query': PondError: The active Library changed. Run the search again."
+        );
+        assert_eq!(
+            renderer_query_error(
+                "stale_cursor: The sort order changed. Run the search again.".into()
+            ),
+            "Error invoking remote method 'pond:query': PondError: The sort order changed. Run the search again."
+        );
+        assert_eq!(
+            renderer_query_error("[\n  {\n    \"expected\": \"object\"\n  }\n]".into()),
+            "Error invoking remote method 'pond:query': [\n  {\n    \"expected\": \"object\"\n  }\n]"
+        );
+        assert_eq!(
+            renderer_query_error("unknown query: example".into()),
+            "Error invoking remote method 'pond:query': Error: unknown query: example"
+        );
+    }
 }

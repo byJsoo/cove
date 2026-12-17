@@ -374,6 +374,30 @@ fn json_sql_value(value: &Value) -> SqlValue {
     }
 }
 
+fn zod_invalid_cursor_error(received: &str) -> String {
+    format!(
+        "[\n  {{\n    \"expected\": \"object\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"cursor\"\n    ],\n    \"message\": \"Invalid input: expected object, received {received}\"\n  }}\n]"
+    )
+}
+
+fn validate_query_cursor_shape(input: &Value) -> DbResult<()> {
+    let Some(cursor) = input.get("cursor").filter(|value| !value.is_null()) else {
+        return Ok(());
+    };
+    if cursor.is_object() {
+        return Ok(());
+    }
+    let received = match cursor {
+        Value::String(_) => "string",
+        Value::Number(_) => "number",
+        Value::Bool(_) => "boolean",
+        Value::Array(_) => "array",
+        Value::Null => "null",
+        Value::Object(_) => unreachable!(),
+    };
+    Err(zod_invalid_cursor_error(received))
+}
+
 fn unsupported(feature: &str) -> String {
     format!("cove-shell read-only slice does not implement {feature} yet")
 }
@@ -590,6 +614,7 @@ fn query_page_or_ids(
     library_id: &str,
     page: bool,
 ) -> DbResult<Value> {
+    validate_query_cursor_shape(input)?;
     if !input_array(input, "_manualOrder").is_empty() {
         return Err(unsupported("manual ordering"));
     }
@@ -1822,6 +1847,20 @@ mod tests {
         )
         .unwrap_err();
         assert!(error.contains("structured filter rules"));
+    }
+
+    #[test]
+    fn invalid_cursor_shape_uses_the_upstream_zod_message() {
+        let conn = query_fixture();
+        let error =
+            saves_query_page(&conn, &json!({ "cursor": "not-a-cursor" }), "library").unwrap_err();
+        assert_eq!(
+            error,
+            "[\n  {\n    \"expected\": \"object\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"cursor\"\n    ],\n    \"message\": \"Invalid input: expected object, received string\"\n  }\n]"
+        );
+        let error =
+            saves_query_ids(&conn, &json!({ "cursor": "not-a-cursor" }), "library").unwrap_err();
+        assert!(error.contains("invalid_type"));
     }
 
     #[test]

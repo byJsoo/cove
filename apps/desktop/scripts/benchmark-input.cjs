@@ -1,0 +1,156 @@
+const { readFileSync } = require("node:fs");
+const nodePath = require("node:path");
+
+const INPUT_MODES = new Set(["trusted", "untrusted", "xtest"]);
+const INPUT_METHODS = {
+  trusted:
+    "trusted Electron webContents.sendInputEvent mouse/keyboard/wheel input",
+  untrusted:
+    "untrusted DOM mouse/keyboard/wheel events plus programmatic scrollTop movement",
+  xtest:
+    "OS-level XTest pointer wheel input observed as trusted by the renderer",
+};
+
+function inputOption(argv) {
+  const matches = argv.filter((arg) => arg.startsWith("--input="));
+  if (matches.length > 1) {
+    throw new Error("--input was passed twice");
+  }
+  if (argv.includes("--input")) {
+    throw new Error(
+      "--input must use --input=trusted, --input=untrusted, or --input=xtest",
+    );
+  }
+  return matches[0]?.slice("--input=".length) ?? null;
+}
+
+function parseBenchmarkInput(argv = [], env = {}) {
+  const mode = inputOption(argv) ?? env.POND_BENCH_INPUT ?? "trusted";
+  if (!INPUT_MODES.has(mode)) {
+    throw new Error(
+      `input mode must be trusted, untrusted, or xtest, got ${mode}`,
+    );
+  }
+  return mode;
+}
+
+function inputMetadata(mode) {
+  return {
+    mode,
+    trusted: mode !== "untrusted",
+    method: INPUT_METHODS[mode],
+    implementation:
+      mode === "trusted"
+        ? "Electron main-process webContents.sendInputEvent"
+        : mode === "xtest"
+          ? "xdotool XTest OS input with shared renderer telemetry"
+          : "shared renderer script apps/desktop/scripts/bench-input.js evaluated with executeJavaScript",
+  };
+}
+
+function browsingInputWarnings(detail = {}, options = {}) {
+  const warnings = [];
+  const windowMs = options.windowMs ?? null;
+  const expectedTrusted = options.expectedTrusted ?? null;
+  if (Number.isInteger(windowMs) && Number.isInteger(detail.steps)) {
+    const expectedSteps = Math.floor(windowMs / 16) + 1;
+    if (Math.abs(detail.steps - expectedSteps) > 2) {
+      warnings.push(
+        `browsing input delivered ${detail.steps} wheel steps instead of the wall-clock controlled ${expectedSteps}`,
+      );
+    }
+  }
+  const externallyDriven = Boolean(detail.xtest);
+  if (
+    !externallyDriven &&
+    Number.isInteger(detail.steps) &&
+    detail.events !== detail.steps
+  ) {
+    warnings.push(
+      `browsing input delivered ${detail.events ?? "unknown"} wheel events across ${detail.steps} steps`,
+    );
+  }
+  const probe = detail.inputProbe;
+  if (!probe) {
+    warnings.push("browsing input-probe telemetry is missing");
+  } else {
+    if (externallyDriven && (probe.events?.wheel ?? 0) === 0) {
+      warnings.push(
+        "OS-level browsing input produced no renderer wheel events",
+      );
+    }
+    if (
+      Number.isInteger(detail.events) &&
+      probe.events?.wheel !== detail.events
+    ) {
+      warnings.push(
+        `input probe observed ${probe.events?.wheel ?? "unknown"} wheel events while the benchmark delivered ${detail.events}`,
+      );
+    }
+    if (expectedTrusted !== null && Number.isInteger(detail.events)) {
+      const trustedExpected = expectedTrusted ? detail.events : 0;
+      const untrustedExpected = expectedTrusted ? 0 : detail.events;
+      if (probe.trusted?.wheel !== trustedExpected) {
+        warnings.push(
+          `input probe observed ${probe.trusted?.wheel ?? "unknown"} trusted wheel events instead of ${trustedExpected}`,
+        );
+      }
+      if (probe.untrusted?.wheel !== untrustedExpected) {
+        warnings.push(
+          `input probe observed ${probe.untrusted?.wheel ?? "unknown"} untrusted wheel events instead of ${untrustedExpected}`,
+        );
+      }
+    }
+  }
+  if ((detail.frameStats?.count ?? 0) < 2) {
+    warnings.push(
+      "frame telemetry observed fewer than two frame intervals, so renderer frame behavior cannot be compared",
+    );
+  }
+  if ((detail.maximum ?? 0) > 0 && (detail.scrollMovement ?? 0) === 0) {
+    warnings.push(
+      "the grid was scrollable but the browsing input produced no commanded scroll movement",
+    );
+  }
+  if (detail.paginationWarmup?.complete === false) {
+    warnings.push("grid pagination did not finish warming before browsing");
+  }
+  if (detail.geometry?.stable === false) {
+    warnings.push(
+      "grid geometry and rendered-card image state did not stabilize before browsing",
+    );
+  }
+  if (
+    Number.isFinite(detail.maximum) &&
+    Number.isFinite(detail.finalMaximum) &&
+    detail.maximum !== detail.finalMaximum
+  ) {
+    warnings.push(
+      `grid scroll geometry changed during browsing (${detail.maximum}px maximum before, ${detail.finalMaximum}px after)`,
+    );
+  }
+  if (
+    Number.isFinite(detail.expectedEndTop) &&
+    Number.isFinite(detail.endTop) &&
+    Math.abs(detail.endTop - detail.expectedEndTop) > 1
+  ) {
+    warnings.push(
+      `browsing ended at scrollTop ${detail.endTop} instead of the commanded ${detail.expectedEndTop}`,
+    );
+  }
+  if ((detail.thumbnails?.cards ?? 0) === 0) {
+    warnings.push("thumbnail telemetry observed no rendered Library cards");
+  }
+  return warnings;
+}
+
+function benchInputSource() {
+  return readFileSync(nodePath.join(__dirname, "bench-input.js"), "utf8");
+}
+
+module.exports = {
+  benchInputSource,
+  browsingInputWarnings,
+  inputMetadata,
+  parseBenchmarkInput,
+};

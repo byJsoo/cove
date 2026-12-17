@@ -32,6 +32,7 @@ struct ShellConfig {
     bench_settle_ms: u64,
     bench_window_ms: u64,
     bench_previews: u64,
+    bench_input: String,
 }
 
 struct ShellState {
@@ -47,7 +48,7 @@ struct ShellState {
 }
 
 fn usage() -> &'static str {
-    "usage: cove-shell --library-root <pond library> --index-db <index.db> [--global-db <global.db>] [--renderer-root <out/renderer>] [--profile-dir <dir>] [--offscreen] [--report-path <file> --report-ms <ms>] [--oracle-report <file> | --oracle-renderer-report <file>] [--oracle-matrix <file>] [--oracle-timeout-ms <ms>] [--bench --bench-events-path <file> --bench-settle-ms <ms> --bench-window-ms <ms> --bench-previews <n>]"
+    "usage: cove-shell --library-root <pond library> --index-db <index.db> [--global-db <global.db>] [--renderer-root <out/renderer>] [--profile-dir <dir>] [--offscreen] [--report-path <file> --report-ms <ms>] [--oracle-report <file> | --oracle-renderer-report <file>] [--oracle-matrix <file>] [--oracle-timeout-ms <ms>] [--bench --bench-events-path <file> --bench-settle-ms <ms> --bench-window-ms <ms> --bench-previews <n> --bench-input <untrusted|xtest>]"
 }
 
 fn parse_args() -> Result<ShellConfig, String> {
@@ -68,6 +69,7 @@ fn parse_args() -> Result<ShellConfig, String> {
     let mut bench_settle_ms = 20_000_u64;
     let mut bench_window_ms = 15_000_u64;
     let mut bench_previews = 12_u64;
+    let mut bench_input = "untrusted".to_string();
     let args = std::env::args().skip(1).collect::<Vec<_>>();
     let mut index = 0;
     while index < args.len() {
@@ -121,6 +123,7 @@ fn parse_args() -> Result<ShellConfig, String> {
                     .parse::<u64>()
                     .map_err(|error| format!("invalid --bench-previews {value}: {error}"))?
             }
+            "--bench-input" => bench_input = value.to_string(),
             _ => return Err(format!("unknown argument {arg}\n{}", usage())),
         }
         index += 2;
@@ -135,6 +138,9 @@ fn parse_args() -> Result<ShellConfig, String> {
     }
     if bench_previews == 0 {
         return Err("--bench-previews must be greater than zero".into());
+    }
+    if bench_input != "untrusted" && bench_input != "xtest" {
+        return Err("--bench-input must be untrusted or xtest".into());
     }
     if bench && report_path.is_none() {
         return Err("--bench requires --report-path so the automation can finish and exit".into());
@@ -181,6 +187,7 @@ fn parse_args() -> Result<ShellConfig, String> {
         bench_settle_ms,
         bench_window_ms,
         bench_previews,
+        bench_input,
     })
 }
 
@@ -762,6 +769,22 @@ fn pond_exit(app: tauri::AppHandle) {
     app.exit(0);
 }
 
+fn adapter_source(boot: &Value, include_bench_input: bool) -> String {
+    let adapter = include_str!("adapter.js").replace(
+        "__COVE_BOOT_CONFIG__",
+        &serde_json::to_string(boot).expect("boot config serializes"),
+    );
+    if include_bench_input {
+        format!(
+            "{}\n{}",
+            include_str!("../../../apps/desktop/scripts/bench-input.js"),
+            adapter
+        )
+    } else {
+        adapter
+    }
+}
+
 fn adapter_script(state: &ShellState) -> String {
     let boot = json!({
         "libraryId": state.library_id,
@@ -781,15 +804,13 @@ fn adapter_script(state: &ShellState) -> String {
                 "settleMs": state.config.bench_settle_ms,
                 "windowMs": state.config.bench_window_ms,
                 "previews": state.config.bench_previews,
+                "inputMode": state.config.bench_input,
             })
         } else {
             Value::Null
         },
     });
-    include_str!("adapter.js").replace(
-        "__COVE_BOOT_CONFIG__",
-        &serde_json::to_string(&boot).expect("boot config serializes"),
-    )
+    adapter_source(&boot, state.config.bench)
 }
 
 fn oracle_renderer_script(state: &ShellState, matrix: &Value) -> String {
@@ -920,7 +941,20 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::renderer_query_error;
+    use super::{adapter_source, renderer_query_error};
+    use serde_json::json;
+
+    #[test]
+    fn benchmark_input_is_only_embedded_for_benchmark_boots() {
+        let boot = json!({ "libraryId": "library", "bench": null });
+        let production = adapter_source(&boot, false);
+        assert!(!production.contains("const INPUT_EVENT_TYPES"));
+        assert!(production.contains("window.__pondBenchInput"));
+
+        let benchmark = adapter_source(&boot, true);
+        assert!(benchmark.contains("const INPUT_EVENT_TYPES"));
+        assert!(benchmark.len() > production.len());
+    }
 
     #[test]
     fn renderer_errors_match_electron_ipc_wrapping() {

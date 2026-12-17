@@ -19,6 +19,7 @@ void test("parseBenchShellArgs defaults to the comparable 100/5,000-Save fresh-p
   assert.equal(options.previews, 12);
   assert.equal(options.sampleMs, 1000);
   assert.equal(options.offscreen, true);
+  assert.equal(options.input, "untrusted");
 });
 
 void test("parseBenchShellArgs accepts an existing sandbox and warm explicit profile", () => {
@@ -34,6 +35,7 @@ void test("parseBenchShellArgs accepts an existing sandbox and warm explicit pro
     "--previews=2",
     "--sample-ms=250",
     "--timeout-ms=20000",
+    "--input=xtest",
     "--no-offscreen",
   ]);
   assert.deepEqual(options.sizes, [6]);
@@ -48,6 +50,7 @@ void test("parseBenchShellArgs accepts an existing sandbox and warm explicit pro
   assert.equal(options.sampleMs, 250);
   assert.equal(options.timeoutMs, 20_000);
   assert.equal(options.offscreen, false);
+  assert.equal(options.input, "xtest");
 });
 
 void test("parseBenchShellArgs rejects unknown, repeated, and incompatible arguments", () => {
@@ -71,6 +74,14 @@ void test("parseBenchShellArgs rejects unknown, repeated, and incompatible argum
   assert.throws(
     () => parseBenchShellArgs(["--sizes=1", "--window-ms=0"]),
     /integer >= 1/,
+  );
+  assert.throws(
+    () => parseBenchShellArgs(["--input=xtest"]),
+    /requires --no-offscreen/,
+  );
+  assert.throws(
+    () => parseBenchShellArgs(["--input=trusted"]),
+    /untrusted or xtest/,
   );
   assert.throws(
     () => parseBenchShellArgs(["positional"]),

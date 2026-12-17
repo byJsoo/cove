@@ -1,0 +1,213 @@
+const assert = require("node:assert/strict");
+const { test } = require("node:test");
+const vm = require("node:vm");
+const {
+  benchInputSource,
+  browsingInputWarnings,
+  inputMetadata,
+  parseBenchmarkInput,
+} = require("./benchmark-input.cjs");
+
+void test("parseBenchmarkInput defaults to the published trusted-input baseline", () => {
+  assert.equal(parseBenchmarkInput([], {}), "trusted");
+});
+
+void test("parseBenchmarkInput accepts the environment and CLI untrusted control", () => {
+  assert.equal(
+    parseBenchmarkInput([], { POND_BENCH_INPUT: "untrusted" }),
+    "untrusted",
+  );
+  assert.equal(
+    parseBenchmarkInput(["--input=untrusted"], {
+      POND_BENCH_INPUT: "trusted",
+    }),
+    "untrusted",
+  );
+  assert.equal(parseBenchmarkInput(["--input=trusted"], {}), "trusted");
+  assert.equal(parseBenchmarkInput(["--input=xtest"], {}), "xtest");
+});
+
+void test("parseBenchmarkInput rejects invalid and repeated input modes", () => {
+  assert.throws(
+    () => parseBenchmarkInput([], { POND_BENCH_INPUT: "dom" }),
+    /trusted, untrusted, or xtest/,
+  );
+  assert.throws(() => parseBenchmarkInput(["--input"], {}), /--input=trusted/);
+  assert.throws(
+    () => parseBenchmarkInput(["--input=trusted", "--input=untrusted"], {}),
+    /passed twice/,
+  );
+});
+
+void test("inputMetadata discloses the input implementation", () => {
+  assert.deepEqual(inputMetadata("trusted"), {
+    mode: "trusted",
+    trusted: true,
+    method:
+      "trusted Electron webContents.sendInputEvent mouse/keyboard/wheel input",
+    implementation: "Electron main-process webContents.sendInputEvent",
+  });
+  const untrusted = inputMetadata("untrusted");
+  assert.equal(untrusted.mode, "untrusted");
+  assert.equal(untrusted.trusted, false);
+  assert.match(untrusted.method, /untrusted DOM/);
+  assert.match(untrusted.implementation, /bench-input\.js/);
+  const xtest = inputMetadata("xtest");
+  assert.equal(xtest.mode, "xtest");
+  assert.equal(xtest.trusted, true);
+  assert.match(xtest.method, /XTest/);
+  assert.match(xtest.implementation, /xdotool/);
+});
+
+function browsingDetail({ trustedWheel = 0, untrustedWheel = 188 } = {}) {
+  return {
+    steps: 188,
+    events: 188,
+    maximum: 2742,
+    scrollMovement: 2742,
+    inputProbe: {
+      events: { wheel: 188 },
+      trusted: { wheel: trustedWheel },
+      untrusted: { wheel: untrustedWheel },
+    },
+    frameStats: { count: 20 },
+    thumbnails: { cards: 10 },
+  };
+}
+
+void test("browsingInputWarnings accepts matching trusted and untrusted input telemetry", () => {
+  assert.deepEqual(
+    browsingInputWarnings(
+      browsingDetail({ trustedWheel: 0, untrustedWheel: 188 }),
+      { windowMs: 3000, expectedTrusted: false },
+    ),
+    [],
+  );
+  assert.deepEqual(
+    browsingInputWarnings(
+      browsingDetail({ trustedWheel: 188, untrustedWheel: 0 }),
+      { windowMs: 3000, expectedTrusted: true },
+    ),
+    [],
+  );
+});
+
+void test("browsingInputWarnings permits renderer wheel coalescing under OS input", () => {
+  const detail = {
+    ...browsingDetail({ trustedWheel: 110, untrustedWheel: 0 }),
+    events: 110,
+    xtest: { steps: 188, events: 188 },
+  };
+  detail.inputProbe.events.wheel = 110;
+  assert.deepEqual(
+    browsingInputWarnings(detail, { windowMs: 3000, expectedTrusted: true }),
+    [],
+  );
+  detail.inputProbe.events.wheel = 0;
+  detail.inputProbe.trusted.wheel = 0;
+  assert.ok(
+    browsingInputWarnings(detail, {
+      windowMs: 3000,
+      expectedTrusted: true,
+    }).some((warning) => /produced no renderer wheel events/.test(warning)),
+  );
+});
+
+void test("browsingInputWarnings reports broken dose, trust, frame, scroll, and thumbnail telemetry", () => {
+  const broken = {
+    steps: 10,
+    events: 9,
+    maximum: 100,
+    scrollMovement: 0,
+    inputProbe: {
+      events: { wheel: 8 },
+      trusted: { wheel: 1 },
+      untrusted: { wheel: 7 },
+    },
+    frameStats: { count: 1 },
+    thumbnails: { cards: 0 },
+  };
+  const warnings = browsingInputWarnings(broken, {
+    windowMs: 3000,
+    expectedTrusted: false,
+  });
+  for (const pattern of [
+    /10 wheel steps/,
+    /9 wheel events across 10 steps/,
+    /observed 8 wheel events/,
+    /1 trusted wheel events instead of 0/,
+    /7 untrusted wheel events instead of 9/,
+    /fewer than two frame intervals/,
+    /no commanded scroll movement/,
+    /no rendered Library cards/,
+  ]) {
+    assert.ok(
+      warnings.some((warning) => pattern.test(warning)),
+      `missing ${pattern} in ${warnings.join("; ")}`,
+    );
+  }
+  assert.ok(
+    browsingInputWarnings({}, { windowMs: 3000 }).some((warning) =>
+      /input-probe telemetry is missing/.test(warning),
+    ),
+  );
+});
+
+void test("browsingInputWarnings reports unstable geometry and commanded-position drift", () => {
+  const detail = {
+    ...browsingDetail(),
+    endTop: 1900,
+    expectedEndTop: 2000,
+    finalMaximum: 2800,
+    geometry: { stable: false },
+    paginationWarmup: { complete: false },
+  };
+  const warnings = browsingInputWarnings(detail, {
+    windowMs: 3000,
+    expectedTrusted: false,
+  });
+  for (const pattern of [
+    /pagination did not finish warming before browsing/,
+    /did not stabilize before browsing/,
+    /changed during browsing \(2742px maximum before, 2800px after\)/,
+    /ended at scrollTop 1900 instead of the commanded 2000/,
+  ]) {
+    assert.ok(
+      warnings.some((warning) => pattern.test(warning)),
+      `missing ${pattern} in ${warnings.join("; ")}`,
+    );
+  }
+});
+
+void test("the shared renderer input script parses and exposes its marker API", () => {
+  const source = benchInputSource();
+  const script = new vm.Script(source, { filename: "bench-input.js" });
+  const context = vm.createContext({ window: {} });
+  script.runInContext(context);
+  const api = context.window.__pondBenchInput;
+  assert.ok(api);
+  assert.equal(api.inputMode, "untrusted");
+  assert.match(api.inputMethod, /programmatic scrollTop/);
+  assert.equal(api.inputMethod, inputMetadata("untrusted").method);
+  for (const name of [
+    "browseGrid",
+    "browseGridWithTelemetry",
+    "browseGridExternal",
+    "configureInputMode",
+    "previewCards",
+    "observeFirstCard",
+    "waitForSelector",
+    "startInputProbe",
+    "startFrameStats",
+    "thumbnailReport",
+    "settleGridGeometry",
+    "warmGridPagination",
+    "findGridScroller",
+    "dispatchBenchWheel",
+  ]) {
+    assert.match(
+      Object.prototype.toString.call(api[name]),
+      /^\[object (?:Async)?Function\]$/,
+    );
+  }
+});

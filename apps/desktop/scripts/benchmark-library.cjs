@@ -4,6 +4,7 @@
  * and indexes them. `measure` opens that Library in a fresh process and records memory and CPU for each scenario.
  */
 const { app } = require("electron");
+const { spawn } = require("node:child_process");
 const { randomBytes } = require("node:crypto");
 const {
   linkSync,
@@ -18,16 +19,32 @@ const { cpuPercent } = require("./benchmark/report.cjs");
 const { footprintTotals, snapshot } = require("./benchmark/metrics.cjs");
 const {
   driver,
+  evalIn,
   keepOffscreen,
   keepPainting,
   openLibrary,
 } = require("./harness/driver.cjs");
+const {
+  benchInputSource,
+  browsingInputWarnings,
+  inputMetadata,
+  parseBenchmarkInput,
+} = require("./benchmark-input.cjs");
 const { card, select } = require("./harness/steps.cjs");
 
 const phase = process.env.POND_BENCH_PHASE;
 const size = Number(process.env.POND_BENCH_SAVES);
 const sandbox = process.env.POND_SANDBOX;
 const output = process.env.POND_BENCH_OUTPUT;
+let inputMode;
+try {
+  inputMode = parseBenchmarkInput(process.argv, process.env);
+} catch (error) {
+  console.error(`benchmark-library: ${error?.message ?? error}`);
+  process.exit(2);
+}
+const input = inputMetadata(inputMode);
+const BENCH_INPUT_SOURCE = benchInputSource();
 /** Real imports give every copy a finished record, thumbnail and blurhash to start from. */
 const TEMPLATES = 24;
 const SETTLE_MS = Number(process.env.POND_BENCH_SETTLE_MS ?? 20_000);
@@ -57,7 +74,9 @@ if (!["prepare", "measure"].includes(phase) || !(size > 0) || !sandbox) {
 }
 
 keepPainting();
-app.on("browser-window-created", (_, win) => keepOffscreen(win));
+if (inputMode !== "xtest") {
+  app.on("browser-window-created", (_, win) => keepOffscreen(win));
+}
 
 let step = "launch";
 const onStep = (name) => {
@@ -197,11 +216,11 @@ async function scenario(work = () => sleep(WINDOW_MS)) {
       await sleep(1000);
     }
   })();
-  await work();
+  const detail = await work();
   const cpu = cpuPercent(before, app.getAppMetrics(), Date.now() - started);
   running = false;
   await watch;
-  return { cpuPercent: cpu, peakMB: Math.round(peak * 10) / 10 };
+  return { cpuPercent: cpu, peakMB: Math.round(peak * 10) / 10, detail };
 }
 
 async function idle() {
@@ -210,13 +229,56 @@ async function idle() {
   return { memoryMB: await memoryMB(), cpuPercent: cpu.cpuPercent };
 }
 
+async function installBenchInput(win) {
+  const installed = await evalIn(
+    win,
+    `${BENCH_INPUT_SOURCE}\n;window.__pondBenchInput.configureInputMode(${JSON.stringify(inputMode)}, ${JSON.stringify(input.method)})\n;window.__pondBenchFirstCard ??= window.__pondBenchInput.observeFirstCard({ timeoutMs: 30_000 })\n;Boolean(window.__pondBenchInput)`,
+    10_000,
+  );
+  if (!installed) {
+    throw new Error("shared benchmark input script did not install");
+  }
+}
+
+async function startBrowseTelemetry(win) {
+  await evalIn(
+    win,
+    `window.__pondBenchTelemetry = {
+      inputProbe: window.__pondBenchInput.startInputProbe(),
+      frameStats: window.__pondBenchInput.startFrameStats(),
+    };
+    true`,
+  );
+}
+
+async function stopBrowseTelemetry(win) {
+  const telemetry = await evalIn(
+    win,
+    `(() => {
+      const probes = window.__pondBenchTelemetry;
+      delete window.__pondBenchTelemetry;
+      if (!probes) return null;
+      return {
+        inputProbe: probes.inputProbe.stop(),
+        frameStats: probes.frameStats.stop(),
+        thumbnails: window.__pondBenchInput.thumbnailReport(),
+      };
+    })()`,
+  );
+  if (!telemetry) {
+    throw new Error("shared benchmark browsing telemetry did not start");
+  }
+  return telemetry;
+}
+
 /** Wheels down the grid for the window, then back up, the way someone skims a Library. */
-async function browse(win) {
+async function browseTrusted(win) {
   const end = Date.now() + WINDOW_MS;
   const x = Math.round(WINDOW_SIZE.width / 2);
   const y = Math.round(WINDOW_SIZE.height / 2);
   let deltaY = -120;
   let turns = 0;
+  let reversals = 0;
   while (Date.now() < end) {
     win.webContents.sendInputEvent({
       type: "mouseWheel",
@@ -227,12 +289,139 @@ async function browse(win) {
     });
     await sleep(16);
     turns++;
-    if (turns % 200 === 0) deltaY = -deltaY;
+    if (turns % 200 === 0) {
+      deltaY = -deltaY;
+      reversals += 1;
+    }
   }
+  return { steps: turns, events: turns, reversals };
+}
+
+async function browseTrustedWithTelemetry(win) {
+  await startBrowseTelemetry(win);
+  const dose = await browseTrusted(win);
+  const telemetry = await stopBrowseTelemetry(win);
+  const scroll = telemetry.inputProbe.scroll;
+  return {
+    ...dose,
+    startTop: scroll.startTop,
+    endTop: scroll.endTop,
+    maximum: scroll.maximum,
+    clientWidth: scroll.clientWidth,
+    clientHeight: scroll.clientHeight,
+    windowWidth: scroll.windowWidth,
+    windowHeight: scroll.windowHeight,
+    scrollHeight: scroll.scrollHeight,
+    scrollMovement: scroll.movement,
+    ...telemetry,
+  };
+}
+
+function xtestDose(windowMs) {
+  const tickMs = 16;
+  const totalTurns = Math.ceil(windowMs / tickMs);
+  const args = [
+    "mousemove",
+    String(Math.round(WINDOW_SIZE.width / 2)),
+    String(Math.round(WINDOW_SIZE.height / 2)),
+    "sleep",
+    "0.2",
+  ];
+  let remaining = totalTurns;
+  let phase = 0;
+  while (remaining > 0) {
+    const count = Math.min(200, remaining);
+    /** X11 button 5 scrolls down and button 4 scrolls up. */
+    args.push(
+      "click",
+      "--delay",
+      String(tickMs),
+      "--repeat",
+      String(count),
+      phase % 2 === 0 ? "5" : "4",
+    );
+    remaining -= count;
+    phase += 1;
+  }
+  return {
+    args,
+    steps: totalTurns,
+    events: totalTurns,
+    reversals: Math.floor(totalTurns / 200),
+  };
+}
+
+async function runXtest(args) {
+  await new Promise((resolve, reject) => {
+    const child = spawn("xdotool", args, {
+      stdio: ["ignore", "ignore", "pipe"],
+    });
+    let stderr = "";
+    child.stderr.on("data", (chunk) => {
+      stderr = `${stderr}${chunk}`.slice(-4000);
+    });
+    child.once("error", reject);
+    child.once("close", (code, signal) => {
+      if (code === 0) {
+        resolve();
+      } else {
+        reject(
+          new Error(
+            `xdotool exited with ${code ?? signal}${stderr ? `: ${stderr}` : ""}`,
+          ),
+        );
+      }
+    });
+  });
+}
+
+async function browseXtest(win) {
+  win.setPosition(0, 0);
+  win.show();
+  win.moveTop();
+  win.focus();
+  await sleep(500);
+  const dose = xtestDose(WINDOW_MS);
+  const browsing = evalIn(
+    win,
+    `window.__pondBenchInput.browseGridExternal(${WINDOW_MS}, { steps: ${dose.steps} })`,
+    WINDOW_MS + 10_000,
+  );
+  await runXtest(dose.args);
+  const detail = await browsing;
+  return {
+    ...detail,
+    xtest: {
+      steps: dose.steps,
+      events: dose.events,
+      reversals: dose.reversals,
+    },
+  };
+}
+
+function browseMeasured(win) {
+  if (inputMode === "xtest") {
+    return browseXtest(win);
+  }
+  if (inputMode === "untrusted") {
+    return evalIn(
+      win,
+      `window.__pondBenchInput.browseGridWithTelemetry(${WINDOW_MS})`,
+      WINDOW_MS + 30_000,
+    );
+  }
+  return browseTrustedWithTelemetry(win);
 }
 
 /** Opens the first cards in the grid one after another and lets each preview load before closing it. */
-async function preview(ctx) {
+async function preview(ctx, win) {
+  if (inputMode !== "trusted") {
+    return evalIn(
+      win,
+      `window.__pondBenchInput.previewCards(${PREVIEWS})`,
+      60_000,
+    );
+  }
   const ids = await ctx.eval(
     `[...document.querySelectorAll("[data-library-card][data-save-id]")].slice(0, ${PREVIEWS}).map((el) => el.dataset.saveId)`,
   );
@@ -245,9 +434,12 @@ async function preview(ctx) {
     await ctx.key("Escape");
     await ctx.waitFor(card(id));
   }
+  return { count: ids.length, ids };
 }
 
 async function measure(ctx, win) {
+  await installBenchInput(win);
+  const firstCard = await evalIn(win, "window.__pondBenchFirstCard", 35_000);
   const total = await savesCount(ctx);
   if (total !== size)
     throw new Error(`Library holds ${total} of ${size} Saves`);
@@ -256,17 +448,31 @@ async function measure(ctx, win) {
   scenarios["window-open"] = await idle();
   onStep("browsing");
   await ctx.navigate("/");
-  const browsing = await scenario(() => browse(win));
+  const browsingWarmup = await evalIn(
+    win,
+    "window.__pondBenchInput.warmGridPagination()",
+    75_000,
+  );
+  const browsingGeometry = await evalIn(
+    win,
+    "window.__pondBenchInput.settleGridGeometry()",
+    35_000,
+  );
+  const browsing = await scenario(() => browseMeasured(win));
   scenarios.browsing = {
     memoryMB: browsing.peakMB,
     cpuPercent: browsing.cpuPercent,
+    ...(browsing.detail ?? {}),
+    paginationWarmup: browsingWarmup,
+    geometry: browsingGeometry,
   };
   onStep("previews");
   await ctx.navigate("/");
-  const previews = await scenario(() => preview(ctx));
+  const previews = await scenario(() => preview(ctx, win));
   scenarios.previews = {
     memoryMB: previews.peakMB,
     cpuPercent: previews.cpuPercent,
+    ...(previews.detail ?? {}),
   };
   onStep("idle, window closed");
   /** Windows and Linux quit on last close unless a tray keeps Pond resident, which this scenario models. */
@@ -279,11 +485,19 @@ async function measure(ctx, win) {
     win.close();
   });
   scenarios["window-closed"] = await idle();
-  return scenarios;
+  const validityWarnings = browsingInputWarnings(scenarios.browsing, {
+    windowMs: WINDOW_MS,
+    expectedTrusted: input.trusted,
+  });
+  return { scenarios, firstCard, validityWarnings };
 }
 
 async function main() {
-  const win = await openLibrary(sandbox, { size: WINDOW_SIZE, onStep });
+  const win = await openLibrary(sandbox, {
+    size: WINDOW_SIZE,
+    onStep,
+    onReloadDomReady: phase === "measure" ? installBenchInput : undefined,
+  });
   const ctx = driver(win, { sandbox, onStep });
   if (phase === "prepare") {
     await prepare(ctx);
@@ -291,7 +505,7 @@ async function main() {
     app.exit(0);
     return;
   }
-  const scenarios = await measure(ctx, win);
+  const { scenarios, firstCard, validityWarnings } = await measure(ctx, win);
   clearTimeout(deadline);
   const run = {
     saves: size,
@@ -299,7 +513,10 @@ async function main() {
     arch: process.arch,
     electron: process.versions.electron,
     memory: process.platform === "darwin" ? "footprint" : "working set",
+    input,
+    firstCard,
     scenarios,
+    validityWarnings,
   };
   if (output) writeFileSync(output, JSON.stringify(run, null, 2));
   console.log(`BENCHMARK_MEASURED ${JSON.stringify(run)}`);

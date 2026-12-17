@@ -27,7 +27,7 @@ The next cycle uses the readiness levels defined in [`production-adaptation-scop
 | Level | Name | Current status | Evidence position |
 | --- | --- | --- | --- |
 | L0 | Evidence loop | Done | PR #1 contains the bootable vertical slice, oracle matrices, and process-tree measurements. |
-| L1 | Measurement-valid read alpha | In progress | Correctness evidence is strong for the captured slice; input comparability, startup, frames, transport attribution, broader reads, media runtime, and platform smoke remain open. |
+| L1 | Measurement-valid read alpha | In progress | Correctness evidence is strong for the captured slice, and the corrected input/first-card/frame/thumbnail harness now exists; corrected multi-run measurement evidence, startup interpretation, transport attribution, broader reads, media runtime, and platform smoke remain open. |
 | L2 | Controlled write alpha | Not started | Design may begin in the next cycle; implementation remains gated on explicit write approval and L1 evidence. |
 | L3 | Production beta candidate | Not started | Requires high-traffic product coverage, packaging/updater/platform evidence, realistic scale, and no unsupported silent operations. |
 | L4 | Production replacement | Not started | A multi-month parity/explicit-delta program, not an end-of-week claim. |
@@ -104,16 +104,16 @@ Not every open probe item blocks the first vertical slice. File import, rich cli
 **Review question:** does the Tauri/Rust slice actually beat equivalent Electron behavior on the same synthetic workload?
 
 - [x] Measure the initial upstream Electron baseline on the same machine with comparable synthetic Libraries. See [`docs/electron-baseline.md`](electron-baseline.md); this is currently Linux x64 evidence at 100 and 5,000 Saves, not the full required matrix.
-- [ ] Use comparable windows, card ordering, display scale, power state, thermal state, and settle periods. Window size, corpus, ordering, scale, and settle periods are controlled; power/thermal state is not separately controlled, and the shell input path is untrusted renderer input rather than Electron trusted input, so CPU comparisons remain methodologically caveated.
+- [ ] Use comparable windows, card ordering, display scale, power state, thermal state, and settle periods. Window size, corpus, ordering, scale, and settle periods are controlled; power/thermal state is not separately controlled. The harness now has a legacy trusted-input Electron baseline plus a shared untrusted renderer-input control for Electron and Cove, but the corrected comparison matrix has not yet been rerun.
 - [ ] Measure installer/update artifact sizes with required runtime pieces included.
 - [ ] Measure cold and warm start to first usable card.
 - [x] Measure idle process-tree memory with the window open. Window-closed idle is unsupported in the current shell because closing the last window exits the process; there is no tray/resident mode to compare.
-- [ ] Measure scroll peak memory, CPU, dropped frames, and blank visible thumbnails. Peak memory and CPU are measured; dropped frames, input latency, and blank visible thumbnails are not.
+- [ ] Measure scroll peak memory, CPU, dropped frames, and blank visible thumbnails. Peak memory and CPU are measured. The corrected harness now records input dose/trust, frame-interval statistics, and blank/incomplete thumbnail counts; input-to-render latency is still missing and the full comparison matrix has not yet been rerun.
 - [ ] Measure query/filter/search latency at 100, 5,000, and 50,000 Saves.
 - [ ] Measure thumbnail cache cold/warm behavior.
 - [x] Publish the initial raw benchmark artifacts, medians, environment details, and slice-equivalence caveats. The missing scale/search/frame/artifact measurements remain open above.
 
-**Current Gate 3 answer:** partially evidenced and mixed. Three valid post-input-fix Linux x64 shell runs exist at both 100 and 5,000 Saves against the same prepared corpora used by the Electron control. Shell idle memory/CPU is lower, browsing memory is slightly lower while browsing CPU is higher, and preview memory is mixed. Because WebKitGTK input is renderer-injected rather than trusted input and the renderer required a `requestIdleCallback` polyfill, this is not yet a decisive performance verdict. A warm repeated-query probe exists at 100 and 5,000 Saves and shows the same order of magnitude rather than a meaningful Rust latency win. The 50,000-Save, startup, frame-timing, thumbnail-cache, artifact-size, macOS, and Windows measurements remain missing.
+**Current Gate 3 answer:** partially evidenced and mixed. Three valid post-input-fix Linux x64 shell runs exist at both 100 and 5,000 Saves against the same prepared corpora used by the Electron control. Shell idle memory/CPU is lower, browsing memory is slightly lower while browsing CPU is higher, and preview memory is mixed. Those existing runs used mismatched trusted-versus-untrusted input, and the renderer required a `requestIdleCallback` polyfill, so they are not a decisive performance verdict. A corrected shared-input harness now exists and smoke-validates input dose/trust, frame, thumbnail, and first-card telemetry, but corrected full runs do not yet exist. A warm repeated-query probe exists at 100 and 5,000 Saves and shows the same order of magnitude rather than a meaningful Rust latency win. The 50,000-Save, corrected multi-run, startup, frame-timing, thumbnail-cache, artifact-size, macOS, and Windows measurements remain missing.
 
 ## Gate 4: correctness, quality, and data safety
 
@@ -173,7 +173,7 @@ Every review should inspect raw evidence, compare it with the gates in the spec,
 
 ## Immediate next actions
 
-1. Build the measurement-truth harness first: comparable input, startup to first usable card, input latency, frame timing/dropped frames, blank visible thumbnails, warm profiles, and memory attribution.
+1. Run the corrected measurement-truth matrix: shared untrusted input plus the legacy trusted control, startup to first usable card, input latency, frame timing/dropped frames, blank visible thumbnails, warm profiles, and memory attribution.
 2. Measure Tauri IPC transport alternatives before expanding high-payload query operations, and extract/reconcile the Rust core so renderer, shell, and data-plane costs can be separated.
 3. Use [`docs/inventory/operations-inventory.json`](inventory/operations-inventory.json) to define the exact L1 read-alpha operation surface; query-page keyword scopes, manual/random query-page ordering, pins, non-`savedAt` query-page sorts, note/excerpt/media reads, and settings/recent-Library reads remain priority read gaps.
 4. Exercise real video/audio/PDF/EPUB behavior through the upstream renderer rather than relying only on protocol unit tests.

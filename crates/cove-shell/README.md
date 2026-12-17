@@ -131,14 +131,14 @@ Without `--sandbox`, the runner uses the upstream Electron benchmark's `prepare`
 
 On Linux the sampler recursively follows the shell's child process tree through `/proc` and sums RSS bytes plus `utime`/`stime` jiffies. Scenario boundaries come from shell-side JSONL markers written before each transition; the runner takes boundary snapshots when it observes those markers and samples memory continuously. `--profile-mode=fresh` uses a newly empty WebKit profile for every measurement, while `--profile-mode=warm` deliberately reuses a stable profile directory (or an explicit `--profile-dir`).
 
-Benchmark input is **not trusted operating-system input**. WebKitGTK does not expose Electron's `sendInputEvent` equivalent to this harness, so browsing uses untrusted DOM wheel notifications plus programmatic `scrollTop` movement and previews use untrusted DOM mouse/keyboard events. The output JSON carries this disclosure. WebKitGTK offscreen throttling behavior is likewise not guaranteed to match the explicitly unthrottled Chromium baseline.
+Benchmark input is **not trusted operating-system input**. WebKitGTK does not expose Electron's `sendInputEvent` equivalent to this harness, so Cove uses the shared `apps/desktop/scripts/bench-input.js` implementation: untrusted DOM wheel/mouse/keyboard events plus programmatic `scrollTop` movement. The Electron benchmark can run the same file with `--input=untrusted`, while its default `--input=trusted` mode remains the legacy control. Cove and Electron outputs carry input dose/trust, scroll geometry/movement, frame-interval, blank-thumbnail, first-card, and input-validity telemetry; Cove also surfaces browsing/preview details directly in each scenario object. WebKitGTK offscreen throttling behavior is likewise not guaranteed to match the explicitly unthrottled Chromium baseline.
 
 `window-closed` is reported as skipped: cove-shell currently exits when its last window closes and has no tray/resident or hide-instead-of-exit design. Do not compare the small Rust launcher alone with Electron's closed-window resident tree.
 
 ## Implementation map
 
 - `src/main.rs` — CLI, shell state, Tauri window, initialization-script injection, command dispatch, in-memory preferences overlay, operation recording.
-- `src/adapter.js` — pre-renderer `window.pond` compatibility adapter, subscription registry, loud unsupported stubs, renderer error capture, boot-report capture, IPC transport tracing, and the measured `requestIdleCallback` shim.
+- `src/adapter.js` — pre-renderer `window.pond` compatibility adapter, subscription registry, loud unsupported stubs, renderer error capture, boot-report capture, IPC transport tracing, benchmark boundary/telemetry events, and the measured `requestIdleCallback` shim.
 - `src/db.rs` — read-only SQLite query plane and upstream wire-shape conversion for the measured boot/details path.
 - `src/system_reads.rs` — upstream-shaped application settings, recent-Library, download-default normalization, and confined Save file-path resolution reads.
 - `src/db/filters.rs` — upstream structured-filter compiler, value coercion, boolean combinators, and deterministic source/color SQLite functions for the implemented filter field/comparator matrix.

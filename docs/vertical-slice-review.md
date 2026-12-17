@@ -12,11 +12,11 @@ This is the end-of-cycle review for the Cove Tauri/Rust data-plane evaluation. I
 
 The direction is technically credible: the unchanged upstream renderer can run in a Tauri shell, and the implemented Rust read/query plane can match Electron's renderer-boundary responses on the captured matrices. That removes the simplest “Rust cannot represent the data plane” objection.
 
-The performance case is not proven. The complete Tauri/WebKit process tree is smaller at idle, but not dramatically smaller while rendering the same upstream UI. Browsing uses substantially more CPU in the shell measurements, preview memory is mixed, closed-window residence cannot be compared, and warm query latency is only in the same order of magnitude as Electron. Because the shell reuses the same large renderer, the webview process dominates memory; replacing Electron's main process with Rust is not by itself a product-memory solution.
+The performance case is negative for the Linux WebKitGTK shell. The complete Tauri/WebKit process tree is smaller at idle and often smaller while rendering the same upstream UI, but controlled large-library browsing has similar or higher total CPU and much worse frame pacing. Warm query latency is only in the same order of magnitude as Electron. Because the shell reuses the same large renderer, the webview process dominates memory; replacing Electron's main process with Rust is not by itself a product-memory solution.
 
 The right next move is therefore scoped adaptation rather than either of the extremes:
 
-- do **not** start a product migration or write-capable port on the strength of this evidence;
+- do **not** start a product migration, shell replacement, or write-capable port on the strength of this evidence;
 - do **not** discard the Rust data-plane work, because the oracle result is real and useful;
 - adapt the evaluation toward measurement fidelity, renderer/webview cost isolation, and a possible hybrid architecture before more product surface is ported.
 
@@ -29,7 +29,7 @@ The right next move is therefore scoped adaptation rather than either of the ext
 | Rich oracle matrix | 92/92 normalized matches, 0 normalized differences | Scoped parity across structured filters, nonempty queue/tag/folder/view data, notes, split-post fixture rows, settings/recent-Library/file-path reads, errors, and non-null raw payload preservation. |
 | Structured filters | Implemented for all 40 upstream field IDs and their comparator sets | Correctness coverage is much stronger; the rich oracle exercises a representative structured-filter matrix, not every field/comparator combination. Keyword/FTS, manual/random ordering, pins, extension keyword scope, and non-`savedAt` sorts remain absent. |
 | Idle process tree | Lower memory and much lower CPU than Electron | Promising, but the shell omits background/product subsystems, so this cannot be treated as equivalent-product savings. |
-| Browsing process tree | Similar memory, materially higher CPU | Not a performance win; input-method caveats prevent a definitive condemnation, but the evidence is unfavorable. |
+| Browsing process tree | Modestly lower memory, similar/higher CPU, much worse frame pacing | Not a performance win; corrected input and Linux XTest controls substantially weaken the earlier input-method caveat. |
 | Media previews | Mixed memory/CPU | No decisive win. |
 | Warm query latency | Same order of magnitude as Electron | No evidence of a meaningful user-visible Rust query-plane speedup at 100/5,000 Saves. |
 | Window-closed idle | Unsupported | The shell exits on last-window close and has no tray/resident mode. |
@@ -76,39 +76,48 @@ These issues are fixed for the captured matrices, but they are evidence that wir
 
 The upstream Electron baseline and methodology are in [`electron-baseline.md`](electron-baseline.md). Cove's runner is [`apps/desktop/scripts/benchmark-shell.mjs`](../apps/desktop/scripts/benchmark-shell.mjs).
 
-The table uses the published three-run Electron medians as the control and three fresh-profile Cove runs measured against the same prepared corpora. Memory is process-tree working set. CPU is a share of one core; values above 100% use more than one core worth of CPU time. Window-open memory is the median of the last three idle samples after the 20-second settle; browsing and preview memory are peak values during their 15-second windows.
+The first scrolling matrix was methodologically invalid: the packed masonry grid lazily loaded result pages while measurement was in progress, so scroll extent grew during the pass; CSS/browser smooth scrolling made commanded motion engine-dependent; synthetic wheel events could also trigger native scrolling; and the final wall-clock input turn could be omitted. The corrected harness warms pagination and image geometry before measurement, disables smooth scrolling in the controlled pass, prevents double input, clamps/reports commanded geometry, records input-probe trust counts and frame intervals, and can drive visible windows through Linux XTest input.
 
-| Scenario | 100 Saves Cove | 100 Saves Electron | Δ Cove−Electron | 5,000 Saves Cove | 5,000 Saves Electron | Δ Cove−Electron |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Idle, window open | 783 MB · 9.2% | 834 MB · 56.7% | -51 MB · -47.5 pp | 819 MB · 9.0% | 906 MB · 97.7% | -87 MB · -88.7 pp |
-| Browsing | 931 MB · 156.6% | 952 MB · 81.0% | -21 MB · +75.6 pp | 1627 MB · 262.7% | 1644 MB · 218.9% | -17 MB · +43.8 pp |
-| Media previews | 1179 MB · 115.7% | 1058 MB · 124.2% | +121 MB · -8.5 pp | 1651 MB · 140.3% | 1648 MB · 128.3% | +3 MB · +12.0 pp |
+### Corrected controlled-input medians
 
-Validity checks in the Cove runs were empty: the renderer window was 1440×1000, browsing delivered 936–938 wheel-step notifications with four reversals, and there were no recorded failed operations or media requests. The benchmark binary was the optimized shell build labelled `cove-shell-3b5078fc-release`; the later oracle-runner commit `6860dc84` changed only timing-probe execution and did not alter the benchmark/data-plane path.
+Controlled renderer input, warm Cove WebKit profile, three repetitions unless noted. Memory is process-tree working set. CPU is a share of one core; values above 100% use more than one core worth of CPU time.
 
-A secondary same-corpus Electron control exists inside the preserved corpus directories. It is a single run rather than the published three-run median, so it is not the primary table, but it is directionally important:
+| Size | Shell/input | Open MB | Open CPU | Browse MB | Browse CPU | Frame p95 | Frames | First card |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 100 | Electron untrusted | 789.6 | 58.1% | 905.1 | 77.2% | 16.8 ms | 867 | 482.9 ms |
+| 100 | Cove untrusted | 766.0 | 8.9% | 896.7 | 71.0% | 31.0 ms | 761 | 849.0 ms |
+| 5,000 | Electron untrusted | 905.2 | 58.9% | 1765.9 | 201.9% | 83.4 ms | 277 | 518.0 ms |
+| 5,000 | Cove untrusted | 793.3 | 9.3% | 1706.6 | 206.9% | 482.0 ms | 53 | 971.0 ms |
+| 5,000 | Electron trusted control, one run | 881.4 | 53.4% | 1785.0 | 197.3% | 116.7 ms | 219 | 501.6 ms |
 
-| Scenario | 100 Saves Δ vs same-corpus Electron | 5,000 Saves Δ vs same-corpus Electron |
-| --- | ---: | ---: |
-| Idle, window open | -94 MB · -44.7 pp | -74 MB · -69.3 pp |
-| Browsing | -56 MB · +77.1 pp | +123 MB · +123.5 pp |
-| Media previews | +91 MB · -8.1 pp | +94 MB · +43.6 pp |
+Input validity in the corrected 5,000-Save untrusted runs was strong: the scroll maximum remained 176,538 px before and after browsing, blank thumbnail count was zero, and commanded end position matched actual end position in valid repetitions. One Cove repetition delivered 934 rather than 938 controlled steps because of renderer stalls; that is a performance symptom rather than evidence of a different intended dose.
+
+### Linux XTest visible-window spot check
+
+This check used real X11/XTest wheel input in visible 1440×1000 windows, 5,000 Saves, and a 15-second browsing window. The dose is the same at the OS layer. Renderer wheel-event counts differ because Chromium coalesces wheel input; the resulting scroll response is intentionally part of the product measurement. These are single-run spot checks, not three-run medians.
+
+| Shell | Open MB / CPU | Browse MB / CPU | Frame count | Frame mean | Frame p50 | Frame p95 | Scroll movement | First card |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Electron | 978.9 MB / 41.9% | 1766.3 MB / 177.2% | 288 | 52.7 ms | 50.0 ms | 83.4 ms | 108,932 px | 516.7 ms |
+| Cove/WebKitGTK | 805.8 MB / 16.4% | 1574.7 MB / 209.6% | 64 | 237.3 ms | 258.0 ms | 516.0 ms | 72,804 px | 1,024 ms |
+
+The shorter five-second XTest spot checks pointed the same way: Cove used about 239% CPU versus Electron's 159%, with frame p95 about 382 ms versus 67 ms, while moving less scroll distance. `WEBKIT_FORCE_COMPOSITING_MODE=1` did not improve Cove, consistent with accelerated compositing already being the modern WebKitGTK default.
 
 ### Benchmark caveats
 
 These caveats are not optional fine print:
 
-- Cove's input is renderer-injected untrusted DOM input plus programmatic scrolling because WebKitGTK does not expose Electron's `sendInputEvent` equivalent here. Electron used trusted input. CPU comparisons are therefore not perfectly equivalent.
-- WebKitGTK required a `requestIdleCallback` polyfill. It is boot-compatible but not necessarily timing-equivalent to Chromium's idle scheduler.
-- The Cove window is visible to the windowing system but parked far offscreen. WebKitGTK occlusion/timer behavior is not guaranteed to match the explicitly unthrottled Chromium baseline.
-- The shell omits sync, ingest execution, inference, capture, updater, agent, and many background/product subsystems. Lower idle memory/CPU may partly be omission rather than efficiency.
-- The shell has no tray/resident mode, so the Electron closed-window measurement has no comparable Cove measurement.
+- The X11 host is software-rendered and does not represent a hardware-accelerated consumer GPU desktop. Both shells shared that environment, but absolute numbers may differ on user hardware.
 - The workload is an image-grid stress corpus with hard-linked duplicate bytes, not a representative real-world media mix.
+- In XTest mode both shells receive the same OS dose, but their scroll responses differ. That response difference is intentional product evidence; it also means browsing memory peaks are not a same-visual-distance comparison. Use the controlled-input rows for same-work memory/CPU and the XTest rows for user-visible responsiveness.
+- Cove's lower idle/open memory and CPU may partly reflect omitted sync, ingest execution, inference, capture, updater, agent, and background/product subsystems rather than efficiency.
+- The shell has no tray/resident mode, so the Electron closed-window measurement has no comparable Cove measurement.
 - RSS/working-set summing can count shared pages in more than one process. It is still the same measurement shape used for the Electron control, but it is not unique physical memory.
+- Linux WebKitGTK evidence does not transfer automatically to macOS WKWebView or Windows WebView2.
 
 ### Process-composition finding
 
-At peak in one representative run, the WebKit renderer process accounted for about 952 MB of the 1,179 MB total at 100 Saves and about 1,423 MB of the 1,651 MB total at 5,000 Saves. The shell process was about 171–173 MB and the network process about 55 MB in those samples. These are working-set samples with the shared-page caveat above, not unique-memory attribution, but the architectural conclusion is still important: **when the unchanged upstream renderer is reused, webview memory dominates the process tree.** A small Rust executable does not remove that cost.
+At peak in representative runs, the WebKit renderer process accounted for about 1,484 MB of the 1,707 MB total at 5,000 Saves and about 949 MB of the 1,169 MB total at 100 Saves. The shell process was about 165–167 MB and the network process about 55 MB in those samples. These are working-set samples with the shared-page caveat above, not unique-memory attribution, but the architectural conclusion is still important: **when the unchanged upstream renderer is reused, webview memory dominates the process tree.** A small Rust executable does not remove that cost.
 
 ## Warm query-latency probe
 
@@ -161,11 +170,10 @@ Correctness/product gaps:
 
 Measurement/platform gaps:
 
-- cold/warm start to first usable card;
-- frame timing, dropped frames, input latency, and blank visible thumbnails;
-- trusted or otherwise directly comparable input injection;
-- warm WebKit profile comparison;
-- thumbnail cache cold/warm behavior;
+- true cold start versus warm profile startup to first usable card;
+- direct input latency as distinct from frame pacing;
+- unique/PSS memory rather than only summed working set;
+- thumbnail cache cold/warm behavior beyond the warm-profile comparison already performed;
 - artifact/installer/update sizes;
 - 50,000-Save scale;
 - macOS WKWebView and Windows/WebView2 runtime evidence;
@@ -188,9 +196,10 @@ Machine-local raw artifacts on `instabox-cove`:
 
 ### Process-tree benchmarks
 
-- Cove run 1: `/data/cove-shared/bench-artifacts/shell-bench-final-3b5078fc-r1/`
-- Cove run 2: `/data/cove-shared/bench-artifacts/shell-bench-final-3b5078fc-r2/`
-- Cove run 3: `/data/cove-shared/bench-artifacts/shell-bench-final-3b5078fc-r3/`
+- Corrected controlled-input matrix and aggregate: `/data/cove-shared/bench-artifacts/measure-corrected-v2-20261217/`
+- XTest spot checks: `/data/cove-shared/bench-artifacts/measure-xtest-smoke/`
+- Measurement decision summary: `/data/cove-shared/bench-artifacts/measurement-decision-20261217.md`
+- Superseded pre-correction matrix: `/data/cove-shared/bench-artifacts/measure-corrected-20261217/`
 - Prepared 100-Save corpus and same-corpus Electron control: `/data/cove-shared/bench-artifacts/corpus-100/`
 - Prepared 5,000-Save corpus and same-corpus Electron control: `/data/cove-shared/bench-artifacts/corpus-5000/`
 
@@ -225,14 +234,14 @@ The final `pnpm check` followed targeted fixes for three Linux browser-test harn
 
 ## Recommended next cycle
 
-If Cove receives another cycle, it should not be “port more product surface.” It should be a measurement/architecture cycle:
+The requested measurement/architecture cycle has now been performed for Linux input, warm profiles, frame pacing, and first-card timing. The next production cycle should not be “port more shell surface.” It should be:
 
-1. Build a comparable input path for WebKitGTK or drive both shells at the windowing-system level, then repeat browsing CPU and frame-timing measurements.
-2. Measure startup to first usable card, input latency, dropped frames, warm profiles, query cold/warm cache behavior, and unique/PSS memory rather than relying only on summed working set.
-3. Isolate renderer cost from data-plane cost. If the unchanged renderer remains the dominant memory cost, evaluate whether the Rust work is better used as a core/service inside Electron or as a selective native acceleration layer rather than a shell replacement.
-4. Measure and, if necessary, redesign Tauri IPC transport for large query payloads before expanding the query surface.
-5. Only after those measurements decide the architecture, consider keyword/FTS, ordering/pins, video runtime, or write-capable expansion.
+1. Keep the Electron shell as the production baseline and optimize large-library renderer performance: hydration/page fetching, virtualization churn, image decode lifetime/cache behavior, and main-thread work during scrolling.
+2. Preserve the corrected controlled-input and XTest harnesses as regression evidence for that optimization work.
+3. Treat the Rust read/query plane as oracle-validated experimental infrastructure or a possible future hybrid service, not as a proven user-visible performance improvement.
+4. If a Tauri shell is reconsidered later, measure a visible macOS WKWebView window before making any cross-platform commitment; Linux WebKitGTK is currently a platform-specific blocker, not evidence of a Mac win.
+5. Expand write-capable or specialized product reads only after the production architecture decision is separated from the invalidated performance hypothesis.
 
 ## Bottom line
 
-Cove now has real evidence, not just a boot demo. The Rust read/query plane is semantically promising and the oracle result is strong for the captured slice. The performance evidence does **not** justify a Tauri shell migration as-is: idle resource use is lower, but active rendering is not a clear win and the dominant cost remains the webview/renderer shared with the upstream UI. The correct decision is **adapt**.
+Cove now has real evidence, not just a boot demo. The Rust read/query plane is semantically promising and the oracle result is strong for the captured slice. The corrected performance evidence does **not** justify a Tauri shell migration: idle/open resource use is lower, but large-library frame pacing is dramatically worse in Linux WebKitGTK, active CPU is not lower, and the dominant memory cost remains the webview/renderer shared with the upstream UI. The correct decision is **adapt toward Electron-product optimization and possible hybrid use of the Rust data plane, not shell replacement**.

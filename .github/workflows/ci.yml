@@ -186,7 +186,7 @@ jobs:
         run: pnpm --filter @pond/desktop smoke:memory
 
   macos:
-    runs-on: macos-latest
+    runs-on: xcode-27
 
     steps:
       - uses: actions/checkout@v6
@@ -248,13 +248,7 @@ jobs:
       - name: Desktop memory budgets
         run: pnpm --filter @pond/desktop smoke:memory
 
-  ios:
-    # PondSync reads packages/sync/test-vectors, so a format change on either side fails here.
-    runs-on: xcode-27
-
-    steps:
-      - uses: actions/checkout@v6
-
+      # PondSync reads packages/sync/test-vectors, so a format change on either side fails here.
       - name: PondSync tests
         run: swift test --package-path apps/ios/PondSync
 

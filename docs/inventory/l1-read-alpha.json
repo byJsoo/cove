@@ -93,7 +93,7 @@
       "name": "saves.searchFts",
       "group": "saves",
       "upstreamAccess": "read",
-      "coveStatus": "missing",
+      "coveStatus": "implemented",
       "disposition": "exact-read",
       "rationale": "keyword/FTS search correctness"
     },

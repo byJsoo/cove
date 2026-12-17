@@ -30,7 +30,7 @@ There are 36 exact-read operations. Current status comes from the generated inve
 | `saves.queryIds` | read | implemented | ordered full-result ID navigation path |
 | `saves.queryCount` | read | implemented | count-only query validation and smart-folder UI |
 | `saves.query` | read | missing | legacy/generalized ordered-ID query path still used by renderer features |
-| `saves.searchFts` | read | missing | keyword/FTS search correctness |
+| `saves.searchFts` | read | implemented | keyword/FTS search correctness |
 | `saves.get` | read | implemented | single-Save hydration and verification |
 | `saves.getMany` | read | implemented | visible-card and detail hydration |
 | `saves.sidebarCounts` | read | implemented | sidebar Library/Inbox/Trash/tag/folder counts |

@@ -1,4 +1,5 @@
 pub mod filters;
+pub mod keyword;
 
 use rusqlite::{Connection, OptionalExtension, Row, params_from_iter, types::Value as SqlValue};
 use serde_json::{Map, Value, json};
@@ -804,6 +805,61 @@ fn query_page_or_ids(
     }))
 }
 
+pub fn saves_search_fts(conn: &Connection, input: &Value) -> DbResult<Value> {
+    let q = input
+        .get("q")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .trim();
+    if q.is_empty() {
+        return Ok(json!({ "ids": [], "scores": {} }));
+    }
+    let limit = input
+        .get("limit")
+        .and_then(Value::as_f64)
+        .filter(|value| value.is_finite() && *value != 0.0)
+        .unwrap_or(10_000.0)
+        .clamp(1.0, 10_000.0) as i64;
+    let mode = match input.get("mode").and_then(Value::as_str) {
+        Some("any") => "any",
+        _ => "all",
+    };
+    let deleted_only = input.get("deletedOnly").is_some_and(|value| match value {
+        Value::Bool(value) => *value,
+        Value::Number(value) => value.as_f64().is_some_and(|value| value != 0.0),
+        Value::String(value) => !value.is_empty(),
+        Value::Array(_) | Value::Object(_) => true,
+        Value::Null => false,
+    });
+    let keyword = keyword::compile_keyword_where(q, mode, None)?
+        .expect("nonempty trimmed input produces a keyword predicate");
+    let deleted_sql = if deleted_only {
+        "deleted_at IS NOT NULL"
+    } else {
+        "deleted_at IS NULL"
+    };
+    let sql = format!(
+        "SELECT id FROM saves WHERE {deleted_sql} AND {} ORDER BY saved_at DESC, id DESC LIMIT ?",
+        keyword.text
+    );
+    let mut params = keyword.params;
+    params.push(SqlValue::Integer(limit));
+    let mut statement = conn.prepare(&sql).map_err(db_error)?;
+    let rows = statement
+        .query_map(params_from_iter(params.iter()), |row| {
+            row.get::<usize, String>(0)
+        })
+        .map_err(db_error)?;
+    let mut ids = Vec::new();
+    let mut scores = Map::new();
+    for row in rows {
+        let id = row.map_err(db_error)?;
+        scores.insert(id.clone(), json!(1));
+        ids.push(json!(id));
+    }
+    Ok(json!({ "ids": ids, "scores": Value::Object(scores) }))
+}
+
 pub fn saves_get_many(conn: &Connection, input: &Value) -> DbResult<Value> {
     let ids = input_array(input, "ids")
         .into_iter()
@@ -1174,8 +1230,11 @@ mod tests {
             "CREATE TABLE saves ({save_columns});
              CREATE TABLE tasks (save_id TEXT, {task_columns}, payload TEXT);
              CREATE TABLE folders (id TEXT PRIMARY KEY, parent_id TEXT, name TEXT, color TEXT, sort_order INTEGER, created_at INTEGER);
+             CREATE TABLE folder_metadata (folder_id TEXT PRIMARY KEY, description TEXT, external_link TEXT);
              CREATE TABLE save_folders (save_id TEXT, folder_id TEXT);
-             CREATE TABLE save_relations (kind TEXT, save_id TEXT, target TEXT, detail TEXT);"
+             CREATE TABLE save_relations (kind TEXT, save_id TEXT, target TEXT, detail TEXT);
+             CREATE VIRTUAL TABLE saves_fts USING fts5(id UNINDEXED, title, description, author, tag_names, caption, ocr_text, transcript, notes, url, document_text);
+             CREATE VIRTUAL TABLE excerpts_fts USING fts5(id UNINDEXED, source_id UNINDEXED, body, comments);"
         ))
         .unwrap();
     }
@@ -1716,6 +1775,75 @@ mod tests {
         )
         .unwrap();
         assert_eq!(after_tie["ids"], json!(["tie-a", "active-new"]));
+    }
+
+    #[test]
+    fn search_fts_matches_scopes_excerpts_folders_and_deleted_state() {
+        let conn = Connection::open_in_memory().unwrap();
+        create_wire_tables(&conn);
+        insert_save(&conn, "cat", 300, "complete", None);
+        insert_save(&conn, "excerpt", 200, "complete", None);
+        insert_save(&conn, "deleted-cat", 100, "complete", Some(50));
+        for (id, title, notes) in [
+            ("cat", "Suspiria lighting", ""),
+            ("excerpt", "Plain", ""),
+            ("deleted-cat", "Suspiria deleted", ""),
+        ] {
+            let rowid = conn
+                .query_row("SELECT rowid FROM saves WHERE id = ?", [id], |row| {
+                    row.get::<usize, i64>(0)
+                })
+                .unwrap();
+            conn.execute(
+                "INSERT INTO saves_fts(rowid, id, title, notes) VALUES (?, ?, ?, ?)",
+                rusqlite::params![rowid, id, title, notes],
+            )
+            .unwrap();
+        }
+        conn.execute(
+            "INSERT INTO excerpts_fts(id, source_id, body, comments) VALUES ('e1', 'excerpt', 'Suspiria passage', '')",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO folders(id, name, sort_order, created_at) VALUES ('folder', 'Reference Images', 0, 0)",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO save_folders(save_id, folder_id) VALUES ('excerpt', 'folder')",
+            [],
+        )
+        .unwrap();
+
+        let result = saves_search_fts(&conn, &json!({ "q": "suspiria" })).unwrap();
+        assert_eq!(
+            result.get("ids").and_then(Value::as_array),
+            Some(&vec![json!("cat"), json!("excerpt")])
+        );
+        assert_eq!(
+            result.pointer("/scores/cat").and_then(Value::as_i64),
+            Some(1)
+        );
+
+        let deleted =
+            saves_search_fts(&conn, &json!({ "q": "suspiria", "deletedOnly": true })).unwrap();
+        assert_eq!(
+            deleted.get("ids").and_then(Value::as_array),
+            Some(&vec![json!("deleted-cat")])
+        );
+
+        let title = saves_search_fts(&conn, &json!({ "q": "title:suspiria" })).unwrap();
+        assert_eq!(
+            title.get("ids").and_then(Value::as_array),
+            Some(&vec![json!("cat")])
+        );
+
+        let folder = saves_search_fts(&conn, &json!({ "q": "folder:reference" })).unwrap();
+        assert_eq!(
+            folder.get("ids").and_then(Value::as_array),
+            Some(&vec![json!("excerpt")])
+        );
     }
 
     #[test]

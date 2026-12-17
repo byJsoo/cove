@@ -5239,7 +5239,7 @@
         "interface": "SavesReadQueryResults",
         "file": "apps/desktop/src/shared/saves-read-contracts.ts"
       },
-      "coveStatus": "missing"
+      "coveStatus": "implemented"
     },
     {
       "name": "saves.semanticClusters",
@@ -6796,10 +6796,10 @@
       "missing": 0
     },
     "byCoveStatus": {
-      "implemented": 16,
+      "implemented": 17,
       "adapted-memory-only": 1,
       "stubbed": 12,
-      "missing": 419
+      "missing": 418
     }
   }
 }

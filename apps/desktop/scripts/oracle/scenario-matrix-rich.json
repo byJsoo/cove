@@ -42,6 +42,42 @@
       "input": {}
     },
     {
+      "id": "saves.searchFts.empty-query",
+      "operation": "saves.searchFts",
+      "input": {
+        "q": ""
+      }
+    },
+    {
+      "id": "saves.searchFts.no-match",
+      "operation": "saves.searchFts",
+      "input": {
+        "q": "zzzz-no-match"
+      }
+    },
+    {
+      "id": "saves.searchFts.tidepool",
+      "operation": "saves.searchFts",
+      "input": {
+        "q": "Tidepool"
+      }
+    },
+    {
+      "id": "saves.searchFts.title-scope",
+      "operation": "saves.searchFts",
+      "input": {
+        "q": "title:Tidepool"
+      }
+    },
+    {
+      "id": "saves.searchFts.any-mode",
+      "operation": "saves.searchFts",
+      "input": {
+        "q": "Tidepool Dune",
+        "mode": "any"
+      }
+    },
+    {
       "id": "folders.list.empty-input",
       "operation": "folders.list",
       "input": {}

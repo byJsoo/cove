@@ -460,6 +460,7 @@ impl ShellState {
             | "saves.queryPage"
             | "saves.queryIds"
             | "saves.queryCount"
+            | "saves.searchFts"
             | "saves.getMany"
             | "saves.get"
             | "saves.rawJson"
@@ -485,6 +486,7 @@ impl ShellState {
                     }
                     "saves.queryIds" => db::saves_query_ids(&connection, &input, &self.library_id),
                     "saves.queryCount" => db::saves_query_count(&connection, &input),
+                    "saves.searchFts" => db::saves_search_fts(&connection, &input),
                     "saves.getMany" => db::saves_get_many(&connection, &input),
                     "saves.get" => db::saves_get(&connection, &input),
                     "saves.rawJson" => db::saves_raw_json(&connection, &input),

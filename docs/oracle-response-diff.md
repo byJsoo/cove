@@ -13,9 +13,12 @@ The harness has three parts:
 | Shared scenario matrix | [`apps/desktop/scripts/oracle/scenario-matrix.json`](../apps/desktop/scripts/oracle/scenario-matrix.json) | Canonical scenario IDs, operations, static inputs, dynamic references, volatile-field declarations, and unordered-array declarations. |
 | Upstream capture | [`apps/desktop/scripts/oracle-window-pond.cjs`](../apps/desktop/scripts/oracle-window-pond.cjs) | Boots the unchanged upstream Electron app and invokes every scenario through `window.pond.query`. |
 | Cove capture | [`crates/cove-shell/src/oracle.rs`](../crates/cove-shell/src/oracle.rs) | Runs the same matrix through the real Rust query implementation and exits before creating a Tauri window. |
+| Cove renderer capture | [`crates/cove-shell/src/oracle-renderer.js`](../crates/cove-shell/src/oracle-renderer.js) | Boots the Tauri shell with the upstream renderer and runs the same matrix through the real `window.pond.query` adapter path. |
 | Comparator | [`apps/desktop/scripts/oracle/compare.cjs`](../apps/desktop/scripts/oracle/compare.cjs) | Produces exact and explicitly normalized diffs. |
 
 No upstream preload or product query handler is modified. The capture script evaluates calls in the real renderer, so upstream responses pass through the same `window.pond.query` IPC boundary used by the product.
+
+The two Cove captures are complementary. `--oracle-report` runs the matrix inside the Rust process without a webview, which is fast but cannot observe adapter behavior: `window.pond.query` revives `Date` objects on `folders.list`, `tags.list`, and `savedViews.list`, and converts Tauri string rejections into `Error` objects carrying the Electron-shaped `Error invoking remote method 'pond:query': ...` message. `--oracle-renderer-report` adds a second webview initialization script that executes the matrix through the real adapter, then reports to Rust to write the artifact and exit; its artifacts use `implementation: "cove-shell-renderer"` plus a `capture` provenance block so they cannot be confused with the non-renderer capture.
 
 ## Scenario matrix semantics
 
@@ -96,6 +99,22 @@ cargo run --manifest-path crates/cove-shell/Cargo.toml --locked -- \
   --global-db '/data/cove-shared/bench-artifacts/oracle-working-sandbox/app-data/global.db' \
   --oracle-report '/data/cove-shared/bench-artifacts/cove-oracle.json'
 ```
+
+For the renderer-boundary capture, add the built upstream renderer and a profile directory; the shell boots a real window and exits after writing the artifact (bounded by `--oracle-timeout-ms`, default 240000):
+
+```bash
+CARGO_TARGET_DIR=/data/cove-shared/cargo-target \
+cargo run --manifest-path crates/cove-shell/Cargo.toml --locked -- \
+  --library-root '/data/cove-shared/bench-artifacts/oracle-working-sandbox/home/Pond/My Pond.pond' \
+  --index-db '/data/cove-shared/bench-artifacts/oracle-working-sandbox/app-data/indexes/a14fc0469a34f78009fb20a10f7e40e0.db' \
+  --global-db '/data/cove-shared/bench-artifacts/oracle-working-sandbox/app-data/global.db' \
+  --renderer-root /data/workspace/cove/apps/desktop/out/renderer \
+  --profile-dir /data/cove-shared/bench-artifacts/oracle-renderer-profile \
+  --offscreen \
+  --oracle-renderer-report '/data/cove-shared/bench-artifacts/cove-oracle-renderer.json'
+```
+
+Both oracle modes accept `--oracle-matrix <file>` to run a different scenario matrix file; the embedded shared matrix is the default.
 
 Compare them:
 

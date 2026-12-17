@@ -1,3 +1,5 @@
+pub mod filters;
+
 use rusqlite::{Connection, OptionalExtension, Row, params_from_iter, types::Value as SqlValue};
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
@@ -308,24 +310,12 @@ fn query_save_rows(
     Ok(out)
 }
 
-fn input_value<'a>(input: &'a Value, key: &str) -> Option<&'a Value> {
-    input.get(key).filter(|value| !value.is_null())
-}
-
 fn input_array(input: &Value, key: &str) -> Vec<Value> {
     input
         .get(key)
         .and_then(Value::as_array)
         .cloned()
         .unwrap_or_default()
-}
-
-fn query_is_empty(query: Option<&Value>) -> bool {
-    let Some(query) = query else { return true };
-    query
-        .get("rules")
-        .and_then(Value::as_array)
-        .is_none_or(|rules| rules.is_empty())
 }
 
 fn note_save_where_sql() -> String {
@@ -338,21 +328,6 @@ fn note_save_where_sql() -> String {
             or (saves.source = 'local' and not exists (select 1 from {CONTENT} as note_file))
           ))"
     )
-}
-
-fn reject_structured_query(query: Option<&Value>) -> DbResult<()> {
-    if !query_is_empty(query) {
-        return Err(unsupported("structured filter rules"));
-    }
-    Ok(())
-}
-
-fn trivial_query_clause(query: Option<&Value>) -> DbResult<Option<&'static str>> {
-    reject_structured_query(query)?;
-    Ok(match query {
-        Some(query) if query.get("not").and_then(Value::as_bool).unwrap_or(false) => Some("0"),
-        _ => None,
-    })
 }
 
 fn json_sql_value(value: &Value) -> SqlValue {
@@ -486,7 +461,7 @@ fn scope_array(input: &Value, key: &str) -> Option<Vec<Value>> {
     scope_value(input, key).and_then(Value::as_array).cloned()
 }
 
-fn scoped_where(input: &Value) -> DbResult<(String, Vec<SqlValue>)> {
+fn scoped_where(conn: &Connection, input: &Value) -> DbResult<(String, Vec<SqlValue>)> {
     let mut clauses = Vec::new();
     let mut params = Vec::new();
     let deleted_only = scope_bool(input, "deletedOnly");
@@ -496,8 +471,11 @@ fn scoped_where(input: &Value) -> DbResult<(String, Vec<SqlValue>)> {
         clauses.push("deleted_at IS NULL".to_string());
         clauses.push("status = 'complete'".to_string());
     }
-    if let Some(clause) = trivial_query_clause(input_value(input, "query"))? {
-        clauses.push(clause.to_string());
+    if let Some(query) = input.get("query")
+        && let Some((clause, mut bound)) = filters::build_where(conn, query)?
+    {
+        clauses.push(clause);
+        params.append(&mut bound);
     }
     if input
         .get("keywords")
@@ -595,13 +573,20 @@ pub fn saves_query_ids(conn: &Connection, input: &Value, library_id: &str) -> Db
 
 pub fn saves_query_count(conn: &Connection, input: &Value) -> DbResult<Value> {
     let mut clauses = vec!["deleted_at IS NULL".to_string()];
-    if let Some(clause) = trivial_query_clause(input_value(input, "query"))? {
-        clauses.push(clause.to_string());
+    let mut params = Vec::new();
+    // saves.queryCount catches schema-invalid queries to null upstream, unlike
+    // queryPage/queryIds. Shape-valid queries still compile and can fail loudly.
+    if input.get("query").is_some_and(filters::valid_group_shape)
+        && let Some((clause, mut bound)) =
+            filters::build_where(conn, input.get("query").expect("checked query"))?
+    {
+        clauses.push(clause);
+        params.append(&mut bound);
     }
     let count = conn
         .query_row(
             &format!("SELECT COUNT(*) FROM saves WHERE {}", clauses.join(" AND ")),
-            [],
+            params_from_iter(params.iter()),
             |row| row.get::<usize, i64>(0),
         )
         .map_err(db_error)?;
@@ -668,7 +653,7 @@ fn query_page_or_ids(
     {
         return Err("library_mismatch: The active Library changed. Run the search again.".into());
     }
-    let (where_sql, mut params) = scoped_where(input)?;
+    let (where_sql, mut params) = scoped_where(conn, input)?;
     let revision = conn
         .query_row("SELECT total_changes()", [], |row| row.get::<usize, i64>(0))
         .map_err(db_error)?;
@@ -1836,17 +1821,19 @@ mod tests {
             .unwrap(),
             json!({ "count": 0 })
         );
-        let error = saves_query_count(
-            &conn,
-            &json!({
-                "query": {
-                    "combinator": "and",
-                    "rules": [{ "field": "title", "operator": "contains", "value": "active" }]
-                }
-            }),
-        )
-        .unwrap_err();
-        assert!(error.contains("structured filter rules"));
+        assert_eq!(
+            saves_query_count(
+                &conn,
+                &json!({
+                    "query": {
+                        "combinator": "and",
+                        "rules": [{ "field": "tags", "operator": "some", "value": ["tag"] }]
+                    }
+                }),
+            )
+            .unwrap(),
+            json!({ "count": 1 })
+        );
     }
 
     #[test]

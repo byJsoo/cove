@@ -258,38 +258,44 @@
   }
 
   /**
-   * Approximates the Electron harness's 120 px wheel steps. WebKitGTK has no
-   * equivalent trusted sendInputEvent here, so movement is programmatic and disclosed.
+   * Approximates the Electron harness's effective 120 px wheel steps. WebKitGTK
+   * has no equivalent trusted sendInputEvent here, so movement is programmatic
+   * and disclosed. Unlike a renderer-paced sleep(16) loop, the schedule is
+   * wall-clock driven: rendering work must not silently reduce the input dose.
    */
   async function browseGrid(ms) {
     const scroller = findGridScroller();
     const startTop = scroller.scrollTop;
-    const end = performance.now() + ms;
-    let direction = 120;
+    const started = performance.now();
+    const end = started + ms;
+    const tickMs = 16;
     let turns = 0;
     let reversals = 0;
-    let maximum = 0;
-    const reverse = () => {
-      direction = -direction;
-      reversals += 1;
-    };
+    let maximum = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+    let position = startTop;
     while (performance.now() < end) {
-      dispatchBenchWheel(scroller, direction);
-      maximum = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
-      const next = Math.max(
-        0,
-        Math.min(maximum, scroller.scrollTop + direction),
-      );
-      scroller.scrollTop = next;
-      turns += 1;
-      if (turns % 200 === 0) reverse();
-      await sleep(16);
+      const elapsed = Math.min(ms, performance.now() - started);
+      const dueTurns = Math.floor(elapsed / tickMs) + 1;
+      while (turns < dueTurns) {
+        const phase = Math.floor(turns / 200);
+        const direction = phase % 2 === 0 ? 120 : -120;
+        dispatchBenchWheel(scroller, direction);
+        maximum = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+        position = Math.max(0, Math.min(maximum, position + direction));
+        scroller.scrollTop = position;
+        turns += 1;
+        if (turns % 200 === 0) reversals += 1;
+      }
+      await sleep(1);
     }
     return {
       startTop,
       endTop: scroller.scrollTop,
       maximum,
+      clientWidth: scroller.clientWidth,
       clientHeight: scroller.clientHeight,
+      windowWidth: window.innerWidth,
+      windowHeight: window.innerHeight,
       scrollHeight: scroller.scrollHeight,
       steps: turns,
       reversals,

@@ -36,6 +36,8 @@ const here = import.meta.dirname;
 const repoRoot = path.resolve(here, "../../..");
 const desktopRoot = path.resolve(here, "..");
 const SCENARIOS = ["window-open", "browsing", "previews"];
+const WINDOW_WIDTH = 1440;
+const WINDOW_HEIGHT = 1000;
 
 function fail(message) {
   console.error(`bench:shell: ${message}`);
@@ -541,8 +543,21 @@ function summarizeBootReport(report) {
   };
 }
 
-function validityWarnings(summary, profilePreExisted, profileMode) {
+function validityWarnings(
+  summary,
+  profilePreExisted,
+  profileMode,
+  browsingDetail = {},
+) {
   const warnings = [];
+  if (
+    browsingDetail.windowWidth !== WINDOW_WIDTH ||
+    browsingDetail.windowHeight !== WINDOW_HEIGHT
+  ) {
+    warnings.push(
+      `browsing renderer window was ${browsingDetail.windowWidth ?? "unknown"}x${browsingDetail.windowHeight ?? "unknown"}, not the required ${WINDOW_WIDTH}x${WINDOW_HEIGHT}; the window manager or display probably constrained the measurement`,
+    );
+  }
   if (summary.failedOperations > 0) {
     warnings.push(
       `${summary.failedOperations} recorded query/method operations failed: ${summary.failedOperationNames.join(", ")}`,
@@ -667,10 +682,14 @@ async function measureOne({
     clockTicks,
   );
   const reportSummary = summarizeBootReport(outcome.report);
+  const browsingEnd = outcome.markers.find(
+    (marker) => marker.name === "browsing" && marker.phase === "end",
+  );
   const warnings = validityWarnings(
     reportSummary,
     profile.preExisting,
     options.profileMode,
+    browsingEnd?.detail,
   );
   for (const warning of warnings)
     console.error(`bench:shell: warning: ${warning}`);

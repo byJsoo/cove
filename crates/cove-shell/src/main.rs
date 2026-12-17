@@ -5,9 +5,10 @@ use db::DbResult;
 use rusqlite::{Connection, OpenFlags};
 use serde_json::{Map, Value, json};
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::time::Instant;
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 
 #[derive(Clone)]
@@ -20,6 +21,11 @@ struct ShellConfig {
     profile_dir: Option<PathBuf>,
     report_path: Option<PathBuf>,
     report_ms: u64,
+    bench: bool,
+    bench_events_path: Option<PathBuf>,
+    bench_settle_ms: u64,
+    bench_window_ms: u64,
+    bench_previews: u64,
 }
 
 struct ShellState {
@@ -31,10 +37,11 @@ struct ShellState {
     prefs_overlay: Mutex<Value>,
     operations: Mutex<Vec<Value>>,
     reports: Mutex<Vec<Value>>,
+    bench_events: Mutex<Vec<Value>>,
 }
 
 fn usage() -> &'static str {
-    "usage: cove-shell --library-root <pond library> --index-db <index.db> [--global-db <global.db>] [--renderer-root <out/renderer>] [--profile-dir <dir>] [--offscreen]"
+    "usage: cove-shell --library-root <pond library> --index-db <index.db> [--global-db <global.db>] [--renderer-root <out/renderer>] [--profile-dir <dir>] [--offscreen] [--report-path <file> --report-ms <ms>] [--bench --bench-events-path <file> --bench-settle-ms <ms> --bench-window-ms <ms> --bench-previews <n>]"
 }
 
 fn parse_args() -> Result<ShellConfig, String> {
@@ -46,12 +53,22 @@ fn parse_args() -> Result<ShellConfig, String> {
     let mut profile_dir = None;
     let mut report_path = None;
     let mut report_ms = 12_000_u64;
+    let mut bench = false;
+    let mut bench_events_path = None;
+    let mut bench_settle_ms = 20_000_u64;
+    let mut bench_window_ms = 15_000_u64;
+    let mut bench_previews = 12_u64;
     let args = std::env::args().skip(1).collect::<Vec<_>>();
     let mut index = 0;
     while index < args.len() {
         let arg = &args[index];
         if arg == "--offscreen" {
             offscreen = true;
+            index += 1;
+            continue;
+        }
+        if arg == "--bench" {
+            bench = true;
             index += 1;
             continue;
         }
@@ -70,6 +87,22 @@ fn parse_args() -> Result<ShellConfig, String> {
                     .parse::<u64>()
                     .map_err(|error| format!("invalid --report-ms {value}: {error}"))?
             }
+            "--bench-events-path" => bench_events_path = Some(PathBuf::from(value)),
+            "--bench-settle-ms" => {
+                bench_settle_ms = value
+                    .parse::<u64>()
+                    .map_err(|error| format!("invalid --bench-settle-ms {value}: {error}"))?
+            }
+            "--bench-window-ms" => {
+                bench_window_ms = value
+                    .parse::<u64>()
+                    .map_err(|error| format!("invalid --bench-window-ms {value}: {error}"))?
+            }
+            "--bench-previews" => {
+                bench_previews = value
+                    .parse::<u64>()
+                    .map_err(|error| format!("invalid --bench-previews {value}: {error}"))?
+            }
             _ => return Err(format!("unknown argument {arg}\n{}", usage())),
         }
         index += 2;
@@ -79,6 +112,18 @@ fn parse_args() -> Result<ShellConfig, String> {
     let renderer_root = renderer_root.unwrap_or_else(|| {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/desktop/out/renderer")
     });
+    if bench_window_ms == 0 {
+        return Err("--bench-window-ms must be greater than zero".into());
+    }
+    if bench_previews == 0 {
+        return Err("--bench-previews must be greater than zero".into());
+    }
+    if bench && report_path.is_none() {
+        return Err("--bench requires --report-path so the automation can finish and exit".into());
+    }
+    if bench_events_path.is_some() && !bench {
+        return Err("--bench-events-path requires --bench".into());
+    }
     let canonicalize = |path: PathBuf, label: &str| {
         path.canonicalize()
             .map_err(|error| format!("{label} does not exist at {}: {error}", path.display()))
@@ -94,6 +139,11 @@ fn parse_args() -> Result<ShellConfig, String> {
         profile_dir,
         report_path,
         report_ms,
+        bench,
+        bench_events_path,
+        bench_settle_ms,
+        bench_window_ms,
+        bench_previews,
     })
 }
 
@@ -213,6 +263,7 @@ impl ShellState {
             prefs_overlay: Mutex::new(json!({})),
             operations: Mutex::new(Vec::new()),
             reports: Mutex::new(Vec::new()),
+            bench_events: Mutex::new(Vec::new()),
         })
     }
 
@@ -466,6 +517,48 @@ fn pond_report(entry: Value, state: tauri::State<'_, ShellState>) -> Result<(), 
 }
 
 #[tauri::command]
+fn pond_bench_event(
+    name: String,
+    phase: String,
+    detail: Option<Value>,
+    state: tauri::State<'_, ShellState>,
+) -> Result<(), String> {
+    if !state.config.bench {
+        return Err("cove-shell bench mode is not enabled".into());
+    }
+    let wall_clock_ms = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_millis())
+        .unwrap_or(0);
+    let event = json!({
+        "wallClockMs": wall_clock_ms,
+        "monotonicMs": state.started_at.elapsed().as_secs_f64() * 1000.0,
+        "name": name,
+        "phase": phase,
+        "detail": detail.unwrap_or(Value::Null),
+    });
+    {
+        let mut events = state.bench_events.lock().unwrap();
+        if events.len() < 500 {
+            events.push(event.clone());
+        }
+    }
+    if let Some(path) = &state.config.bench_events_path {
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+        }
+        let line = serde_json::to_string(&event).map_err(|error| error.to_string())?;
+        let mut file = fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)
+            .map_err(|error| error.to_string())?;
+        writeln!(file, "{line}").map_err(|error| error.to_string())?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
 fn pond_boot_report(state: tauri::State<'_, ShellState>) -> Result<Value, String> {
     Ok(json!({
         "libraryId": state.library_id,
@@ -475,6 +568,7 @@ fn pond_boot_report(state: tauri::State<'_, ShellState>) -> Result<Value, String
         "profileDir": state.config.profile_dir.as_ref().map(|path| path.display().to_string()),
         "operations": state.operations.lock().unwrap().clone(),
         "reports": state.reports.lock().unwrap().clone(),
+        "benchEvents": state.bench_events.lock().unwrap().clone(),
     }))
 }
 
@@ -512,6 +606,15 @@ fn adapter_script(state: &ShellState) -> String {
         "reportPath": state.config.report_path.as_ref().map(|path| path.display().to_string()),
         "reportMs": state.config.report_ms,
         "exitAfterReport": state.config.report_path.is_some(),
+        "bench": if state.config.bench {
+            json!({
+                "settleMs": state.config.bench_settle_ms,
+                "windowMs": state.config.bench_window_ms,
+                "previews": state.config.bench_previews,
+            })
+        } else {
+            Value::Null
+        },
     });
     include_str!("adapter.js").replace(
         "__COVE_BOOT_CONFIG__",
@@ -565,6 +668,7 @@ fn main() {
             pond_query,
             pond_method,
             pond_report,
+            pond_bench_event,
             pond_boot_report,
             pond_write_boot_report,
             pond_exit

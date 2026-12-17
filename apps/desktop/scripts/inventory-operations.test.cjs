@@ -33,13 +33,14 @@ void test("operations inventory classifies upstream access and Cove status", () 
     "apps/desktop/src/shared/saves-read-contracts.ts",
   );
 
-  assert.equal(byName.get("excerpts.list").coveStatus, "stubbed");
+  assert.equal(byName.get("excerpts.list").coveStatus, "implemented");
   assert.equal(
     byName.get("settings.setPrefs").coveStatus,
     "adapted-memory-only",
   );
   assert.equal(byName.get("settings.setPrefs").upstreamAccess, "review");
   assert.equal(byName.get("agent.send").upstreamAccess, "review");
+  assert.equal(byName.get("saves.loadSubtitles").upstreamAccess, "review");
   assert.equal(byName.get("agent.send").coveStatus, "missing");
   assert.equal(byName.get("saves.searchFts").coveStatus, "implemented");
   assert.equal(byName.get("settings.get").coveStatus, "implemented");

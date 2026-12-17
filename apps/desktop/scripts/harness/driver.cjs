@@ -114,7 +114,10 @@ function frameSettled(win) {
 }
 
 /** Waits for the Library window, checks it opened inside the sandbox, applies prefs and reloads so they take effect. */
-async function openLibrary(sandbox, { prefs, size, onStep = () => {} } = {}) {
+async function openLibrary(
+  sandbox,
+  { prefs, size, onStep = () => {}, onReloadDomReady } = {},
+) {
   await app.whenReady();
   onStep("open window");
   const win = await mainWindow();
@@ -134,7 +137,20 @@ async function openLibrary(sandbox, { prefs, size, onStep = () => {} } = {}) {
       ...prefs,
     })})`,
   );
+  const reloaded = onReloadDomReady
+    ? within(
+        10_000,
+        new Promise((resolve) => {
+          win.webContents.once("dom-ready", resolve);
+        }),
+        "window reload dom-ready",
+      )
+    : null;
   win.webContents.reload();
+  if (reloaded) {
+    await reloaded;
+    await onReloadDomReady(win);
+  }
   await sleep(500);
   await rendered(win);
   /** A reload before the first paint swallows ready-to-show, and a hidden window never runs requestAnimationFrame. */

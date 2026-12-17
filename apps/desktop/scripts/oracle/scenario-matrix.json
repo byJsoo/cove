@@ -8,6 +8,11 @@
       "reason": "saves.getMany is a hydration lookup keyed by id; upstream does not define result order from the input order"
     },
     {
+      "operations": ["excerpts.getMany"],
+      "path": [],
+      "reason": "excerpts.getMany uses an IN lookup with no upstream ORDER BY clause"
+    },
+    {
       "operations": ["folders.memberships"],
       "path": [],
       "reason": "folder membership rows have no upstream ORDER BY clause"
@@ -308,7 +313,9 @@
     {
       "id": "saves.listPage.limit2-first",
       "operation": "saves.listPage",
-      "input": { "limit": 2 }
+      "input": {
+        "limit": 2
+      }
     },
     {
       "id": "saves.listPage.limit2-second-own-cursor",
@@ -339,17 +346,25 @@
     {
       "id": "saves.listPage.null-cursor",
       "operation": "saves.listPage",
-      "input": { "limit": 2, "cursor": null }
+      "input": {
+        "limit": 2,
+        "cursor": null
+      }
     },
     {
       "id": "saves.listPage.invalid-cursor-shape",
       "operation": "saves.listPage",
-      "input": { "limit": 2, "cursor": "not-a-cursor" }
+      "input": {
+        "limit": 2,
+        "cursor": "not-a-cursor"
+      }
     },
     {
       "id": "saves.listPage.limit-zero",
       "operation": "saves.listPage",
-      "input": { "limit": 0 }
+      "input": {
+        "limit": 0
+      }
     },
     {
       "id": "saves.queryPage.absent-input",
@@ -520,7 +535,9 @@
       "input": {
         "sortKey": "savedAt",
         "sortDir": "desc",
-        "scope": { "untagged": true }
+        "scope": {
+          "untagged": true
+        }
       }
     },
     {
@@ -529,7 +546,9 @@
       "input": {
         "sortKey": "savedAt",
         "sortDir": "desc",
-        "scope": { "uncategorized": true }
+        "scope": {
+          "uncategorized": true
+        }
       }
     },
     {
@@ -538,7 +557,9 @@
       "input": {
         "sortKey": "savedAt",
         "sortDir": "desc",
-        "scope": { "source": "local" }
+        "scope": {
+          "source": "local"
+        }
       }
     },
     {
@@ -599,7 +620,9 @@
     {
       "id": "saves.getMany.empty",
       "operation": "saves.getMany",
-      "input": { "ids": [] }
+      "input": {
+        "ids": []
+      }
     },
     {
       "id": "saves.getMany.reversed-two-newest",
@@ -651,12 +674,16 @@
     {
       "id": "saves.get.missing",
       "operation": "saves.get",
-      "input": { "id": "oracle-missing-save" }
+      "input": {
+        "id": "oracle-missing-save"
+      }
     },
     {
       "id": "saves.get.empty-id",
       "operation": "saves.get",
-      "input": { "id": "" }
+      "input": {
+        "id": ""
+      }
     },
     {
       "id": "saves.rawJson.newest",
@@ -673,12 +700,16 @@
     {
       "id": "saves.rawJson.missing",
       "operation": "saves.rawJson",
-      "input": { "id": "oracle-missing-save" }
+      "input": {
+        "id": "oracle-missing-save"
+      }
     },
     {
       "id": "saves.rawJson.empty-id",
       "operation": "saves.rawJson",
-      "input": { "id": "" }
+      "input": {
+        "id": ""
+      }
     },
     {
       "id": "saves.sidebarCounts.empty-input",
@@ -740,6 +771,167 @@
             "path": ["output", "ids", 0]
           }
         }
+      }
+    },
+    {
+      "id": "saves.readNote.missing-row",
+      "operation": "saves.readNote",
+      "input": {
+        "id": "oracle-missing-save"
+      }
+    },
+    {
+      "id": "saves.readNote.empty-id",
+      "operation": "saves.readNote",
+      "input": {
+        "id": ""
+      }
+    },
+    {
+      "id": "saves.readNote.image-row",
+      "operation": "saves.readNote",
+      "input": {
+        "id": "01M9XMRCS09R0ZW3F7PZZCN98F"
+      }
+    },
+    {
+      "id": "saves.listNoteVersions.empty-input",
+      "operation": "saves.listNoteVersions",
+      "input": {}
+    },
+    {
+      "id": "saves.listNoteVersions.missing-row",
+      "operation": "saves.listNoteVersions",
+      "input": {
+        "id": "oracle-missing-save"
+      }
+    },
+    {
+      "id": "saves.readNoteVersion.invalid-name",
+      "operation": "saves.readNoteVersion",
+      "input": {
+        "id": "01M9XMRCS09R0ZW3F7PZZCN98F",
+        "name": "not-a-version.md"
+      }
+    },
+    {
+      "id": "saves.mediaTiming.missing-row",
+      "operation": "saves.mediaTiming",
+      "input": {
+        "id": "oracle-missing-save",
+        "fileIndex": 0
+      }
+    },
+    {
+      "id": "saves.mediaTiming.primary-image",
+      "operation": "saves.mediaTiming",
+      "input": {
+        "id": "01M9XMRCS09R0ZW3F7PZZCN98F",
+        "fileIndex": 0
+      }
+    },
+    {
+      "id": "excerpts.get.absent",
+      "operation": "excerpts.get",
+      "input": {
+        "id": "01M9ZBJGG0000000000000003Z"
+      }
+    },
+    {
+      "id": "excerpts.getMany.empty",
+      "operation": "excerpts.getMany",
+      "input": {
+        "ids": []
+      }
+    },
+    {
+      "id": "excerpts.list.empty-input",
+      "operation": "excerpts.list",
+      "input": {}
+    },
+    {
+      "id": "excerpts.get.empty-id",
+      "operation": "excerpts.get",
+      "input": {
+        "id": ""
+      }
+    },
+    {
+      "id": "excerpts.get.lowercase-id",
+      "operation": "excerpts.get",
+      "input": {
+        "id": "01m9zbjgg00000000000000035"
+      }
+    },
+    {
+      "id": "excerpts.get.short-id",
+      "operation": "excerpts.get",
+      "input": {
+        "id": "short"
+      }
+    },
+    {
+      "id": "excerpts.getMany.missing-ids",
+      "operation": "excerpts.getMany",
+      "input": {}
+    },
+    {
+      "id": "excerpts.getMany.null-id",
+      "operation": "excerpts.getMany",
+      "input": {
+        "ids": ["01M9ZBJGG00000000000000035", null]
+      }
+    },
+    {
+      "id": "excerpts.list.zero-limit",
+      "operation": "excerpts.list",
+      "input": {
+        "limit": 0
+      }
+    },
+    {
+      "id": "excerpts.list.fraction-limit",
+      "operation": "excerpts.list",
+      "input": {
+        "limit": 1.5
+      }
+    },
+    {
+      "id": "excerpts.list.negative-offset",
+      "operation": "excerpts.list",
+      "input": {
+        "offset": -1
+      }
+    },
+    {
+      "id": "excerpts.list.empty-source",
+      "operation": "excerpts.list",
+      "input": {
+        "sourceId": ""
+      }
+    },
+    {
+      "id": "saves.mediaTiming.empty-id",
+      "operation": "saves.mediaTiming",
+      "input": {
+        "id": "",
+        "fileIndex": 0
+      }
+    },
+    {
+      "id": "saves.mediaTiming.negative-file-index",
+      "operation": "saves.mediaTiming",
+      "input": {
+        "id": "01M9XMRCS09R0ZW3F7PZZCN98F",
+        "fileIndex": -1
+      }
+    },
+    {
+      "id": "saves.mediaTiming.float-file-index",
+      "operation": "saves.mediaTiming",
+      "input": {
+        "id": "01M9XMRCS09R0ZW3F7PZZCN98F",
+        "fileIndex": 0.5
       }
     }
   ]

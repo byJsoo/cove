@@ -157,7 +157,7 @@
       "name": "saves.readNote",
       "group": "saves",
       "upstreamAccess": "read",
-      "coveStatus": "missing",
+      "coveStatus": "implemented",
       "disposition": "exact-read",
       "rationale": "text/note detail rendering"
     },
@@ -165,7 +165,7 @@
       "name": "saves.readNoteVersion",
       "group": "saves",
       "upstreamAccess": "read",
-      "coveStatus": "missing",
+      "coveStatus": "implemented",
       "disposition": "exact-read",
       "rationale": "note-version detail rendering"
     },
@@ -173,7 +173,7 @@
       "name": "saves.listNoteVersions",
       "group": "saves",
       "upstreamAccess": "read",
-      "coveStatus": "missing",
+      "coveStatus": "implemented",
       "disposition": "exact-read",
       "rationale": "note-version list rendering"
     },
@@ -181,17 +181,9 @@
       "name": "saves.mediaTiming",
       "group": "saves",
       "upstreamAccess": "read",
-      "coveStatus": "missing",
+      "coveStatus": "implemented",
       "disposition": "exact-read",
       "rationale": "video frame-rate/timing behavior in the media viewer"
-    },
-    {
-      "name": "saves.loadSubtitles",
-      "group": "saves",
-      "upstreamAccess": "read",
-      "coveStatus": "missing",
-      "disposition": "exact-read",
-      "rationale": "video subtitle loading in the media viewer"
     },
     {
       "name": "saves.filePath",
@@ -205,7 +197,7 @@
       "name": "excerpts.list",
       "group": "excerpts",
       "upstreamAccess": "read",
-      "coveStatus": "stubbed",
+      "coveStatus": "implemented",
       "disposition": "exact-read",
       "rationale": "excerpt associations in detail surfaces"
     },
@@ -213,7 +205,7 @@
       "name": "excerpts.get",
       "group": "excerpts",
       "upstreamAccess": "read",
-      "coveStatus": "missing",
+      "coveStatus": "implemented",
       "disposition": "exact-read",
       "rationale": "single excerpt hydration"
     },
@@ -221,7 +213,7 @@
       "name": "excerpts.getMany",
       "group": "excerpts",
       "upstreamAccess": "read",
-      "coveStatus": "missing",
+      "coveStatus": "implemented",
       "disposition": "exact-read",
       "rationale": "batch excerpt hydration"
     },
@@ -887,10 +879,11 @@
     }
   ],
   "summary": {
-    "exactReadCount": 36,
+    "exactReadCount": 35,
     "ambientStaticReadCount": 30,
     "memoryOnlyWriteAdaptationCount": 1,
     "deferredReadCount": 48,
-    "selectedOperationCount": 67
+    "selectedOperationCount": 66,
+    "implementedCount": 35
   }
 }

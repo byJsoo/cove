@@ -83,6 +83,8 @@ pnpm --filter @pond/desktop bench:libraries -- \
 
 Repeat the benchmark command with `run2` and `run3` output names. Do not point the benchmark at a personal Library; the harness creates and deletes its own sandboxed Libraries.
 
+The default input mode remains the legacy trusted-input baseline. For an input-controlled comparison with Cove, run the same command with `--input=untrusted`; both shells then execute the shared `apps/desktop/scripts/bench-input.js` implementation. Electron result JSON records the input implementation, first-card observation, input dose/trust split, scroll geometry/movement, frame-interval statistics, thumbnail completeness, previews, and input-validity warnings.
+
 ## Required next baseline work
 
 Before the vertical-slice review, this baseline still needs:

@@ -30,6 +30,7 @@ Options:
   --previews=<count>     Preview count target (default ${DEFAULT_PREVIEWS})
   --sample-ms=<ms>       Process-tree memory sampling interval (default ${DEFAULT_SAMPLE_MS})
   --timeout-ms=<ms>      Shell measurement timeout (default ${DEFAULT_TIMEOUT_MS})
+  --input=<mode>         untrusted or xtest browsing input (default untrusted)
   --no-offscreen         Do not pass --offscreen to cove-shell
   --help                 Show this help
 `;
@@ -49,6 +50,7 @@ const VALUE_OPTIONS = new Set([
   "previews",
   "sample-ms",
   "timeout-ms",
+  "input",
 ]);
 const FLAG_OPTIONS = new Set(["help", "no-offscreen"]);
 
@@ -109,6 +111,15 @@ function parseBenchShellArgs(argv) {
   if (!["fresh", "warm"].includes(profileMode)) {
     throw new Error(`--profile-mode must be fresh or warm, got ${profileMode}`);
   }
+  const input = values.get("input") ?? "untrusted";
+  if (!["untrusted", "xtest"].includes(input)) {
+    throw new Error(`--input must be untrusted or xtest, got ${input}`);
+  }
+  if (input === "xtest" && !flags.has("no-offscreen")) {
+    throw new Error(
+      "--input=xtest requires --no-offscreen so the window can receive OS input",
+    );
+  }
   return {
     help: flags.has("help"),
     offscreen: !flags.has("no-offscreen"),
@@ -120,6 +131,7 @@ function parseBenchShellArgs(argv) {
     rendererRoot: values.get("renderer-root") ?? null,
     profileMode,
     profileDir,
+    input,
     settleMs: integer(
       values.get("settle-ms") ?? DEFAULT_SETTLE_MS,
       "settle-ms",
@@ -139,6 +151,7 @@ function parseBenchShellArgs(argv) {
     timeoutMs: integer(
       values.get("timeout-ms") ?? DEFAULT_TIMEOUT_MS,
       "timeout-ms",
+      "input",
     ),
   };
 }

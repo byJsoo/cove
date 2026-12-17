@@ -21,6 +21,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 const require = createRequire(import.meta.url);
 const { formatTable } = require("./benchmark/report.cjs");
+const { browsingInputWarnings } = require("./benchmark-input.cjs");
 const {
   linuxConstants,
   sampleProcessTree,
@@ -486,15 +487,16 @@ function buildScenarios(markers, samples, clockTicks) {
       if (memoryMB === null || !Number.isFinite(memoryMB)) {
         throw new Error(`${name} has no valid memory readings`);
       }
-      scenarios[name] = {
-        memoryMB: tenths(memoryMB),
-        cpuPercent: treeCpuPercent(
-          startSample,
-          endSample,
-          end.measuredAtMs - start.measuredAtMs,
-          clockTicks,
-        ),
-      };
+      const scenario = {};
+      if (end.detail !== null) Object.assign(scenario, end.detail);
+      scenario.memoryMB = tenths(memoryMB);
+      scenario.cpuPercent = treeCpuPercent(
+        startSample,
+        endSample,
+        end.measuredAtMs - start.measuredAtMs,
+        clockTicks,
+      );
+      scenarios[name] = scenario;
     } catch (error) {
       missing.push(`${name}: ${error.message}`);
     }
@@ -548,6 +550,7 @@ function validityWarnings(
   profilePreExisted,
   profileMode,
   browsingDetail = {},
+  windowMs,
 ) {
   const warnings = [];
   if (
@@ -558,6 +561,12 @@ function validityWarnings(
       `browsing renderer window was ${browsingDetail.windowWidth ?? "unknown"}x${browsingDetail.windowHeight ?? "unknown"}, not the required ${WINDOW_WIDTH}x${WINDOW_HEIGHT}; the window manager or display probably constrained the measurement`,
     );
   }
+  warnings.push(
+    ...browsingInputWarnings(browsingDetail, {
+      windowMs,
+      expectedTrusted: false,
+    }),
+  );
   if (summary.failedOperations > 0) {
     warnings.push(
       `${summary.failedOperations} recorded query/method operations failed: ${summary.failedOperationNames.join(", ")}`,
@@ -690,7 +699,22 @@ async function measureOne({
     profile.preExisting,
     options.profileMode,
     browsingEnd?.detail,
+    options.windowMs,
   );
+  const firstCardMarker = outcome.markers.find(
+    (marker) => marker.name === "first-card" && marker.phase === "observed",
+  );
+  const firstCardDetail = firstCardMarker?.detail ?? null;
+  const firstCard = firstCardDetail
+    ? {
+        ...firstCardDetail,
+        shellMonotonicMs: firstCardMarker.monotonicMs,
+        wallClockMs: firstCardMarker.wallClockMs,
+      }
+    : null;
+  if (!firstCard) {
+    warnings.push("first-card observation telemetry is missing");
+  }
   for (const warning of warnings)
     console.error(`bench:shell: warning: ${warning}`);
   const run = {
@@ -698,6 +722,7 @@ async function measureOne({
     platform: process.platform,
     arch: process.arch,
     memory: "working set",
+    firstCard,
     scenarios,
     shell: metadata,
     measurement: {

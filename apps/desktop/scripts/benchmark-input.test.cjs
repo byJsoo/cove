@@ -3,6 +3,7 @@ const { test } = require("node:test");
 const vm = require("node:vm");
 const {
   benchInputSource,
+  browsingInputWarnings,
   inputMetadata,
   parseBenchmarkInput,
 } = require("./benchmark-input.cjs");
@@ -50,6 +51,79 @@ void test("inputMetadata discloses the input implementation", () => {
   assert.equal(untrusted.trusted, false);
   assert.match(untrusted.method, /untrusted DOM/);
   assert.match(untrusted.implementation, /bench-input\.js/);
+});
+
+function browsingDetail({ trustedWheel = 0, untrustedWheel = 188 } = {}) {
+  return {
+    steps: 188,
+    events: 188,
+    maximum: 2742,
+    scrollMovement: 2742,
+    inputProbe: {
+      events: { wheel: 188 },
+      trusted: { wheel: trustedWheel },
+      untrusted: { wheel: untrustedWheel },
+    },
+    frameStats: { count: 20 },
+    thumbnails: { cards: 10 },
+  };
+}
+
+void test("browsingInputWarnings accepts matching trusted and untrusted input telemetry", () => {
+  assert.deepEqual(
+    browsingInputWarnings(
+      browsingDetail({ trustedWheel: 0, untrustedWheel: 188 }),
+      { windowMs: 3000, expectedTrusted: false },
+    ),
+    [],
+  );
+  assert.deepEqual(
+    browsingInputWarnings(
+      browsingDetail({ trustedWheel: 188, untrustedWheel: 0 }),
+      { windowMs: 3000, expectedTrusted: true },
+    ),
+    [],
+  );
+});
+
+void test("browsingInputWarnings reports broken dose, trust, frame, scroll, and thumbnail telemetry", () => {
+  const broken = {
+    steps: 10,
+    events: 9,
+    maximum: 100,
+    scrollMovement: 0,
+    inputProbe: {
+      events: { wheel: 8 },
+      trusted: { wheel: 1 },
+      untrusted: { wheel: 7 },
+    },
+    frameStats: { count: 1 },
+    thumbnails: { cards: 0 },
+  };
+  const warnings = browsingInputWarnings(broken, {
+    windowMs: 3000,
+    expectedTrusted: false,
+  });
+  for (const pattern of [
+    /10 wheel steps/,
+    /9 wheel events across 10 steps/,
+    /observed 8 wheel events/,
+    /1 trusted wheel events instead of 0/,
+    /7 untrusted wheel events instead of 9/,
+    /fewer than two frame intervals/,
+    /no commanded scroll movement/,
+    /no rendered Library cards/,
+  ]) {
+    assert.ok(
+      warnings.some((warning) => pattern.test(warning)),
+      `missing ${pattern} in ${warnings.join("; ")}`,
+    );
+  }
+  assert.ok(
+    browsingInputWarnings({}, { windowMs: 3000 }).some((warning) =>
+      /input-probe telemetry is missing/.test(warning),
+    ),
+  );
 });
 
 void test("the shared renderer input script parses and exposes its marker API", () => {

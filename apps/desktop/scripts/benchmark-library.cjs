@@ -25,6 +25,7 @@ const {
 } = require("./harness/driver.cjs");
 const {
   benchInputSource,
+  browsingInputWarnings,
   inputMetadata,
   parseBenchmarkInput,
 } = require("./benchmark-input.cjs");
@@ -384,7 +385,11 @@ async function measure(ctx, win) {
     win.close();
   });
   scenarios["window-closed"] = await idle();
-  return { scenarios, firstCard };
+  const validityWarnings = browsingInputWarnings(scenarios.browsing, {
+    windowMs: WINDOW_MS,
+    expectedTrusted: input.trusted,
+  });
+  return { scenarios, firstCard, validityWarnings };
 }
 
 async function main() {
@@ -400,7 +405,7 @@ async function main() {
     app.exit(0);
     return;
   }
-  const { scenarios, firstCard } = await measure(ctx, win);
+  const { scenarios, firstCard, validityWarnings } = await measure(ctx, win);
   clearTimeout(deadline);
   const run = {
     saves: size,
@@ -411,6 +416,7 @@ async function main() {
     input,
     firstCard,
     scenarios,
+    validityWarnings,
   };
   if (output) writeFileSync(output, JSON.stringify(run, null, 2));
   console.log(`BENCHMARK_MEASURED ${JSON.stringify(run)}`);

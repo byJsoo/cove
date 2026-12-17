@@ -40,12 +40,73 @@ function inputMetadata(mode) {
   };
 }
 
+function browsingInputWarnings(detail = {}, options = {}) {
+  const warnings = [];
+  const windowMs = options.windowMs ?? null;
+  const expectedTrusted = options.expectedTrusted ?? null;
+  if (Number.isInteger(windowMs) && Number.isInteger(detail.steps)) {
+    const expectedSteps = Math.floor(windowMs / 16) + 1;
+    if (Math.abs(detail.steps - expectedSteps) > 2) {
+      warnings.push(
+        `browsing input delivered ${detail.steps} wheel steps instead of the wall-clock controlled ${expectedSteps}`,
+      );
+    }
+  }
+  if (Number.isInteger(detail.steps) && detail.events !== detail.steps) {
+    warnings.push(
+      `browsing input delivered ${detail.events ?? "unknown"} wheel events across ${detail.steps} steps`,
+    );
+  }
+  const probe = detail.inputProbe;
+  if (!probe) {
+    warnings.push("browsing input-probe telemetry is missing");
+  } else {
+    if (
+      Number.isInteger(detail.events) &&
+      probe.events?.wheel !== detail.events
+    ) {
+      warnings.push(
+        `input probe observed ${probe.events?.wheel ?? "unknown"} wheel events while the benchmark delivered ${detail.events}`,
+      );
+    }
+    if (expectedTrusted !== null && Number.isInteger(detail.events)) {
+      const trustedExpected = expectedTrusted ? detail.events : 0;
+      const untrustedExpected = expectedTrusted ? 0 : detail.events;
+      if (probe.trusted?.wheel !== trustedExpected) {
+        warnings.push(
+          `input probe observed ${probe.trusted?.wheel ?? "unknown"} trusted wheel events instead of ${trustedExpected}`,
+        );
+      }
+      if (probe.untrusted?.wheel !== untrustedExpected) {
+        warnings.push(
+          `input probe observed ${probe.untrusted?.wheel ?? "unknown"} untrusted wheel events instead of ${untrustedExpected}`,
+        );
+      }
+    }
+  }
+  if ((detail.frameStats?.count ?? 0) < 2) {
+    warnings.push(
+      "frame telemetry observed fewer than two frame intervals, so renderer frame behavior cannot be compared",
+    );
+  }
+  if ((detail.maximum ?? 0) > 0 && (detail.scrollMovement ?? 0) === 0) {
+    warnings.push(
+      "the grid was scrollable but the browsing input produced no commanded scroll movement",
+    );
+  }
+  if ((detail.thumbnails?.cards ?? 0) === 0) {
+    warnings.push("thumbnail telemetry observed no rendered Library cards");
+  }
+  return warnings;
+}
+
 function benchInputSource() {
   return readFileSync(nodePath.join(__dirname, "bench-input.js"), "utf8");
 }
 
 module.exports = {
   benchInputSource,
+  browsingInputWarnings,
   inputMetadata,
   parseBenchmarkInput,
 };

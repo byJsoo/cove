@@ -1,7 +1,7 @@
 # Cove execution plan
 
 **Status date:** 2026-12-17  
-**Current cycle:** maximum feasible verified progress in one focused execution window  
+**Current cycle:** evidence-collection and final review completed  
 **Canonical experiment contract:** [`docs/tauri-port-spec.md`](tauri-port-spec.md)  
 **Operational proof map:** [`docs/proof-checklist.md`](proof-checklist.md)
 
@@ -28,17 +28,17 @@ Ordered by value:
 5. **At least one defensible shell performance measurement** at 100 Saves and, if time and resources allow, 5,000 Saves. Three independent runs and warm/fresh profile comparison are preferred but not required before reporting preliminary evidence.
 6. **A final evidence report** updating the proof checklist, explaining exactly what passed, what failed, what remains unknown, and whether the Tauri/Rust direction deserves another cycle.
 
-Stretch targets, only after the critical path is stable:
+Stretch-target outcome:
 
-- structured filter equivalence;
-- keyword/FTS equivalence;
-- manual ordering, random ordering, pins, and generalized cursors;
-- adapter completeness and mailbox replay semantics;
-- media protocol parity beyond the current narrow image path;
-- upstream-shaped thumbnail generation and cache behavior;
-- real video range playback through the renderer;
-- warm-profile and three-run benchmark medians;
-- 5,000-Save shell evidence.
+- structured filter equivalence: implemented and included in the 66-scenario rich oracle matrix;
+- keyword/FTS equivalence: still open;
+- manual ordering, random ordering, pins, and generalized cursors: still open;
+- adapter completeness and mailbox replay semantics: partially advanced through renderer-boundary oracle capture, still not complete;
+- media protocol parity beyond the original narrow image path: advanced for confined file/range/cache-hit behavior, still not full generation/video parity;
+- upstream-shaped thumbnail generation and cache behavior: still open;
+- real video range playback through the renderer: still open;
+- three-run benchmark medians: achieved for fresh profiles at 100 and 5,000 Saves; warm-profile comparison still open;
+- 5,000-Save shell evidence: achieved within the Linux x64 image-grid benchmark scope.
 
 Explicitly out of scope for this cycle:
 
@@ -52,13 +52,13 @@ Explicitly out of scope for this cycle:
 
 | Milestone | Output | Gate |
 | --- | --- | --- |
-| M0. Control plane | This document, consolidated context, cleaned workspace, parallel-lane ownership | Complete before implementation lanes start |
-| M1. Oracle harness | Upstream capture script, Cove oracle mode, comparator, raw artifacts | Gate 2 |
-| M2. Core query parity | Exact or explicitly normalized parity for the core Save read path, or a precise failure list | Gate 2 |
-| M3. Benchmark harness | Shell process-tree sampler and scenario driver comparable to the Electron baseline | Gate 3 |
-| M4. Benchmark evidence | Raw shell baseline JSON plus summary at 100 Saves, then 5,000 Saves if feasible | Gate 3 |
-| M5. Query expansion | Additional exact filters/keywords/ordering only where time remains and ownership is isolated | Gates 2/4 |
-| M6. Final review | Updated proof checklist, verdict, raw evidence index, and next/stop recommendation | Review |
+| M0. Control plane | This document, consolidated context, cleaned workspace, parallel-lane ownership | Complete |
+| M1. Oracle harness | Upstream capture script, Cove oracle mode, comparator, raw artifacts | Complete |
+| M2. Core query parity | 49/49 base and 66/66 rich normalized scenario parity through the renderer boundary | Complete for the implemented read/query slice |
+| M3. Benchmark harness | Shell process-tree sampler and scenario driver comparable to the Electron baseline | Complete |
+| M4. Benchmark evidence | Three fresh-profile shell runs at 100 and 5,000 Saves against the prepared corpora | Complete with input-method caveats |
+| M5. Query expansion | Structured filter implementation and rich-matrix coverage | Complete for structured filters; keyword/ordering/pins remain open |
+| M6. Final review | Updated proof checklist, verdict, raw evidence index, and next/stop recommendation | Complete in [`vertical-slice-review.md`](vertical-slice-review.md) |
 
 ## 4. Parallel lanes and ownership
 
@@ -130,10 +130,12 @@ Rules:
 - Upstream Electron baseline: [`docs/electron-baseline.md`](electron-baseline.md).
 - `window.pond` slice inventory: [`docs/window-pond-inventory.md`](window-pond-inventory.md).
 - First upstream-renderer shell boot verdict: [`docs/upstream-renderer-shell.md`](upstream-renderer-shell.md).
+- Oracle harness and current normalized-parity evidence: [`docs/oracle-response-diff.md`](oracle-response-diff.md).
+- End-of-cycle evidence review and adapt decision: [`docs/vertical-slice-review.md`](vertical-slice-review.md).
 - Shell implementation map: [`crates/cove-shell/README.md`](../crates/cove-shell/README.md).
 - Compatibility-probe evidence: [`docs/compatibility-matrix.md`](compatibility-matrix.md).
 
-The shell has booted the unchanged upstream renderer on Linux x64 for a narrow six-Save image grid/details path. That is smoke evidence only. It is not oracle equivalence, product parity, scale evidence, or a performance verdict.
+The shell has booted the unchanged upstream renderer on Linux x64, reached normalized oracle parity on the captured base/rich matrices, and produced three-run fresh-profile process-tree measurements at 100 and 5,000 Saves. That is scoped vertical-slice evidence only. It is not product parity, not a decisive performance verdict, not write safety, and not tri-platform evidence.
 
 ## 9. Review decision required at the end
 
@@ -144,4 +146,4 @@ The final report for this cycle must classify the direction as one of:
 - **stop:** the evidence does not justify further Tauri/Rust data-plane work;
 - **unknown:** the cycle did not produce enough trustworthy evidence to decide.
 
-The review must cite raw artifacts, not only summaries.
+The evidence points to **adapt** rather than an unconditional continue: oracle parity is close enough for measurement, but the process-tree evidence is mixed and input-method caveats prevent a decisive performance claim. The final report must cite raw artifacts, not only summaries.

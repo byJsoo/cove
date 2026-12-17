@@ -129,17 +129,18 @@ The important result is that the boot works without weakening the upstream CSP. 
 
 ## Rust data plane implemented
 
-The current SQLite plane is deliberately narrow but real:
+The current SQLite plane is read-only but real:
 
 - opens the upstream index with `SQLITE_OPEN_READ_ONLY`;
 - mirrors the upstream list-row column set while excluding heavy `raw_json`, embedding, clip embedding, and transcript columns;
 - renames `raw_slim` to wire `rawJson`, parses JSON text columns, normalizes booleans, and attaches task rows when present;
 - implements `saves.listPage` keyset pagination with upstream cursor shape and first-page-only `total` behavior;
-- implements `saves.queryPage`/`saves.queryIds` for the nested upstream `scope` shape, live complete-Save filtering, saved-at ordering, keyset cursors, `libraryId`, `sortSignature`, `revision`, totals, folder membership, tag, source, inbox, save-id, and saved-since filters;
+- implements `saves.queryPage`/`saves.queryIds` for the nested upstream `scope` shape, live complete-Save filtering, saved-at ordering, keyset cursors, `libraryId`, `sortSignature`, `revision`, totals, folder membership, tag, source, inbox, save-id, saved-since, and notes scopes;
+- compiles upstream structured filter rules for all 40 upstream field IDs and their comparator sets, including nested `and`/`or`, `not`, predicate negation, upstream-style null-miss behavior, canonical source identity, dates/durations, arrays, folders, formats, posts, aspect ratios, and color-near matching;
 - reads folder manual-order/pin state from preferences but explicitly rejects pinned/manual ordering rather than silently ordering incorrectly;
 - implements `saves.getMany`, `saves.get`, `saves.rawJson`, `saves.sidebarCounts`, `queue.summary`, `folders.list`, `folders.memberships`, `tags.list`, and `savedViews.list` sufficiently for the measured boot.
 
-Important unsupported query behavior includes structured filter rules, keyword search, notes scope, manual ordering, pinned Saves, non-`savedAt` query sorts, semantic/retrieval behavior, split-post logic, and most specialized product queries. Unsupported behavior must remain explicit; it must not be replaced with plausible-looking wrong results.
+Important unsupported query behavior includes keyword search/FTS, manual ordering, random ordering, pinned Saves, extension keyword scope, non-`savedAt` query sorts, semantic/retrieval behavior, generalized split-post product behavior, and most specialized product queries. Unsupported behavior must remain explicit; it must not be replaced with plausible-looking wrong results.
 
 ## Media protocol implemented
 
@@ -170,10 +171,10 @@ The image fixture exercised full-file GETs only. Byte-range correctness is unit-
 
 ## What this does **not** prove
 
-- no memory, CPU, startup, frame-time, or scroll-smoothness win;
-- no 100/5,000/50,000-Save scaling behavior;
-- no exact SQLite response equivalence to the upstream oracle;
-- no structured search/filter behavior;
+- no definitive memory, CPU, startup, frame-time, or scroll-smoothness win;
+- no 50,000-Save scaling behavior; the 100/5,000-Save shell measurements are Linux x64 WebKitGTK evidence with untrusted-input caveats;
+- no exact SQLite response equivalence outside the explicitly captured oracle matrices;
+- no keyword/FTS, manual ordering, random ordering, pin, generalized sort, write, or mutation behavior;
 - no video, audio, PDF, EPUB, canvas, note editing, drag/drop, clipboard, multiwindow, capture, sync, write, update, or Agent compatibility;
 - no macOS WKWebView or Windows WebView2 behavior;
 - no artifact-size/updater conclusion;
@@ -181,14 +182,12 @@ The image fixture exercised full-file GETs only. Byte-range correctness is unit-
 
 ## Immediate next blockers
 
-1. Build an upstream-oracle response diff for the implemented query operations on the same fixture. Payload shape and ordering must be exact before performance interpretation.
-2. Measure the shell process tree on the same 100/5,000-Save image-grid corpora used by [`electron-baseline.md`](electron-baseline.md), with controlled fresh/warm profiles and comparable windows.
-3. Add startup, idle, browsing, and details memory/CPU collection to the shell harness; keep renderer shims visible in the methodology.
-4. Implement only the additional query semantics needed by those benchmark paths, prioritizing exact structured filters/keywords/manual/pins over broad placeholder coverage.
-5. Exercise real video range playback through the upstream renderer rather than relying only on protocol unit tests.
-6. Boot the same shell on macOS/WKWebView and Windows/WebView2 before making any tri-platform claim.
-7. Decide whether Tauri's postMessage IPC fallback is acceptable after measuring large page/hydration payloads, or whether a carefully scoped CSP/protocol adaptation is required.
+1. Measure startup, query latency, frame timing, and warm-profile behavior with trusted or otherwise comparable input before treating the mixed Linux process-tree result as a performance verdict.
+2. Implement keyword/FTS, manual ordering, random ordering, pins, extension keyword scope, and non-`savedAt` sorts only if another read-only expansion cycle is approved.
+3. Exercise real video range playback through the upstream renderer rather than relying only on protocol unit tests.
+4. Boot the same shell on macOS/WKWebView and Windows/WebView2 before making any tri-platform claim.
+5. Decide whether Tauri's postMessage IPC fallback is acceptable after measuring large page/hydration payloads, or whether a carefully scoped CSP/protocol adaptation is required.
 
 ## Bottom line
 
-Gate 2 has moved from “unknown” to **partial and promising**: the real upstream renderer can run on the Tauri/Rust slice for the measured image-grid/details path. The next honest question is no longer “can it boot?” It is “can it match query semantics closely enough, and does the process tree actually win when both shells render the same controlled Library?”
+Gate 2 has moved from “unknown” to **partial and promising**: the real upstream renderer can run on the Tauri/Rust slice for the measured image-grid/details path, and the implemented read/query surface now has normalized oracle parity on the base and rich matrices. The remaining honest question is whether the complete webview process tree can win under equally trustworthy input and whether the missing product semantics justify another cycle.

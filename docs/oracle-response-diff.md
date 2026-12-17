@@ -6,11 +6,12 @@
 
 This harness compares the upstream Electron implementation with Cove Shell's Rust data plane scenario by scenario. It is designed to make response drift precise before any performance measurement is interpreted.
 
-The harness has three parts:
+The harness has these pieces:
 
 | Piece | Path | Role |
 | --- | --- | --- |
-| Shared scenario matrix | [`apps/desktop/scripts/oracle/scenario-matrix.json`](../apps/desktop/scripts/oracle/scenario-matrix.json) | Canonical scenario IDs, operations, static inputs, dynamic references, volatile-field declarations, and unordered-array declarations. |
+| Shared base scenario matrix | [`apps/desktop/scripts/oracle/scenario-matrix.json`](../apps/desktop/scripts/oracle/scenario-matrix.json) | Canonical six-Save scenario IDs, operations, static inputs, dynamic references, volatile-field declarations, and unordered-array declarations. |
+| Rich scenario matrix | [`apps/desktop/scripts/oracle/scenario-matrix-rich.json`](../apps/desktop/scripts/oracle/scenario-matrix-rich.json) | The base 49 scenarios plus structured-filter and rich-fixture coverage; 66 scenarios total. |
 | Upstream capture | [`apps/desktop/scripts/oracle-window-pond.cjs`](../apps/desktop/scripts/oracle-window-pond.cjs) | Boots the unchanged upstream Electron app and invokes every scenario through `window.pond.query`. |
 | Cove capture | [`crates/cove-shell/src/oracle.rs`](../crates/cove-shell/src/oracle.rs) | Runs the same matrix through the real Rust query implementation and exits before creating a Tauri window. |
 | Cove renderer capture | [`crates/cove-shell/src/oracle-renderer.js`](../crates/cove-shell/src/oracle-renderer.js) | Boots the Tauri shell with the upstream renderer and runs the same matrix through the real `window.pond.query` adapter path. |
@@ -37,14 +38,18 @@ Each implementation resolves references against **its own prior successful outpu
 
 Absent inputs remain absent in the artifact envelope. Cove's internal query entry point receives `{}` for them because upstream's shared `QueryParamsSchema` catches absent or otherwise unparsable top-level input to `{}` before any wrapped handler runs; this is an explicit upstream coercion, not a hidden comparator normalization.
 
-The matrix currently covers:
+A scenario may declare `repeat` for timing probes. Both renderer-boundary runners then invoke the operation repeatedly inside the renderer, record the average renderer-side milliseconds per invocation, and preserve only the final output for response comparison. The correctness matrices do not use `repeat`; it exists so small queries can be measured despite coarse webview timer granularity without changing oracle semantics.
+
+The base matrix currently covers:
 
 - `saves.listPage`, including absent/empty input, null and invalid cursor shapes, keyset page chaining, and limit clamping;
 - `saves.queryPage` and `saves.queryIds`, including ascending/descending saved-at order, keyset page chaining, cursor validation, Library mismatch errors, folder/save/untagged/uncategorized/source/saved-since scopes;
 - `saves.getMany`, `saves.get`, and `saves.rawJson`, including missing and empty IDs;
 - `saves.sidebarCounts`, `queue.summary`, `folders.list`, `folders.memberships`, `tags.list`, `savedViews.list`, plus the narrow `saves.listBlankDocuments` and `saves.mentionedBy` surfaces.
 
-Structured filter rules, keyword search, manual ordering, pinned Saves, and non-`savedAt` sorts remain outside this first matrix. They are known expansion work, not accidental omissions. The preserved manual-image fixture also has null `raw_json`/`raw_slim` on every Save, so the current runtime `saves.rawJson` scenarios prove the ID/missing/null wire shape but not preservation of a non-null raw payload; the encoding and comparator are already object-safe, and a raw-rich synthetic fixture is follow-up fixture work.
+The rich matrix repeats those scenarios and adds coverage for structured filters, nonempty registry/task/post data, note-shaped Saves, blank-document-shaped rows, split posts, fixed-date ranges, canonical source identity, folder scope, color-near matching, aspect ratios, rating coercion, format filters, unsupported-comparator failure, non-null raw JSON payload preservation, rich `saves.get`, and rich sidebar/queue/tag/folder/view read surfaces.
+
+Structured filters are implemented in Cove Shell for the upstream field/comparator matrix. Keyword search, manual ordering, random ordering, pinned Saves, extension keyword scope, and non-`savedAt` query sorts remain outside the implemented slice. The base six-Save fixture still has null `raw_json`/`raw_slim` on every Save; the rich fixture is the raw-payload fixture.
 
 ## Artifact encoding
 
@@ -72,6 +77,39 @@ Unordered APIs are reported separately rather than silently treated as ordered:
 - `tags.list` has no upstream `ORDER BY` clause.
 
 For those operations the report distinguishes an order-only exact mismatch from a substantive order-insensitive mismatch. Arrays inside ordered query APIs remain order-sensitive.
+
+## Current evidence snapshot
+
+The current captured evidence is stronger than the original smoke matrix but still has explicit boundaries:
+
+- Base six-Save renderer-boundary matrix: 49 scenarios, 31 exact matches, 18 exact differences, **49/49 normalized matches and 0 normalized differences**. Every exact-only difference is the declared volatile `output.revision` field.
+- Rich frozen-fixture renderer-boundary matrix: 66 scenarios, 34 exact matches, 32 exact differences, **66/66 normalized matches and 0 normalized differences**. Every exact-only difference is the declared volatile `output.revision` field.
+- `revision` is SQLite `total_changes()` on each process's own connection. Upstream Electron can write during maintenance, while Cove opens the index read-only and normally reports `0`. This field is therefore volatile in the comparator; normalized parity is strong evidence, not a claim that the two database connections literally observe the same mutation counter.
+- The rich upstream artifact recorded 61 successful scenarios and 5 intentional error scenarios, with no dynamic-reference resolution errors. The Cove renderer artifact matches that outcome distribution after normalization.
+
+Current raw artifacts on the measurement machine:
+
+- Base upstream capture: `/data/cove-shared/bench-artifacts/oracle-lane-l1l2/upstream-oracle-proof.json`
+- Base Cove renderer capture: `/data/cove-shared/bench-artifacts/oracle-integrated/cove-oracle-renderer-final-6860dc84.json`
+- Base diff: `/data/cove-shared/bench-artifacts/oracle-integrated/oracle-diff-renderer-final-6860dc84.json`
+- Rich upstream capture: `/data/cove-shared/bench-artifacts/oracle-rich-run/upstream-oracle-rich.json`
+- Rich Cove renderer capture: `/data/cove-shared/bench-artifacts/oracle-rich-run/cove-oracle-rich-renderer-final.json`
+- Rich diff: `/data/cove-shared/bench-artifacts/oracle-rich-run/oracle-rich-diff-final.json`
+
+Two renderer-boundary behaviors were discovered only because the matrix runs through the real adapter:
+
+1. Electron's structured-clone IPC revives `Date` objects automatically; the Cove adapter must revive date-shaped wire values at the renderer boundary for folder/tag/view rows.
+2. Upstream task-shaped wire objects own an `interactive` key even when its value is `undefined`. Tauri JSON cannot transport `undefined`, so the Rust boundary omits that key. The adapter recursively restores the own key on task-shaped objects before returning data to the renderer. The typed oracle encoding treats present-undefined and absent keys as distinct, which is what exposed the drift.
+
+## Rich fixture and freeze methodology
+
+The rich fixture source is `/data/cove-shared/oracle-rich-fixture/sandbox`, with its build script and manifest beside it. It is synthetic and copied; it is not personal data. It contains 19 Saves, 6 folders, 14 folder memberships, 5 registry tags, 1 tag group, 4 saved views, 47 pipeline tasks, 3 queue generations, and 3 post relations. It covers nested folders, trashed rows, ingesting/failed/skipped rows, note-shaped rows, a blank-document-shaped row, a three-Save split-post group, nonempty tag registry data, saved views, nonempty queue-summary buckets, and nine rows with non-null raw payloads.
+
+The requested source `working-sandbox-current` was absent when the fixture was built, so the builder used `working-sandbox-proof` and fingerprinted that source byte-for-byte before and after copying. This fallback is recorded in `/data/cove-shared/oracle-rich-fixture/manifest.json` and `README.txt`.
+
+The compared input was not the live rich fixture directly. It was `/data/cove-shared/oracle-rich-frozen/sandbox`, a copy whose freeze manifest is `/data/cove-shared/oracle-rich-frozen/freeze-manifest.json`. The freeze moved 13 pending/deferred/blocked task `next_run_at` values to 2100-01-01 so upstream Electron would not execute synthetic pipeline tasks while the read-only matrix was captured. Task statuses and queue-summary buckets were preserved. Both implementations were compared against the same frozen working copy, so the comparison is fair, but this transformation must be disclosed with the result.
+
+For a preserved fixture, the upstream capture script intentionally does **not** wait for every row to become `complete`: rich fixtures deliberately contain ingesting, failed, skipped, and deleted rows. It waits for rows to become visible and then captures. Freshly seeded fixtures retain the stricter all-complete wait.
 
 ## Capture against the preserved synthetic fixture
 

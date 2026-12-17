@@ -737,11 +737,24 @@ mod tests {
 
     #[test]
     fn source_file_paths_stay_inside_the_save() {
-        let root = Path::new("/tmp/library");
-        assert_eq!(
-            source_file_path(root, "save", "file.pdf").as_deref(),
-            Some("/tmp/library/items/save.info/file.pdf")
-        );
+        if cfg!(windows) {
+            let root = Path::new(r"C:\library");
+            assert_eq!(
+                source_file_path(root, "save", "file.pdf").as_deref(),
+                Some(r"C:\library\items\save.info\file.pdf")
+            );
+        } else {
+            let root = Path::new("/tmp/library");
+            assert_eq!(
+                source_file_path(root, "save", "file.pdf").as_deref(),
+                Some("/tmp/library/items/save.info/file.pdf")
+            );
+        }
+        let root = if cfg!(windows) {
+            Path::new(r"C:\library")
+        } else {
+            Path::new("/tmp/library")
+        };
         assert_eq!(source_file_path(root, "save", "../file.pdf"), None);
         assert_eq!(source_file_path(root, "save", "../../info.json"), None);
     }

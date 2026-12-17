@@ -61,7 +61,8 @@
         "apps/ios/scripts/*.mjs",
         "crates/cove-probe/web/probe.js",
         "crates/cove-probe/web/sw.js",
-        "crates/cove-shell/src/adapter.js"
+        "crates/cove-shell/src/adapter.js",
+        "crates/cove-shell/src/oracle-renderer.js"
       ]
     }
   },

@@ -234,13 +234,11 @@ function loadScenarioMatrix(path = defaultMatrixPath()) {
 
 module.exports = {
   ARTIFACT_SCHEMA,
-  ORACLE_REF,
   ORACLE_TAG,
   containsOracleRef,
   createOracleDecoder,
   createOracleEncoder,
   decodeOracleValue,
-  defaultMatrixPath,
   encodeOracleValue,
   loadScenarioMatrix,
   resolveOracleRefs,

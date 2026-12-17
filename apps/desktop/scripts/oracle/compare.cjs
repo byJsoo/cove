@@ -551,11 +551,5 @@ if (require.main === module) {
 }
 
 module.exports = {
-  ABSENT,
-  canonical,
   compareArtifacts,
-  compareValues,
-  decodeOracleValue,
-  normalizeOutput,
-  preview,
 };

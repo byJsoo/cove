@@ -35,11 +35,13 @@ void test("oracle encoding preserves Dates and non-finite numbers as typed value
     date: new Date("2026-12-15T00:00:00.000Z"),
     infinity: Number.POSITIVE_INFINITY,
     nan: Number.NaN,
+    invalidDate: new Date(Number.NaN),
   });
   assert.equal(Object.prototype.toString.call(decoded.date), "[object Date]");
   assert.equal(decoded.date.toISOString(), "2026-12-15T00:00:00.000Z");
   assert.equal(decoded.infinity, Number.POSITIVE_INFINITY);
   assert.ok(Number.isNaN(decoded.nan));
+  assert.ok(Number.isNaN(decoded.invalidDate.getTime()));
 });
 
 void test("encoder factory is self-contained for renderer evaluation", () => {

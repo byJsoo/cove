@@ -1,8 +1,8 @@
 # Upstream/Cove oracle response diff
 
-**Status date:** 2026-12-17  
-**Scope:** read-only `window.pond.query` responses on a synthetic Pond Library  
-**Artifacts:** write raw captures and diff reports only under `/data/cove-shared/bench-artifacts/`; do not commit them.
+- **Status date:** 2026-12-17
+- **Scope:** read-only `window.pond.query` responses on a synthetic Pond Library
+- **Artifacts:** write raw captures and diff reports only under `/data/cove-shared/bench-artifacts/`; do not commit them.
 
 This harness compares the upstream Electron implementation with Cove Shell's Rust data plane scenario by scenario. It is designed to make response drift precise before any performance measurement is interpreted.
 
@@ -31,6 +31,8 @@ Scenario IDs are stable and shared by both implementations. Most inputs are stat
 ```
 
 Each implementation resolves references against **its own prior successful outputs**. In particular, page-two cursor scenarios feed each implementation's own cursor into that implementation's page-two call. The artifact records both the input template and the actual resolved input, so this behavior is visible rather than hidden.
+
+Absent inputs remain absent in the artifact envelope. Cove's internal query entry point receives `{}` for them because upstream's shared `QueryParamsSchema` catches absent or otherwise unparsable top-level input to `{}` before any wrapped handler runs; this is an explicit upstream coercion, not a hidden comparator normalization.
 
 The matrix currently covers:
 

@@ -1,4 +1,5 @@
 pub mod filters;
+pub mod keyword;
 
 use rusqlite::{Connection, OptionalExtension, Row, params_from_iter, types::Value as SqlValue};
 use serde_json::{Map, Value, json};
@@ -804,6 +805,215 @@ fn query_page_or_ids(
     }))
 }
 
+fn truthy_flag(value: Option<&Value>) -> bool {
+    match value {
+        Some(Value::Bool(value)) => *value,
+        Some(Value::Number(value)) => value.as_f64().is_some_and(|value| value != 0.0),
+        Some(Value::String(value)) => !value.is_empty(),
+        Some(Value::Array(_)) | Some(Value::Object(_)) => true,
+        Some(Value::Null) | None => false,
+    }
+}
+
+fn optional_number(input: &Value, key: &str) -> Option<f64> {
+    match input.get(key) {
+        Some(Value::Number(value)) => value.as_f64(),
+        Some(Value::String(value)) => {
+            let trimmed = value.trim();
+            if trimmed.is_empty() {
+                Some(0.0)
+            } else {
+                trimmed.parse::<f64>().ok()
+            }
+        }
+        Some(Value::Bool(value)) => Some(if *value { 1.0 } else { 0.0 }),
+        _ => None,
+    }
+}
+
+fn valid_nonempty_query(input: &Value) -> Option<&Value> {
+    let query = input.get("query")?;
+    if !filters::valid_group_shape(query) {
+        return None;
+    }
+    let rules = query.get("rules")?.as_array()?;
+    if rules.is_empty() { None } else { Some(query) }
+}
+
+fn library_sort_expression(sort_key: &str) -> &'static str {
+    match sort_key {
+        // librarySortColumn("random") uses the default "pond" seed when called
+        // by saves.query; the operation has no randomSeed input.
+        "random" => "pond_order_key(id, 'pond')",
+        // saves.query cannot supply a manual order key. A fresh upstream
+        // process has no rank map for the empty key, so every rank is NULL.
+        "manual" => "NULL",
+        "createdAt" => "created_at",
+        "deletedAt" => "deleted_at",
+        "editedAt" => "coalesce(edited_at, created_at)",
+        "publishedAt" => "published_at",
+        "title" => "lower(coalesce(title, ''))",
+        "tagName" => "(select lower(value) from json_each(tags) order by lower(value) limit 1)",
+        "tagCount" => "json_array_length(tags)",
+        "duration" => {
+            "coalesce(
+            cast(json_extract(raw_json, '$.capture.duration') as real),
+            (
+              select cast(json_extract(value, '$.durationSec') as real)
+              from json_each(json_extract(raw_json, '$.capture.media'))
+              where cast(json_extract(value, '$.durationSec') as real) > 0
+              limit 1
+            ),
+            cast(json_extract(raw_json, '$.ytdlp.duration') as real),
+            cast(json_extract(raw_json, '$.youtube.durationSec') as real),
+            cast(json_extract(raw_json, '$.youtube.ytdlp.duration') as real),
+            cast(json_extract(raw_json, '$.tiktok.durationSec') as real),
+            cast(json_extract(raw_json, '$.tiktok.ytdlp.duration') as real),
+            cast(json_extract(raw_json, '$.twitter.ytdlp.duration') as real),
+            cast(json_extract(raw_json, '$.twitter.media[0].durationSec') as real),
+            cast(json_extract(raw_json, '$.instagram.ytdlp.duration') as real),
+            cast(json_extract(raw_json, '$.instagram.media[0].durationSec') as real),
+            cast(json_extract(raw_json, '$.pinterest.ytdlp.duration') as real),
+            cast(json_extract(raw_json, '$.arena.ytdlp.duration') as real),
+            cast(json_extract(raw_json, '$.cosmos.ytdlp.duration') as real)
+          )"
+        }
+        "fileSize" => "file_size",
+        "rating" => "rating",
+        "fileCount" => "json_array_length(files)",
+        "width" => "width",
+        "height" => "height",
+        "dimensions" => "cast(width as real) * height",
+        "aspectRatio" => "cast(width as real) / nullif(height, 0)",
+        "creator" => "lower(coalesce(author, ''))",
+        "source" => "lower(source)",
+        "type" => "lower(coalesce(media_type, ''))",
+        "post" => {
+            "printf('%06d %013d', coalesce(json_extract(raw_slim, '$.split.media[0]'), 999999), 9999999999999 - saved_at)"
+        }
+        _ => "saved_at",
+    }
+}
+
+pub fn saves_list(conn: &Connection, input: &Value) -> DbResult<Value> {
+    let limit = optional_number(input, "limit").map(|limit| {
+        if limit.is_finite() {
+            limit.min(100_000.0) as i64
+        } else {
+            100_000
+        }
+    });
+    let mut rows = query_save_rows(conn, "", "ORDER BY saved_at DESC", limit, Vec::new())?;
+    attach_tasks(conn, &mut rows)?;
+    Ok(Value::Array(rows))
+}
+
+pub fn saves_query(conn: &Connection, input: &Value) -> DbResult<Value> {
+    let Some(query) = valid_nonempty_query(input) else {
+        return Ok(json!({ "ids": [] }));
+    };
+    let mut clauses = vec![if truthy_flag(input.get("deletedOnly")) {
+        "deleted_at IS NOT NULL".to_string()
+    } else {
+        "deleted_at IS NULL".to_string()
+    }];
+    let mut params = Vec::new();
+    if let Some((clause, mut bound)) = filters::build_where(conn, query)? {
+        clauses.push(clause);
+        params.append(&mut bound);
+    }
+    let sort_key = input
+        .get("sortKey")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let sort_expr = library_sort_expression(sort_key);
+    let direction = if input.get("sortDir").and_then(Value::as_str) == Some("asc") {
+        "ASC"
+    } else {
+        "DESC"
+    };
+    let limit = optional_number(input, "limit").map(|limit| {
+        if limit.is_finite() {
+            limit.clamp(1.0, 100_000.0) as i64
+        } else {
+            100_000
+        }
+    });
+    let mut sql = format!(
+        "SELECT id FROM saves WHERE {} ORDER BY ({sort_expr} IS NULL) ASC, {sort_expr} {direction}, id DESC",
+        clauses.join(" AND ")
+    );
+    if let Some(limit) = limit {
+        sql.push_str(&format!(" LIMIT {limit}"));
+    }
+    let mut statement = conn.prepare(&sql).map_err(db_error)?;
+    let rows = statement
+        .query_map(params_from_iter(params.iter()), |row| {
+            row.get::<usize, String>(0)
+        })
+        .map_err(db_error)?;
+    let mut ids = Vec::new();
+    for row in rows {
+        ids.push(json!(row.map_err(db_error)?));
+    }
+    Ok(json!({ "ids": ids }))
+}
+
+pub fn saves_search_fts(conn: &Connection, input: &Value) -> DbResult<Value> {
+    let q = input
+        .get("q")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .trim();
+    if q.is_empty() {
+        return Ok(json!({ "ids": [], "scores": {} }));
+    }
+    let limit = input
+        .get("limit")
+        .and_then(Value::as_f64)
+        .filter(|value| value.is_finite() && *value != 0.0)
+        .unwrap_or(10_000.0)
+        .clamp(1.0, 10_000.0) as i64;
+    let mode = match input.get("mode").and_then(Value::as_str) {
+        Some("any") => "any",
+        _ => "all",
+    };
+    let deleted_only = input.get("deletedOnly").is_some_and(|value| match value {
+        Value::Bool(value) => *value,
+        Value::Number(value) => value.as_f64().is_some_and(|value| value != 0.0),
+        Value::String(value) => !value.is_empty(),
+        Value::Array(_) | Value::Object(_) => true,
+        Value::Null => false,
+    });
+    let keyword = keyword::compile_keyword_where(q, mode, None)?
+        .expect("nonempty trimmed input produces a keyword predicate");
+    let deleted_sql = if deleted_only {
+        "deleted_at IS NOT NULL"
+    } else {
+        "deleted_at IS NULL"
+    };
+    let sql = format!(
+        "SELECT id FROM saves WHERE {deleted_sql} AND {} ORDER BY saved_at DESC, id DESC LIMIT ?",
+        keyword.text
+    );
+    let mut params = keyword.params;
+    params.push(SqlValue::Integer(limit));
+    let mut statement = conn.prepare(&sql).map_err(db_error)?;
+    let rows = statement
+        .query_map(params_from_iter(params.iter()), |row| {
+            row.get::<usize, String>(0)
+        })
+        .map_err(db_error)?;
+    let mut ids = Vec::new();
+    let mut scores = Map::new();
+    for row in rows {
+        let id = row.map_err(db_error)?;
+        scores.insert(id.clone(), json!(1));
+        ids.push(json!(id));
+    }
+    Ok(json!({ "ids": ids, "scores": Value::Object(scores) }))
+}
+
 pub fn saves_get_many(conn: &Connection, input: &Value) -> DbResult<Value> {
     let ids = input_array(input, "ids")
         .into_iter()
@@ -905,6 +1115,112 @@ pub fn queue_summary(conn: &Connection) -> DbResult<Value> {
         },
     )
     .map_err(db_error)
+}
+
+pub fn saves_mentioned_by(conn: &Connection, input: &Value) -> DbResult<Value> {
+    let id = input.get("id").and_then(Value::as_str).unwrap_or_default();
+    let mut statement = conn
+        .prepare(
+            "SELECT r.save_id
+             FROM save_relations r
+             JOIN saves t ON t.id = r.save_id
+             WHERE r.kind = 'mention'
+               AND r.target = ?
+               AND t.deleted_at IS NULL
+             ORDER BY t.saved_at DESC, t.id DESC
+             LIMIT 200",
+        )
+        .map_err(db_error)?;
+    let rows = statement
+        .query_map([id], |row| row.get::<usize, String>(0))
+        .map_err(db_error)?;
+    let mut ids = Vec::new();
+    for row in rows {
+        let id = row.map_err(db_error)?;
+        // walkRelations seeds its visited set with the requested Save, so a
+        // self-mention is not returned even if a bad relation row creates one.
+        if id != input.get("id").and_then(Value::as_str).unwrap_or_default() {
+            ids.push(json!(id));
+        }
+    }
+    Ok(json!({ "ids": ids }))
+}
+
+pub fn split_posts(conn: &Connection) -> DbResult<Value> {
+    let sql = "SELECT saves.id, saves.source, r.target, saves.title, saves.saved_at
+      FROM save_relations r JOIN saves ON saves.id = r.save_id
+      WHERE r.kind = 'post'
+        AND saves.deleted_at IS NULL
+        AND saves.status = 'complete'
+      ORDER BY r.target,
+        printf('%06d %013d', coalesce(json_extract(saves.raw_slim, '$.split.media[0]'), 999999), 9999999999999 - saves.saved_at),
+        saves.id DESC";
+    let mut statement = conn.prepare(sql).map_err(db_error)?;
+    let rows = statement
+        .query_map([], |row| {
+            Ok((
+                row.get::<usize, String>(0)?,
+                row.get::<usize, String>(1)?,
+                row.get::<usize, String>(2)?,
+                row.get::<usize, Option<String>>(3)?,
+                row.get::<usize, i64>(4)?,
+            ))
+        })
+        .map_err(db_error)?;
+    struct Post {
+        key: String,
+        source: String,
+        title: Option<String>,
+        save_ids: Vec<String>,
+        saved_at: i64,
+    }
+    let mut posts = Vec::<Post>::new();
+    let mut positions = HashMap::<String, usize>::new();
+    for row in rows {
+        let (id, source, key, title, saved_at) = row.map_err(db_error)?;
+        let index = match positions.get(&key) {
+            Some(index) => *index,
+            None => {
+                let index = posts.len();
+                positions.insert(key.clone(), index);
+                posts.push(Post {
+                    key: key.clone(),
+                    source,
+                    title: title.clone(),
+                    save_ids: Vec::new(),
+                    saved_at,
+                });
+                index
+            }
+        };
+        let post = &mut posts[index];
+        post.save_ids.push(id);
+        if post.title.is_none() {
+            post.title = title;
+        }
+        post.saved_at = post.saved_at.max(saved_at);
+    }
+    posts.retain(|post| post.save_ids.len() > 1);
+    posts.sort_by(|left, right| {
+        right
+            .saved_at
+            .cmp(&left.saved_at)
+            .then_with(|| left.key.cmp(&right.key))
+    });
+    Ok(Value::Array(
+        posts
+            .into_iter()
+            .map(|post| {
+                json!({
+                    "key": post.key,
+                    "source": post.source,
+                    "title": post.title,
+                    "saveIds": post.save_ids,
+                    "savedAt": post.saved_at,
+                })
+            })
+            .collect(),
+    ))
 }
 
 const LIVE_SAVE_WHERE: &str = "saves.deleted_at IS NULL AND saves.status = 'complete'";
@@ -1047,6 +1363,220 @@ fn sidebar_counts_at(conn: &Connection, input: &Value, now: i64) -> DbResult<Val
     Ok(output)
 }
 
+fn string_list_input(input: &Value, key: &str) -> Vec<String> {
+    input
+        .get(key)
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .map(|item| match item {
+                    Value::String(value) => value.clone(),
+                    Value::Number(value) => value.to_string(),
+                    Value::Bool(value) => value.to_string(),
+                    Value::Null => "null".to_string(),
+                    Value::Array(_) | Value::Object(_) => String::new(),
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn encoded_json_array(values: &[String]) -> DbResult<String> {
+    serde_json::to_string(values).map_err(db_error)
+}
+
+pub fn folder_downloading_count(conn: &Connection, input: &Value) -> DbResult<Value> {
+    let folder_ids = string_list_input(input, "folderIds");
+    if folder_ids.is_empty() {
+        return Ok(json!({ "count": 0 }));
+    }
+    let encoded = encoded_json_array(&folder_ids)?;
+    let count = conn
+        .query_row(
+            "SELECT COUNT(DISTINCT save_folders.save_id)
+             FROM save_folders
+             INNER JOIN saves ON saves.id = save_folders.save_id
+             WHERE save_folders.folder_id IN (SELECT value FROM json_each(?))
+               AND saves.deleted_at IS NULL
+               AND saves.status = 'ingesting'",
+            [encoded],
+            |row| row.get::<usize, i64>(0),
+        )
+        .map_err(db_error)?;
+    Ok(json!({ "count": count }))
+}
+
+fn query_folder_previews(conn: &Connection, folder_ids: &[String], limit: i64) -> DbResult<Value> {
+    if folder_ids.is_empty() {
+        return Ok(json!({}));
+    }
+    let encoded = encoded_json_array(folder_ids)?;
+    let sql = "WITH RECURSIVE folder_tree(root_id, folder_id) AS (
+          SELECT id, id FROM folders WHERE id IN (SELECT value FROM json_each(?))
+          UNION ALL
+          SELECT folder_tree.root_id, folders.id
+          FROM folder_tree
+          JOIN folders ON folders.parent_id = folder_tree.folder_id
+        ),
+        candidates(root_id, save_id, saved_at) AS (
+          SELECT folder_tree.root_id, saves.id, saves.saved_at
+          FROM folder_tree
+          JOIN save_folders ON save_folders.folder_id = folder_tree.folder_id
+          JOIN saves ON saves.id = save_folders.save_id
+          WHERE saves.deleted_at IS NULL
+            AND saves.status = 'complete'
+          GROUP BY folder_tree.root_id, saves.id, saves.saved_at
+        ),
+        ranked(root_id, save_id, rank) AS (
+          SELECT root_id, save_id, row_number() OVER (
+            PARTITION BY root_id ORDER BY saved_at DESC, save_id DESC
+          )
+          FROM candidates
+        )
+        SELECT root_id, save_id
+        FROM ranked
+        WHERE rank <= ?
+        ORDER BY root_id, rank";
+    let mut statement = conn.prepare(sql).map_err(db_error)?;
+    let rows = statement
+        .query_map(rusqlite::params![encoded, limit], |row| {
+            Ok((row.get::<usize, String>(0)?, row.get::<usize, String>(1)?))
+        })
+        .map_err(db_error)?;
+    let mut previews = Map::new();
+    for row in rows {
+        let (root_id, save_id) = row.map_err(db_error)?;
+        previews
+            .entry(root_id)
+            .or_insert_with(|| Value::Array(Vec::new()))
+            .as_array_mut()
+            .expect("preview array")
+            .push(json!(save_id));
+    }
+    Ok(Value::Object(previews))
+}
+
+pub fn folder_previews(conn: &Connection, input: &Value) -> DbResult<Value> {
+    let folder_ids = string_list_input(input, "folderIds");
+    let limit = input
+        .get("limit")
+        .and_then(Value::as_i64)
+        .filter(|limit| (1..=8).contains(limit))
+        .unwrap_or(4);
+    query_folder_previews(conn, &folder_ids, limit)
+}
+
+fn direct_folder_counts(
+    conn: &Connection,
+    folder_ids: &[String],
+    status: &str,
+) -> DbResult<HashMap<String, i64>> {
+    let encoded = encoded_json_array(folder_ids)?;
+    let mut statement = conn
+        .prepare(
+            "SELECT save_folders.folder_id, COUNT(save_folders.save_id)
+             FROM save_folders
+             INNER JOIN saves ON saves.id = save_folders.save_id
+             WHERE save_folders.folder_id IN (SELECT value FROM json_each(?))
+               AND saves.deleted_at IS NULL
+               AND saves.status = ?
+             GROUP BY save_folders.folder_id",
+        )
+        .map_err(db_error)?;
+    let rows = statement
+        .query_map(rusqlite::params![encoded, status], |row| {
+            Ok((row.get::<usize, String>(0)?, row.get::<usize, i64>(1)?))
+        })
+        .map_err(db_error)?;
+    let mut out = HashMap::new();
+    for row in rows {
+        let (id, count) = row.map_err(db_error)?;
+        out.insert(id, count);
+    }
+    Ok(out)
+}
+
+pub fn folder_summaries(conn: &Connection, input: &Value) -> DbResult<Value> {
+    let parent_id = input
+        .get("parentId")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let mut statement = conn
+        .prepare("SELECT id FROM folders WHERE parent_id = ? ORDER BY sort_order ASC, name ASC")
+        .map_err(db_error)?;
+    let rows = statement
+        .query_map([parent_id], |row| row.get::<usize, String>(0))
+        .map_err(db_error)?;
+    let mut ids = Vec::new();
+    for row in rows {
+        ids.push(row.map_err(db_error)?);
+    }
+    if ids.is_empty() {
+        return Ok(json!([]));
+    }
+    let save_counts = direct_folder_counts(conn, &ids, "complete")?;
+    let downloading_counts = direct_folder_counts(conn, &ids, "ingesting")?;
+    let encoded = encoded_json_array(&ids)?;
+    let mut statement = conn
+        .prepare(
+            "SELECT parent_id, COUNT(id) FROM folders
+             WHERE parent_id IN (SELECT value FROM json_each(?))
+             GROUP BY parent_id",
+        )
+        .map_err(db_error)?;
+    let rows = statement
+        .query_map([encoded], |row| {
+            Ok((row.get::<usize, String>(0)?, row.get::<usize, i64>(1)?))
+        })
+        .map_err(db_error)?;
+    let mut child_counts = HashMap::new();
+    for row in rows {
+        let (id, count) = row.map_err(db_error)?;
+        child_counts.insert(id, count);
+    }
+    let previews = query_folder_previews(conn, &ids, 4)?;
+    let mut out = Vec::new();
+    for id in ids {
+        out.push(json!({
+            "id": id,
+            "directSaveCount": save_counts.get(&id).copied().unwrap_or(0),
+            "downloadingCount": downloading_counts.get(&id).copied().unwrap_or(0),
+            "childFolderCount": child_counts.get(&id).copied().unwrap_or(0),
+            "previewSaveIds": previews.get(&id).cloned().unwrap_or_else(|| json!([])),
+        }));
+    }
+    Ok(Value::Array(out))
+}
+
+pub fn folder_metadata_get(conn: &Connection, input: &Value) -> DbResult<Value> {
+    let folder_id = input
+        .get("folderId")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let row = conn
+        .query_row(
+            "SELECT description, external_link FROM folder_metadata WHERE folder_id = ?",
+            [folder_id],
+            |row| {
+                Ok(json!({
+                    "folderId": folder_id,
+                    "description": row.get::<usize, Option<String>>(0)?,
+                    "externalLink": row.get::<usize, Option<String>>(1)?,
+                }))
+            },
+        )
+        .optional()
+        .map_err(db_error)?;
+    Ok(row.unwrap_or_else(|| {
+        json!({
+            "folderId": folder_id,
+            "description": Value::Null,
+            "externalLink": Value::Null,
+        })
+    }))
+}
+
 pub fn list_folders(conn: &Connection) -> DbResult<Value> {
     let mut statement = conn
         .prepare("SELECT id, parent_id, name, color, sort_order, created_at FROM folders ORDER BY sort_order ASC, name ASC")
@@ -1087,6 +1617,74 @@ pub fn folder_memberships(conn: &Connection) -> DbResult<Value> {
         out.push(row.map_err(db_error)?);
     }
     Ok(Value::Array(out))
+}
+
+pub fn list_tag_groups(conn: &Connection) -> DbResult<Value> {
+    let mut statement = conn
+        .prepare("SELECT id, name, description, color, sort_order, collapsed, created_at FROM tag_groups ORDER BY sort_order ASC, name ASC")
+        .map_err(db_error)?;
+    let rows = statement
+        .query_map([], |row| {
+            Ok(json!({
+                "id": row.get::<usize, String>(0)?,
+                "name": row.get::<usize, String>(1)?,
+                "description": row.get::<usize, Option<String>>(2)?,
+                "color": row.get::<usize, Option<String>>(3)?,
+                "sortOrder": row.get::<usize, i64>(4)?,
+                "collapsed": row.get::<usize, i64>(5)? != 0,
+                "createdAt": row.get::<usize, i64>(6)?,
+            }))
+        })
+        .map_err(db_error)?;
+    let mut groups = Vec::new();
+    for row in rows {
+        groups.push(row.map_err(db_error)?);
+    }
+    if groups.is_empty() {
+        return Ok(Value::Array(groups));
+    }
+    let mut members = HashMap::<String, (Vec<Value>, Vec<Value>)>::new();
+    for group in &groups {
+        if let Some(id) = group.get("id").and_then(Value::as_str) {
+            members.insert(id.to_string(), (Vec::new(), Vec::new()));
+        }
+    }
+    let mut statement = conn
+        .prepare(
+            "SELECT tag_group_members.group_id, tag_group_members.tag_id, tags.name
+             FROM tag_group_members
+             INNER JOIN tags ON tags.id = tag_group_members.tag_id
+             ORDER BY tag_group_members.sort_order ASC, tags.name ASC",
+        )
+        .map_err(db_error)?;
+    let rows = statement
+        .query_map([], |row| {
+            Ok((
+                row.get::<usize, String>(0)?,
+                row.get::<usize, String>(1)?,
+                row.get::<usize, String>(2)?,
+            ))
+        })
+        .map_err(db_error)?;
+    for row in rows {
+        let (group_id, tag_id, tag_name) = row.map_err(db_error)?;
+        if let Some((ids, names)) = members.get_mut(&group_id) {
+            ids.push(json!(tag_id));
+            names.push(json!(tag_name));
+        }
+    }
+    for group in &mut groups {
+        let Some(id) = group.get("id").and_then(Value::as_str) else {
+            continue;
+        };
+        let Some((ids, names)) = members.get(id) else {
+            continue;
+        };
+        let object = group.as_object_mut().expect("group object");
+        object.insert("tagIds".to_string(), Value::Array(ids.clone()));
+        object.insert("tagNames".to_string(), Value::Array(names.clone()));
+    }
+    Ok(Value::Array(groups))
 }
 
 pub fn list_tags(conn: &Connection) -> DbResult<Value> {
@@ -1174,8 +1772,14 @@ mod tests {
             "CREATE TABLE saves ({save_columns});
              CREATE TABLE tasks (save_id TEXT, {task_columns}, payload TEXT);
              CREATE TABLE folders (id TEXT PRIMARY KEY, parent_id TEXT, name TEXT, color TEXT, sort_order INTEGER, created_at INTEGER);
+             CREATE TABLE folder_metadata (folder_id TEXT PRIMARY KEY, description TEXT, external_link TEXT);
              CREATE TABLE save_folders (save_id TEXT, folder_id TEXT);
-             CREATE TABLE save_relations (kind TEXT, save_id TEXT, target TEXT, detail TEXT);"
+             CREATE TABLE save_relations (kind TEXT, save_id TEXT, target TEXT, detail TEXT);
+             CREATE TABLE tags (id TEXT PRIMARY KEY, name TEXT, description TEXT, starred INTEGER, archived INTEGER, last_used_at INTEGER, usage_count INTEGER, created_at INTEGER);
+             CREATE TABLE tag_groups (id TEXT PRIMARY KEY, name TEXT, description TEXT, color TEXT, sort_order INTEGER, collapsed INTEGER, created_at INTEGER);
+             CREATE TABLE tag_group_members (tag_id TEXT, group_id TEXT, sort_order INTEGER);
+             CREATE VIRTUAL TABLE saves_fts USING fts5(id UNINDEXED, title, description, author, tag_names, caption, ocr_text, transcript, notes, url, document_text);
+             CREATE VIRTUAL TABLE excerpts_fts USING fts5(id UNINDEXED, source_id UNINDEXED, body, comments);"
         ))
         .unwrap();
     }
@@ -1716,6 +2320,363 @@ mod tests {
         )
         .unwrap();
         assert_eq!(after_tie["ids"], json!(["tie-a", "active-new"]));
+    }
+
+    #[test]
+    fn search_fts_matches_scopes_excerpts_folders_and_deleted_state() {
+        let conn = Connection::open_in_memory().unwrap();
+        create_wire_tables(&conn);
+        insert_save(&conn, "cat", 300, "complete", None);
+        insert_save(&conn, "excerpt", 200, "complete", None);
+        insert_save(&conn, "deleted-cat", 100, "complete", Some(50));
+        for (id, title, notes) in [
+            ("cat", "Suspiria lighting", ""),
+            ("excerpt", "Plain", ""),
+            ("deleted-cat", "Suspiria deleted", ""),
+        ] {
+            let rowid = conn
+                .query_row("SELECT rowid FROM saves WHERE id = ?", [id], |row| {
+                    row.get::<usize, i64>(0)
+                })
+                .unwrap();
+            conn.execute(
+                "INSERT INTO saves_fts(rowid, id, title, notes) VALUES (?, ?, ?, ?)",
+                rusqlite::params![rowid, id, title, notes],
+            )
+            .unwrap();
+        }
+        conn.execute(
+            "INSERT INTO excerpts_fts(id, source_id, body, comments) VALUES ('e1', 'excerpt', 'Suspiria passage', '')",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO folders(id, name, sort_order, created_at) VALUES ('folder', 'Reference Images', 0, 0)",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO save_folders(save_id, folder_id) VALUES ('excerpt', 'folder')",
+            [],
+        )
+        .unwrap();
+
+        let result = saves_search_fts(&conn, &json!({ "q": "suspiria" })).unwrap();
+        assert_eq!(
+            result.get("ids").and_then(Value::as_array),
+            Some(&vec![json!("cat"), json!("excerpt")])
+        );
+        assert_eq!(
+            result.pointer("/scores/cat").and_then(Value::as_i64),
+            Some(1)
+        );
+
+        let deleted =
+            saves_search_fts(&conn, &json!({ "q": "suspiria", "deletedOnly": true })).unwrap();
+        assert_eq!(
+            deleted.get("ids").and_then(Value::as_array),
+            Some(&vec![json!("deleted-cat")])
+        );
+
+        let title = saves_search_fts(&conn, &json!({ "q": "title:suspiria" })).unwrap();
+        assert_eq!(
+            title.get("ids").and_then(Value::as_array),
+            Some(&vec![json!("cat")])
+        );
+
+        let folder = saves_search_fts(&conn, &json!({ "q": "folder:reference" })).unwrap();
+        assert_eq!(
+            folder.get("ids").and_then(Value::as_array),
+            Some(&vec![json!("excerpt")])
+        );
+    }
+
+    #[test]
+    fn list_and_legacy_query_cover_limits_filters_sorts_and_trash() {
+        let conn = Connection::open_in_memory().unwrap();
+        create_wire_tables(&conn);
+        filters::register_functions(&conn).unwrap();
+        insert_save(&conn, "alpha", 100, "complete", None);
+        insert_save(&conn, "beta", 200, "complete", None);
+        insert_save(&conn, "gamma", 300, "ingesting", None);
+        insert_save(&conn, "trash", 400, "complete", Some(50));
+        for (id, title) in [
+            ("alpha", "Zulu"),
+            ("beta", "Alpha"),
+            ("gamma", "Middle"),
+            ("trash", "Trash"),
+        ] {
+            conn.execute("UPDATE saves SET title = ? WHERE id = ?", [title, id])
+                .unwrap();
+        }
+
+        let listed = saves_list(&conn, &json!({ "limit": 2 })).unwrap();
+        let rows = listed.as_array().unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].get("id").and_then(Value::as_str), Some("trash"));
+        assert_eq!(rows[1].get("id").and_then(Value::as_str), Some("gamma"));
+
+        let empty = saves_query(
+            &conn,
+            &json!({ "query": { "combinator": "and", "rules": [] } }),
+        )
+        .unwrap();
+        assert_eq!(empty.get("ids").and_then(Value::as_array), Some(&vec![]));
+        let invalid = saves_query(&conn, &json!({ "query": { "not": "yes" } })).unwrap();
+        assert_eq!(invalid.get("ids").and_then(Value::as_array), Some(&vec![]));
+
+        let query = json!({
+            "query": {
+                "combinator": "and",
+                "rules": [{ "field": "source", "operator": "eq", "value": "local" }]
+            },
+            "sortKey": "title",
+            "sortDir": "asc",
+            "limit": 2
+        });
+        let result = saves_query(&conn, &query).unwrap();
+        assert_eq!(
+            result.get("ids").and_then(Value::as_array),
+            Some(&vec![json!("beta"), json!("gamma")])
+        );
+
+        let trashed = saves_query(
+            &conn,
+            &json!({
+                "query": {
+                    "combinator": "and",
+                    "rules": [{ "field": "source", "operator": "eq", "value": "local" }]
+                },
+                "deletedOnly": true
+            }),
+        )
+        .unwrap();
+        assert_eq!(
+            trashed.get("ids").and_then(Value::as_array),
+            Some(&vec![json!("trash")])
+        );
+
+        let random = saves_query(
+            &conn,
+            &json!({
+                "query": {
+                    "combinator": "and",
+                    "rules": [{ "field": "source", "operator": "eq", "value": "local" }]
+                },
+                "sortKey": "random"
+            }),
+        )
+        .unwrap();
+        assert_eq!(
+            random.get("ids").and_then(Value::as_array).map(Vec::len),
+            Some(3)
+        );
+    }
+
+    #[test]
+    fn split_posts_group_live_members_in_post_order() {
+        let conn = Connection::open_in_memory().unwrap();
+        create_wire_tables(&conn);
+        insert_save(&conn, "first", 100, "complete", None);
+        insert_save(&conn, "second", 200, "complete", None);
+        insert_save(&conn, "incomplete", 300, "ingesting", None);
+        insert_save(&conn, "deleted", 400, "complete", Some(50));
+        insert_save(&conn, "single", 500, "complete", None);
+        conn.execute(
+            "UPDATE saves SET title = 'Gallery title' WHERE id = 'second'",
+            [],
+        )
+        .unwrap();
+        for (save_id, target) in [
+            ("first", "instagram:post"),
+            ("second", "instagram:post"),
+            ("incomplete", "instagram:post"),
+            ("deleted", "instagram:post"),
+            ("single", "instagram:single"),
+        ] {
+            conn.execute(
+                "INSERT INTO save_relations(kind, save_id, target) VALUES ('post', ?, ?)",
+                [save_id, target],
+            )
+            .unwrap();
+        }
+        let result = split_posts(&conn).unwrap();
+        assert_eq!(
+            result,
+            json!([{
+                "key": "instagram:post",
+                "source": "local",
+                "title": "Gallery title",
+                "saveIds": ["second", "first"],
+                "savedAt": 200
+            }])
+        );
+    }
+
+    #[test]
+    fn folder_metadata_and_tag_groups_match_wire_shapes() {
+        let conn = Connection::open_in_memory().unwrap();
+        create_wire_tables(&conn);
+        conn.execute(
+            "INSERT INTO folders(id, name, sort_order, created_at) VALUES ('folder', 'Folder', 0, 10)",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO folder_metadata(folder_id, description, external_link) VALUES ('folder', 'Description', 'https://example.com')",
+            [],
+        )
+        .unwrap();
+        assert_eq!(
+            folder_metadata_get(&conn, &json!({ "folderId": "folder" })).unwrap(),
+            json!({
+                "folderId": "folder",
+                "description": "Description",
+                "externalLink": "https://example.com"
+            })
+        );
+        assert_eq!(
+            folder_metadata_get(&conn, &json!({ "folderId": "missing" })).unwrap(),
+            json!({
+                "folderId": "missing",
+                "description": Value::Null,
+                "externalLink": Value::Null
+            })
+        );
+
+        conn.execute(
+            "INSERT INTO tag_groups(id, name, description, color, sort_order, collapsed, created_at) VALUES
+             ('group-b', 'Beta', NULL, '#fff', 2, 0, 20),
+             ('group-a', 'Alpha', 'Description', NULL, 1, 1, 10)",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO tags(id, name, starred, archived, usage_count, created_at) VALUES
+             ('tag-b', 'beta', 0, 0, 0, 20),
+             ('tag-a', 'alpha', 0, 0, 0, 10)",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO tag_group_members(tag_id, group_id, sort_order) VALUES
+             ('tag-b', 'group-a', 2),
+             ('tag-a', 'group-a', 1),
+             ('tag-b', 'group-b', 1)",
+            [],
+        )
+        .unwrap();
+        let groups = list_tag_groups(&conn).unwrap();
+        assert_eq!(
+            groups,
+            json!([
+                {
+                    "id": "group-a",
+                    "name": "Alpha",
+                    "description": "Description",
+                    "color": Value::Null,
+                    "sortOrder": 1,
+                    "collapsed": true,
+                    "createdAt": 10,
+                    "tagIds": ["tag-a", "tag-b"],
+                    "tagNames": ["alpha", "beta"]
+                },
+                {
+                    "id": "group-b",
+                    "name": "Beta",
+                    "description": Value::Null,
+                    "color": "#fff",
+                    "sortOrder": 2,
+                    "collapsed": false,
+                    "createdAt": 20,
+                    "tagIds": ["tag-b"],
+                    "tagNames": ["beta"]
+                }
+            ])
+        );
+    }
+
+    #[test]
+    fn folder_summaries_previews_and_downloading_use_recursive_live_scopes() {
+        let conn = Connection::open_in_memory().unwrap();
+        create_wire_tables(&conn);
+        for (id, parent, name, sort) in [
+            ("root", None, "Root", 0),
+            ("child-b", Some("root"), "Beta", 2),
+            ("child-a", Some("root"), "Alpha", 1),
+            ("grand", Some("child-a"), "Grand", 1),
+        ] {
+            conn.execute(
+                "INSERT INTO folders(id, parent_id, name, sort_order, created_at) VALUES (?, ?, ?, ?, 0)",
+                rusqlite::params![id, parent, name, sort],
+            )
+            .unwrap();
+        }
+        insert_save(&conn, "direct-new", 300, "complete", None);
+        insert_save(&conn, "nested-old", 100, "complete", None);
+        insert_save(&conn, "direct-ingesting", 400, "ingesting", None);
+        insert_save(&conn, "direct-deleted", 500, "complete", Some(50));
+        for (save_id, folder_id) in [
+            ("direct-new", "child-a"),
+            ("nested-old", "grand"),
+            ("direct-ingesting", "child-a"),
+            ("direct-deleted", "child-a"),
+        ] {
+            conn.execute(
+                "INSERT INTO save_folders(save_id, folder_id) VALUES (?, ?)",
+                [save_id, folder_id],
+            )
+            .unwrap();
+        }
+
+        assert_eq!(
+            folder_downloading_count(&conn, &json!({ "folderIds": ["child-a"] })).unwrap(),
+            json!({ "count": 1 })
+        );
+        assert_eq!(
+            folder_previews(&conn, &json!({ "folderIds": ["child-a"], "limit": 1 })).unwrap(),
+            json!({ "child-a": ["direct-new"] })
+        );
+        assert_eq!(
+            folder_summaries(&conn, &json!({ "parentId": "root" })).unwrap(),
+            json!([
+                {
+                    "id": "child-a",
+                    "directSaveCount": 1,
+                    "downloadingCount": 1,
+                    "childFolderCount": 1,
+                    "previewSaveIds": ["direct-new", "nested-old"]
+                },
+                {
+                    "id": "child-b",
+                    "directSaveCount": 0,
+                    "downloadingCount": 0,
+                    "childFolderCount": 0,
+                    "previewSaveIds": []
+                }
+            ])
+        );
+    }
+
+    #[test]
+    fn mentioned_by_returns_live_mentioning_saves_newest_first() {
+        let conn = Connection::open_in_memory().unwrap();
+        create_wire_tables(&conn);
+        insert_save(&conn, "target", 100, "complete", None);
+        insert_save(&conn, "older-note", 200, "complete", None);
+        insert_save(&conn, "newer-note", 300, "ingesting", None);
+        insert_save(&conn, "deleted-note", 400, "complete", Some(50));
+        for save_id in ["older-note", "newer-note", "deleted-note", "target"] {
+            conn.execute(
+                "INSERT INTO save_relations(kind, save_id, target) VALUES ('mention', ?, 'target')",
+                [save_id],
+            )
+            .unwrap();
+        }
+        assert_eq!(
+            saves_mentioned_by(&conn, &json!({ "id": "target" })).unwrap(),
+            json!({ "ids": ["newer-note", "older-note"] })
+        );
     }
 
     #[test]

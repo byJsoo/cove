@@ -42,9 +42,171 @@
       "input": {}
     },
     {
+      "id": "saves.searchFts.empty-query",
+      "operation": "saves.searchFts",
+      "input": {
+        "q": ""
+      }
+    },
+    {
+      "id": "saves.searchFts.no-match",
+      "operation": "saves.searchFts",
+      "input": {
+        "q": "zzzz-no-match"
+      }
+    },
+    {
+      "id": "saves.searchFts.tidepool",
+      "operation": "saves.searchFts",
+      "input": {
+        "q": "Tidepool"
+      }
+    },
+    {
+      "id": "saves.searchFts.title-scope",
+      "operation": "saves.searchFts",
+      "input": {
+        "q": "title:Tidepool"
+      }
+    },
+    {
+      "id": "saves.searchFts.any-mode",
+      "operation": "saves.searchFts",
+      "input": {
+        "q": "Tidepool Dune",
+        "mode": "any"
+      }
+    },
+    {
+      "id": "saves.list.empty-input",
+      "operation": "saves.list",
+      "input": {}
+    },
+    {
+      "id": "saves.list.limit2",
+      "operation": "saves.list",
+      "input": {
+        "limit": 2
+      }
+    },
+    {
+      "id": "saves.query.empty-query",
+      "operation": "saves.query",
+      "input": {
+        "query": {
+          "combinator": "and",
+          "rules": []
+        }
+      }
+    },
+    {
+      "id": "saves.query.invalid-query",
+      "operation": "saves.query",
+      "input": {
+        "query": {
+          "not": "yes"
+        }
+      }
+    },
+    {
+      "id": "saves.query.source-title-sort",
+      "operation": "saves.query",
+      "input": {
+        "query": {
+          "combinator": "and",
+          "rules": [
+            {
+              "field": "source",
+              "operator": "eq",
+              "value": "local"
+            }
+          ]
+        },
+        "sortKey": "title",
+        "sortDir": "asc",
+        "limit": 3
+      }
+    },
+    {
+      "id": "saves.query.random-sort",
+      "operation": "saves.query",
+      "input": {
+        "query": {
+          "combinator": "and",
+          "rules": [
+            {
+              "field": "source",
+              "operator": "eq",
+              "value": "local"
+            }
+          ]
+        },
+        "sortKey": "random",
+        "limit": 3
+      }
+    },
+    {
+      "id": "saves.splitPosts.empty-input",
+      "operation": "saves.splitPosts",
+      "input": {}
+    },
+    {
       "id": "folders.list.empty-input",
       "operation": "folders.list",
       "input": {}
+    },
+    {
+      "id": "folders.metadata.get.first-folder",
+      "operation": "folders.metadata.get",
+      "input": {
+        "folderId": {
+          "$oracleRef": {
+            "scenario": "folders.list.empty-input",
+            "path": ["output", 0, "id"]
+          }
+        }
+      }
+    },
+    {
+      "id": "folders.previews.first-folder",
+      "operation": "folders.previews",
+      "input": {
+        "folderIds": [
+          {
+            "$oracleRef": {
+              "scenario": "folders.list.empty-input",
+              "path": ["output", 0, "id"]
+            }
+          }
+        ],
+        "limit": 2
+      }
+    },
+    {
+      "id": "folders.downloading.first-folder",
+      "operation": "folders.downloading",
+      "input": {
+        "folderIds": [
+          {
+            "$oracleRef": {
+              "scenario": "folders.list.empty-input",
+              "path": ["output", 0, "id"]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "folders.summaries.first-folder-as-parent",
+      "operation": "folders.summaries",
+      "input": {
+        "parentId": {
+          "$oracleRef": {
+            "scenario": "folders.list.empty-input",
+            "path": ["output", 0, "id"]
+          }
+        }
+      }
     },
     {
       "id": "saves.queryIds.default",
@@ -471,6 +633,11 @@
     {
       "id": "tags.list.empty-input",
       "operation": "tags.list",
+      "input": {}
+    },
+    {
+      "id": "tagGroups.list.empty-input",
+      "operation": "tagGroups.list",
       "input": {}
     },
     {

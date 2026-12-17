@@ -119,6 +119,7 @@
   const LIST_DATE_FIELDS = {
     "folders.list": ["createdAt"],
     "tags.list": ["createdAt", "lastUsedAt"],
+    "tagGroups.list": ["createdAt"],
     "savedViews.list": ["createdAt"],
   };
 

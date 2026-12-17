@@ -1,0 +1,896 @@
+{
+  "schemaVersion": "cove-l1-read-alpha/v1",
+  "date": "2026-12-17",
+  "sourceInventory": "docs/inventory/operations-inventory.json",
+  "policy": {
+    "exactReads": "Implement fixture-backed upstream semantics and expand oracle coverage before claiming correctness.",
+    "ambientStaticReads": "Return explicit empty/idle/disconnected values only because the owning subsystem is out of L1 scope; never pretend the subsystem ran.",
+    "writes": "All writes fail loudly except settings.setPrefs, which may remain a labelled memory-only adaptation for cosmetic/recents state in the read-only alpha.",
+    "deferredReads": "Remain unsupported in L1 unless the renderer requires them for the scoped browsing/search/details/media path; failures must be explicit."
+  },
+  "operations": [
+    {
+      "name": "settings.getPrefs",
+      "group": "settings",
+      "upstreamAccess": "read",
+      "coveStatus": "implemented",
+      "disposition": "exact-read",
+      "rationale": "boot preferences and viewer/grid behavior"
+    },
+    {
+      "name": "settings.get",
+      "group": "settings",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "disposition": "exact-read",
+      "rationale": "application settings state used across shell surfaces"
+    },
+    {
+      "name": "library.info",
+      "group": "library",
+      "upstreamAccess": "read",
+      "coveStatus": "implemented",
+      "disposition": "exact-read",
+      "rationale": "active Library identity, path, and boot gate"
+    },
+    {
+      "name": "library.recent",
+      "group": "library",
+      "upstreamAccess": "read",
+      "coveStatus": "stubbed",
+      "disposition": "exact-read",
+      "rationale": "recent Library list used by workspace and menu state"
+    },
+    {
+      "name": "saves.listPage",
+      "group": "saves",
+      "upstreamAccess": "read",
+      "coveStatus": "implemented",
+      "disposition": "exact-read",
+      "rationale": "full Save-pool paging fallback and boot hydration"
+    },
+    {
+      "name": "saves.list",
+      "group": "saves",
+      "upstreamAccess": "read",
+      "coveStatus": "implemented",
+      "disposition": "exact-read",
+      "rationale": "bounded full-list fallback used by maintenance and navigation paths"
+    },
+    {
+      "name": "saves.queryPage",
+      "group": "saves",
+      "upstreamAccess": "read",
+      "coveStatus": "implemented",
+      "disposition": "exact-read",
+      "rationale": "hot grid query page path"
+    },
+    {
+      "name": "saves.queryIds",
+      "group": "saves",
+      "upstreamAccess": "read",
+      "coveStatus": "implemented",
+      "disposition": "exact-read",
+      "rationale": "ordered full-result ID navigation path"
+    },
+    {
+      "name": "saves.queryCount",
+      "group": "saves",
+      "upstreamAccess": "read",
+      "coveStatus": "implemented",
+      "disposition": "exact-read",
+      "rationale": "count-only query validation and smart-folder UI"
+    },
+    {
+      "name": "saves.query",
+      "group": "saves",
+      "upstreamAccess": "read",
+      "coveStatus": "implemented",
+      "disposition": "exact-read",
+      "rationale": "legacy/generalized ordered-ID query path still used by renderer features"
+    },
+    {
+      "name": "saves.searchFts",
+      "group": "saves",
+      "upstreamAccess": "read",
+      "coveStatus": "implemented",
+      "disposition": "exact-read",
+      "rationale": "keyword/FTS search correctness"
+    },
+    {
+      "name": "saves.get",
+      "group": "saves",
+      "upstreamAccess": "read",
+      "coveStatus": "implemented",
+      "disposition": "exact-read",
+      "rationale": "single-Save hydration and verification"
+    },
+    {
+      "name": "saves.getMany",
+      "group": "saves",
+      "upstreamAccess": "read",
+      "coveStatus": "implemented",
+      "disposition": "exact-read",
+      "rationale": "visible-card and detail hydration"
+    },
+    {
+      "name": "saves.sidebarCounts",
+      "group": "saves",
+      "upstreamAccess": "read",
+      "coveStatus": "implemented",
+      "disposition": "exact-read",
+      "rationale": "sidebar Library/Inbox/Trash/tag/folder counts"
+    },
+    {
+      "name": "saves.rawJson",
+      "group": "saves",
+      "upstreamAccess": "read",
+      "coveStatus": "implemented",
+      "disposition": "exact-read",
+      "rationale": "detail-view raw capture payload fidelity"
+    },
+    {
+      "name": "saves.splitPosts",
+      "group": "saves",
+      "upstreamAccess": "read",
+      "coveStatus": "implemented",
+      "disposition": "exact-read",
+      "rationale": "split-post read behavior used by browsing and details"
+    },
+    {
+      "name": "saves.mentionedBy",
+      "group": "saves",
+      "upstreamAccess": "read",
+      "coveStatus": "implemented",
+      "disposition": "exact-read",
+      "rationale": "Notes that mention an open Save"
+    },
+    {
+      "name": "saves.listBlankDocuments",
+      "group": "saves",
+      "upstreamAccess": "read",
+      "coveStatus": "implemented",
+      "disposition": "exact-read",
+      "rationale": "blank-document/menu read state"
+    },
+    {
+      "name": "saves.readNote",
+      "group": "saves",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "disposition": "exact-read",
+      "rationale": "text/note detail rendering"
+    },
+    {
+      "name": "saves.readNoteVersion",
+      "group": "saves",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "disposition": "exact-read",
+      "rationale": "note-version detail rendering"
+    },
+    {
+      "name": "saves.listNoteVersions",
+      "group": "saves",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "disposition": "exact-read",
+      "rationale": "note-version list rendering"
+    },
+    {
+      "name": "saves.mediaTiming",
+      "group": "saves",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "disposition": "exact-read",
+      "rationale": "video frame-rate/timing behavior in the media viewer"
+    },
+    {
+      "name": "saves.loadSubtitles",
+      "group": "saves",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "disposition": "exact-read",
+      "rationale": "video subtitle loading in the media viewer"
+    },
+    {
+      "name": "saves.filePath",
+      "group": "saves",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "disposition": "exact-read",
+      "rationale": "read-only file-location resolution for detail/menu behavior"
+    },
+    {
+      "name": "excerpts.list",
+      "group": "excerpts",
+      "upstreamAccess": "read",
+      "coveStatus": "stubbed",
+      "disposition": "exact-read",
+      "rationale": "excerpt associations in detail surfaces"
+    },
+    {
+      "name": "excerpts.get",
+      "group": "excerpts",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "disposition": "exact-read",
+      "rationale": "single excerpt hydration"
+    },
+    {
+      "name": "excerpts.getMany",
+      "group": "excerpts",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "disposition": "exact-read",
+      "rationale": "batch excerpt hydration"
+    },
+    {
+      "name": "folders.list",
+      "group": "folders",
+      "upstreamAccess": "read",
+      "coveStatus": "implemented",
+      "disposition": "exact-read",
+      "rationale": "folder tree and sidebar correctness"
+    },
+    {
+      "name": "folders.memberships",
+      "group": "folders",
+      "upstreamAccess": "read",
+      "coveStatus": "implemented",
+      "disposition": "exact-read",
+      "rationale": "save/folder membership correctness"
+    },
+    {
+      "name": "folders.metadata.get",
+      "group": "folders",
+      "upstreamAccess": "read",
+      "coveStatus": "implemented",
+      "disposition": "exact-read",
+      "rationale": "folder description/metadata presentation"
+    },
+    {
+      "name": "folders.previews",
+      "group": "folders",
+      "upstreamAccess": "read",
+      "coveStatus": "implemented",
+      "disposition": "exact-read",
+      "rationale": "folder preview presentation"
+    },
+    {
+      "name": "folders.summaries",
+      "group": "folders",
+      "upstreamAccess": "read",
+      "coveStatus": "implemented",
+      "disposition": "exact-read",
+      "rationale": "folder summary presentation"
+    },
+    {
+      "name": "savedViews.list",
+      "group": "savedViews",
+      "upstreamAccess": "read",
+      "coveStatus": "implemented",
+      "disposition": "exact-read",
+      "rationale": "saved-view sidebar correctness"
+    },
+    {
+      "name": "tags.list",
+      "group": "tags",
+      "upstreamAccess": "read",
+      "coveStatus": "implemented",
+      "disposition": "exact-read",
+      "rationale": "tag sidebar/filter correctness"
+    },
+    {
+      "name": "tagGroups.list",
+      "group": "tagGroups",
+      "upstreamAccess": "read",
+      "coveStatus": "implemented",
+      "disposition": "exact-read",
+      "rationale": "tag-group sidebar correctness"
+    },
+    {
+      "name": "queue.summary",
+      "group": "queue",
+      "upstreamAccess": "read",
+      "coveStatus": "implemented",
+      "disposition": "exact-read",
+      "rationale": "ambient queue/pipeline indicator read shape"
+    },
+    {
+      "name": "accounts.list",
+      "group": "accounts",
+      "upstreamAccess": "read",
+      "coveStatus": "stubbed",
+      "disposition": "ambient-static-read",
+      "rationale": "empty source-account state while capture/sync is out of scope"
+    },
+    {
+      "name": "canvases.list",
+      "group": "canvases",
+      "upstreamAccess": "read",
+      "coveStatus": "stubbed",
+      "disposition": "ambient-static-read",
+      "rationale": "empty Canvas rail state while Canvas is out of scope"
+    },
+    {
+      "name": "fish.list",
+      "group": "fish",
+      "upstreamAccess": "read",
+      "coveStatus": "stubbed",
+      "disposition": "ambient-static-read",
+      "rationale": "empty Fish rail state while Fish/Agent are out of scope"
+    },
+    {
+      "name": "fish.sections",
+      "group": "fish",
+      "upstreamAccess": "hidden",
+      "coveStatus": "stubbed",
+      "disposition": "ambient-static-read",
+      "rationale": "empty Fish section ordering while Fish/Agent are out of scope"
+    },
+    {
+      "name": "notifications.list",
+      "group": "notifications",
+      "upstreamAccess": "hidden",
+      "coveStatus": "stubbed",
+      "disposition": "ambient-static-read",
+      "rationale": "empty notification-center state"
+    },
+    {
+      "name": "updates.currentNotice",
+      "group": "updates",
+      "upstreamAccess": "hidden",
+      "coveStatus": "stubbed",
+      "disposition": "ambient-static-read",
+      "rationale": "no updater notice in the read-only alpha"
+    },
+    {
+      "name": "updates.lastInstall",
+      "group": "updates",
+      "upstreamAccess": "hidden",
+      "coveStatus": "stubbed",
+      "disposition": "ambient-static-read",
+      "rationale": "no update-install outcome in the read-only alpha"
+    },
+    {
+      "name": "libraryHealth.overview",
+      "group": "libraryHealth",
+      "upstreamAccess": "read",
+      "coveStatus": "stubbed",
+      "disposition": "ambient-static-read",
+      "rationale": "healthy/static Library overview until repair workflows exist"
+    },
+    {
+      "name": "librarySync.status",
+      "group": "librarySync",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "disposition": "ambient-static-read",
+      "rationale": "disabled/disconnected sync status while sync is out of scope"
+    },
+    {
+      "name": "librarySync.iCloud",
+      "group": "librarySync",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "disposition": "ambient-static-read",
+      "rationale": "disabled iCloud sync status while sync is out of scope"
+    },
+    {
+      "name": "sources.overview",
+      "group": "sources",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "disposition": "ambient-static-read",
+      "rationale": "empty source overview while capture/sync is out of scope"
+    },
+    {
+      "name": "sources.recent",
+      "group": "sources",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "disposition": "ambient-static-read",
+      "rationale": "empty recent-source state while capture/sync is out of scope"
+    },
+    {
+      "name": "downloads.activity",
+      "group": "downloads",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "disposition": "ambient-static-read",
+      "rationale": "empty download activity while ingest is out of scope"
+    },
+    {
+      "name": "downloads.history",
+      "group": "downloads",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "disposition": "ambient-static-read",
+      "rationale": "empty download history while ingest is out of scope"
+    },
+    {
+      "name": "downloads.ingestingOrFailed",
+      "group": "downloads",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "disposition": "ambient-static-read",
+      "rationale": "empty ingest/failure state while ingest is out of scope"
+    },
+    {
+      "name": "transferJobs.list",
+      "group": "transferJobs",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "disposition": "ambient-static-read",
+      "rationale": "empty transfer-job state while import/export is out of scope"
+    },
+    {
+      "name": "conversion.capabilities",
+      "group": "conversion",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "disposition": "ambient-static-read",
+      "rationale": "explicit unavailable/empty conversion capability shape"
+    },
+    {
+      "name": "conversion.presets",
+      "group": "conversion",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "disposition": "ambient-static-read",
+      "rationale": "empty conversion preset list while conversion is out of scope"
+    },
+    {
+      "name": "conversion.status",
+      "group": "conversion",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "disposition": "ambient-static-read",
+      "rationale": "idle conversion status while conversion is out of scope"
+    },
+    {
+      "name": "watches.list",
+      "group": "watches",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "disposition": "ambient-static-read",
+      "rationale": "empty watch-folder state while auto-import is out of scope"
+    },
+    {
+      "name": "watches.resolve",
+      "group": "watches",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "disposition": "ambient-static-read",
+      "rationale": "empty watch-resolution state while auto-import is out of scope"
+    },
+    {
+      "name": "shareLinks.list",
+      "group": "shareLinks",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "disposition": "ambient-static-read",
+      "rationale": "empty share-link list while sharing is out of scope"
+    },
+    {
+      "name": "settings.getOnboarded",
+      "group": "settings",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "disposition": "ambient-static-read",
+      "rationale": "fixture/application onboarding state"
+    },
+    {
+      "name": "settings.globalShortcutStatus",
+      "group": "settings",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "disposition": "ambient-static-read",
+      "rationale": "unavailable/disabled global-shortcut status until native integration exists"
+    },
+    {
+      "name": "pipeline.status",
+      "group": "pipeline",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "disposition": "ambient-static-read",
+      "rationale": "idle pipeline status while ingest is out of scope"
+    },
+    {
+      "name": "pipeline.inflight",
+      "group": "pipeline",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "disposition": "ambient-static-read",
+      "rationale": "empty in-flight pipeline state while ingest is out of scope"
+    },
+    {
+      "name": "queue.attempts",
+      "group": "queue",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "disposition": "ambient-static-read",
+      "rationale": "empty queue attempt history while ingest is out of scope"
+    },
+    {
+      "name": "queue.generations",
+      "group": "queue",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "disposition": "ambient-static-read",
+      "rationale": "empty generation list while ingest is out of scope"
+    },
+    {
+      "name": "queue.sourceGates",
+      "group": "queue",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "disposition": "ambient-static-read",
+      "rationale": "empty source-gate state while capture/sync is out of scope"
+    },
+    {
+      "name": "autoImport.status",
+      "group": "autoImport",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "disposition": "ambient-static-read",
+      "rationale": "disabled auto-import status while auto-import is out of scope"
+    }
+  ],
+  "memoryOnlyWriteAdaptations": [
+    {
+      "name": "settings.setPrefs",
+      "group": "settings",
+      "upstreamAccess": "review",
+      "coveStatus": "adapted-memory-only",
+      "disposition": "memory-only-write-adaptation",
+      "rationale": "recents/cosmetic preference writes required by the unchanged renderer"
+    }
+  ],
+  "deferredReads": [
+    {
+      "name": "accounts.importOptions",
+      "group": "accounts",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "deferredBecause": "source-account import subsystem"
+    },
+    {
+      "name": "agent.chats",
+      "group": "agent",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "deferredBecause": "Agent/LLM subsystem"
+    },
+    {
+      "name": "agent.exportChat",
+      "group": "agent",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "deferredBecause": "Agent/LLM subsystem"
+    },
+    {
+      "name": "agent.keys",
+      "group": "agent",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "deferredBecause": "Agent/LLM subsystem"
+    },
+    {
+      "name": "agent.listAvailableModels",
+      "group": "agent",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "deferredBecause": "Agent/LLM subsystem"
+    },
+    {
+      "name": "agent.listModels",
+      "group": "agent",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "deferredBecause": "Agent/LLM subsystem"
+    },
+    {
+      "name": "agent.mcpSnippet",
+      "group": "agent",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "deferredBecause": "Agent/LLM subsystem"
+    },
+    {
+      "name": "agent.messages",
+      "group": "agent",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "deferredBecause": "Agent/LLM subsystem"
+    },
+    {
+      "name": "autoImport.pickFolder",
+      "group": "autoImport",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "deferredBecause": "capture/import/download subsystem"
+    },
+    {
+      "name": "canvases.get",
+      "group": "canvases",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "deferredBecause": "Canvas subsystem"
+    },
+    {
+      "name": "downloader.probe",
+      "group": "downloader",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "deferredBecause": "capture/import/download subsystem"
+    },
+    {
+      "name": "folders.downloading",
+      "group": "folders",
+      "upstreamAccess": "read",
+      "coveStatus": "implemented",
+      "deferredBecause": "capture/import/download subsystem"
+    },
+    {
+      "name": "folders.rules.get",
+      "group": "folders",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "deferredBecause": "folder rules/templates subsystem"
+    },
+    {
+      "name": "folders.templates.list",
+      "group": "folders",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "deferredBecause": "folder rules/templates subsystem"
+    },
+    {
+      "name": "library.openInFinder",
+      "group": "library",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "deferredBecause": "platform/shell integration or Library management"
+    },
+    {
+      "name": "library.pickExisting",
+      "group": "library",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "deferredBecause": "platform/shell integration or Library management"
+    },
+    {
+      "name": "library.pickFolder",
+      "group": "library",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "deferredBecause": "platform/shell integration or Library management"
+    },
+    {
+      "name": "library.verifyIntegrity",
+      "group": "library",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "deferredBecause": "platform/shell integration or Library management"
+    },
+    {
+      "name": "rules.activity",
+      "group": "rules",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "deferredBecause": "rules automation subsystem"
+    },
+    {
+      "name": "rules.applyState",
+      "group": "rules",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "deferredBecause": "rules automation subsystem"
+    },
+    {
+      "name": "rules.list",
+      "group": "rules",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "deferredBecause": "rules automation subsystem"
+    },
+    {
+      "name": "rules.preview",
+      "group": "rules",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "deferredBecause": "rules automation subsystem"
+    },
+    {
+      "name": "rules.test",
+      "group": "rules",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "deferredBecause": "rules automation subsystem"
+    },
+    {
+      "name": "saves.classifyUrl",
+      "group": "saves",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "deferredBecause": "capture/import/download subsystem"
+    },
+    {
+      "name": "saves.duplicateIndexStatus",
+      "group": "saves",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "deferredBecause": "duplicate detection subsystem"
+    },
+    {
+      "name": "saves.extractPageAssets",
+      "group": "saves",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "deferredBecause": "capture/import/download subsystem"
+    },
+    {
+      "name": "saves.findDuplicates",
+      "group": "saves",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "deferredBecause": "duplicate detection subsystem"
+    },
+    {
+      "name": "saves.fontStatus",
+      "group": "saves",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "deferredBecause": "type-specific or network-dependent detail surface"
+    },
+    {
+      "name": "saves.listOpenWith",
+      "group": "saves",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "deferredBecause": "platform/shell integration or Library management"
+    },
+    {
+      "name": "saves.missingVideoCount",
+      "group": "saves",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "deferredBecause": "type-specific or network-dependent detail surface"
+    },
+    {
+      "name": "saves.pickEagleLibrary",
+      "group": "saves",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "deferredBecause": "capture/import/download subsystem"
+    },
+    {
+      "name": "saves.pickImportPaths",
+      "group": "saves",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "deferredBecause": "capture/import/download subsystem"
+    },
+    {
+      "name": "saves.pickZoteroLibrary",
+      "group": "saves",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "deferredBecause": "capture/import/download subsystem"
+    },
+    {
+      "name": "saves.publicImageUrl",
+      "group": "saves",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "deferredBecause": "type-specific or network-dependent detail surface"
+    },
+    {
+      "name": "saves.retrieve",
+      "group": "saves",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "deferredBecause": "semantic retrieval/AI subsystem"
+    },
+    {
+      "name": "saves.reviewImportDuplicates",
+      "group": "saves",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "deferredBecause": "capture/import/download subsystem"
+    },
+    {
+      "name": "storage.attribution",
+      "group": "storage",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "deferredBecause": "storage management subsystem"
+    },
+    {
+      "name": "storage.duplicates",
+      "group": "storage",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "deferredBecause": "storage management subsystem"
+    },
+    {
+      "name": "storage.guardState",
+      "group": "storage",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "deferredBecause": "storage management subsystem"
+    },
+    {
+      "name": "storage.largestFiles",
+      "group": "storage",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "deferredBecause": "storage management subsystem"
+    },
+    {
+      "name": "storage.largestSaves",
+      "group": "storage",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "deferredBecause": "storage management subsystem"
+    },
+    {
+      "name": "storage.snapshot",
+      "group": "storage",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "deferredBecause": "storage management subsystem"
+    },
+    {
+      "name": "storage.webCache",
+      "group": "storage",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "deferredBecause": "storage management subsystem"
+    },
+    {
+      "name": "sync.history",
+      "group": "sync",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "deferredBecause": "sync history and control plane"
+    },
+    {
+      "name": "sync.recent",
+      "group": "sync",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "deferredBecause": "sync history and control plane"
+    },
+    {
+      "name": "sync.runs",
+      "group": "sync",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "deferredBecause": "sync history and control plane"
+    },
+    {
+      "name": "sync.stats",
+      "group": "sync",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "deferredBecause": "sync history and control plane"
+    },
+    {
+      "name": "updates.checkNow",
+      "group": "updates",
+      "upstreamAccess": "read",
+      "coveStatus": "missing",
+      "deferredBecause": "updater subsystem"
+    }
+  ],
+  "summary": {
+    "exactReadCount": 36,
+    "ambientStaticReadCount": 30,
+    "memoryOnlyWriteAdaptationCount": 1,
+    "deferredReadCount": 48,
+    "selectedOperationCount": 67
+  }
+}

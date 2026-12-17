@@ -4,9 +4,9 @@
 //! Pond registers on every index connection (`pond_source_identity`,
 //! `pond_color_near` from `apps/desktop/src/main/database/pond-schema.ts`).
 //!
-//! Only `pond_order_key`, `pond_manual_rank`, and `pond_file_extension` are
-//! intentionally not registered: they serve random/manual ordering and
-//! extension keyword scope, which this slice does not implement.
+//! `pond_manual_rank` and `pond_file_extension` are intentionally not
+//! registered: manual ordering is process-memory state rather than a pure SQL
+//! function, and extension keyword scope compiles to path matching directly.
 //!
 //! Compile errors mirror upstream text: an operator a field does not list
 //! throws `Unsupported filter: {field} {operator}` and a value the field
@@ -1246,6 +1246,18 @@ fn source_identity(site_name: Option<&str>, source: Option<&str>, url: Option<&s
     source.unwrap_or_default().to_lowercase()
 }
 
+fn seeded_order_key(id: &str, seed: &str) -> i64 {
+    let mut hash = 2_166_136_261_u32;
+    for character in format!("{seed}\0{id}").chars() {
+        hash = (hash ^ character as u32).wrapping_mul(16_777_619);
+    }
+    hash ^= hash >> 16;
+    hash = hash.wrapping_mul(0x85_eb_ca_6b);
+    hash ^= hash >> 13;
+    hash = hash.wrapping_mul(0xc2_b2_ae_35);
+    i64::from(hash ^ (hash >> 16))
+}
+
 fn text_arg(ctx: &rusqlite::functions::Context<'_>, index: usize) -> Option<String> {
     match ctx.get_raw(index) {
         ValueRef::Text(bytes) => Some(String::from_utf8_lossy(bytes).into_owned()),
@@ -1268,6 +1280,18 @@ pub fn register_functions(conn: &Connection) -> DbResult<()> {
         },
     )
     .map_err(|error| format!("register pond_source_identity: {error}"))?;
+    conn.create_scalar_function(
+        "pond_order_key",
+        2,
+        FunctionFlags::SQLITE_DETERMINISTIC | FunctionFlags::SQLITE_UTF8,
+        |ctx| {
+            let (Some(id), Some(seed)) = (text_arg(ctx, 0), text_arg(ctx, 1)) else {
+                return Ok(0_i64);
+            };
+            Ok(seeded_order_key(&id, &seed))
+        },
+    )
+    .map_err(|error| format!("register pond_order_key: {error}"))?;
     conn.create_scalar_function(
         "pond_color_near",
         3,
@@ -1377,6 +1401,26 @@ mod tests {
             params_from_iter(params.iter()),
         )
         .unwrap();
+    }
+
+    #[test]
+    fn seeded_order_key_matches_upstream_hashing() {
+        let conn = Connection::open_in_memory().unwrap();
+        register_functions(&conn).unwrap();
+        for (id, seed, expected) in [
+            ("abc", "pond", 329_477_584_i64),
+            ("01M9XMRCS09R0ZW3F7PZZCN98F", "pond", 1_740_251_847_i64),
+            ("xyz", "seed", 3_377_762_643_i64),
+        ] {
+            let actual = conn
+                .query_row(
+                    "SELECT pond_order_key(?, ?)",
+                    rusqlite::params![id, seed],
+                    |row| row.get::<usize, i64>(0),
+                )
+                .unwrap();
+            assert_eq!(actual, expected, "{id}/{seed}");
+        }
     }
 
     fn fixture() -> Connection {

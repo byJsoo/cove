@@ -143,6 +143,8 @@ Important unsupported query behavior includes structured filter rules, keyword s
 
 ## Media protocol implemented
 
+This subsection was updated after the media-protocol parity lane; the boot artifacts and measurements above remain the December 15 evidence snapshot.
+
 The `pond` protocol currently:
 
 - maps `pond://<save-id>/<file-path>` to `<library>/items/<save-id>.info/`;
@@ -150,8 +152,10 @@ The `pond` protocol currently:
 - rejects encoded path traversal, parent segments, separators inside segments, NULs, and paths escaping the item directory after canonicalization;
 - emits explicit MIME types for upstream renderer/media formats;
 - supports GET/HEAD, single byte ranges, `206` responses, `Content-Range`, `Accept-Ranges`, content length, and upstream-shaped cache headers;
-- returns `416` for unsatisfiable or multi-range requests rather than silently serving the wrong bytes;
-- does not implement upstream on-demand thumbnail generation, `_meta`, replay assets, excerpt files, or the video-preview cache. It serves only files already present inside item directories.
+- returns `416` for invalid, unsatisfiable, suffix, or multi-range requests rather than silently serving the wrong bytes;
+- serves existing `_meta`, excerpt-image, and `_video_cache` files through their upstream hosts, and serves the four upstream `_replay` asset aliases;
+- routes `preview`/`tw`/`w` through the upstream thumbnail-cache key grammar when the derived `.webp` already exists outside the Library. Cache hits can be immutable under the upstream `v`/preview rules; misses fall back to the source without generating or touching cache files;
+- does not implement upstream on-demand thumbnail generation, render-card payloads, or video-proxy generation. `_render-card` returns an explicit `501` rather than a plausible wrong response.
 
 The image fixture exercised full-file GETs only. Byte-range correctness is unit-tested with exact response bytes and headers, but video/runtime range seeking in the upstream renderer remains open.
 
@@ -161,7 +165,7 @@ The image fixture exercised full-file GETs only. Byte-range correctness is unit-
 - It writes only its requested JSON boot report and WebKit profile storage.
 - Renderer preference writes are memory-only.
 - SQLite access is read-only.
-- `pond://` is confined to the selected Library's item directories.
+- Save-host `pond://` media is confined to the selected Library's addressed item directory. Special hosts are confined separately to their read-only Library directories or the static replay asset root.
 - The upstream renderer is still powerful web content; this shell is a measurement harness, not a hardened multi-library product boundary.
 
 ## What this does **not** prove

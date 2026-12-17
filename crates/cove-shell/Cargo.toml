@@ -17,6 +17,7 @@ http = "1"
 url = "2"
 percent-encoding = "2"
 rusqlite = { version = "0.40.2", features = ["bundled"] }
+sha1 = "=0.11.0"
 
 [profile.release]
 codegen-units = 1

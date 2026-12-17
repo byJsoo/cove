@@ -24,7 +24,8 @@ The evidence and caveats are curated in [`../../docs/upstream-renderer-shell.md`
 
 - Pond Libraries are opened read-only. The SQLite index is opened with `SQLITE_OPEN_READ_ONLY`.
 - `settings.setPrefs` updates only an in-memory overlay for renderer compatibility. It does not write `settings.json`, `global.db`, or the index database.
-- `pond://` is confined to `<library>/items/<save-id>.info/`; encoded path traversal is rejected. It serves existing files only and does not implement upstream on-demand thumbnail generation or the other special upstream protocol hosts.
+- `pond://` Save media is confined to `<library>/items/<save-id>.info/`; encoded path traversal is rejected. `_meta`, `_excerpts`, and `_video_cache` are read-only Library routes, `_replay` serves only the upstream static asset allowlist, and `_render-card` fails explicitly. Thumbnail query parameters serve existing upstream-compatible cache hits only.
+  Cove does not generate thumbnails or write the cache; misses fall back to the source file, matching upstream's generation-failure fallback but not its write-capable derivative pipeline.
 - The query plane is intentionally narrow. It is enough for the empty-query image-grid boot and one image details page in the fixture.
 - Structured filter rules, keyword search, manual ordering, pinned Saves, notes scopes, non-`savedAt` query sorts, writes, capture, sync, inference, multiwindow previews, and most product subsystems are not implemented.
 - Empty placeholder answers are used where the boot only needs a correctly shaped empty surface, such as accounts, canvases, fish, excerpts, notifications, and blank-document applications.
@@ -139,7 +140,7 @@ Benchmark input is **not trusted operating-system input**. WebKitGTK does not ex
 - `src/main.rs` — CLI, shell state, Tauri window, initialization-script injection, command dispatch, in-memory preferences overlay, operation recording.
 - `src/adapter.js` — pre-renderer `window.pond` compatibility adapter, subscription registry, loud unsupported stubs, renderer error capture, boot-report capture, IPC transport tracing, and the measured `requestIdleCallback` shim.
 - `src/db.rs` — narrow read-only SQLite query plane and upstream wire-shape conversion for the measured boot/details path.
-- `src/protocol.rs` — `cove-app` renderer asset serving and confined `pond` media serving with MIME types and byte ranges.
+- `src/protocol.rs` — `cove-app` renderer asset serving and confined `pond` media serving with MIME types, upstream single-range semantics, special host routing, and read-only thumbnail-cache hits.
 - `web/index.html` — placeholder frontend required by Tauri configuration; the shell actually loads the upstream renderer through `cove-app://localhost/`.
 
 ## Interpreting operation timings

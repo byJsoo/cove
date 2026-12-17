@@ -183,6 +183,25 @@ fn read_metadata(root: &Path) -> Result<(String, String), String> {
     Ok((id, name))
 }
 
+fn pond_thumbnail_cache_root(global_db: Option<&Path>, library_id: &str) -> Option<PathBuf> {
+    global_db?
+        .parent()
+        .map(|app_data| app_data.join("pond-cache").join("thumbs").join(library_id))
+}
+
+fn upstream_replay_root(renderer_root: &Path) -> Option<PathBuf> {
+    let mut candidates = Vec::new();
+    if let Some(desktop_root) = renderer_root.parent().and_then(|parent| parent.parent()) {
+        candidates.push(desktop_root.join("resources").join("replay"));
+    }
+    candidates
+        .push(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/desktop/resources/replay"));
+    candidates
+        .into_iter()
+        .filter(|candidate| candidate.join("index.html").is_file())
+        .find_map(|candidate| candidate.canonicalize().ok().or(Some(candidate)))
+}
+
 fn system_locale() -> String {
     for key in ["LC_ALL", "LC_MESSAGES", "LANG"] {
         if let Ok(value) = std::env::var(key) {
@@ -672,6 +691,9 @@ fn main() {
     };
     let init_script = adapter_script(&state);
     let renderer_root = state.config.renderer_root.clone();
+    let thumbnail_cache_root =
+        pond_thumbnail_cache_root(state.config.global_db.as_deref(), &state.library_id);
+    let replay_root = upstream_replay_root(&state.config.renderer_root);
     let profile_dir = state.config.profile_dir.clone();
     let offscreen = state.config.offscreen;
     tauri::Builder::default()
@@ -709,7 +731,7 @@ fn main() {
         .register_uri_scheme_protocol("cove-app", move |_context, request| {
             protocol::serve_renderer(&renderer_root, request)
         })
-        .register_uri_scheme_protocol("pond", |context, request| {
+        .register_uri_scheme_protocol("pond", move |context, request| {
             let state = context.app_handle().state::<ShellState>();
             let uri = request.uri().to_string();
             let range = request
@@ -717,7 +739,10 @@ fn main() {
                 .get(http::header::RANGE)
                 .and_then(|value| value.to_str().ok())
                 .map(str::to_owned);
-            let response = protocol::serve_pond_library(&state.config.library_root, request);
+            let pond = protocol::PondProtocol::new(&state.config.library_root)
+                .with_thumbnail_cache_root(thumbnail_cache_root.as_deref())
+                .with_replay_root(replay_root.as_deref());
+            let response = pond.serve(request);
             state.record_media(&uri, response.status().as_u16(), range.as_deref());
             response
         })

@@ -123,4 +123,5 @@ packages/icons/REPORT.md
 
 # Rust
 /target/
+/crates/cove-grid-spike/target/
 Cargo.lock.bak

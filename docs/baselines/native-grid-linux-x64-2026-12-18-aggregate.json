@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "implementation": "iced-0.14 read-only native waterfall grid spike",
+  "method": {
+    "window": {
+      "width": 1440,
+      "height": 1000
+    },
+    "input": "120px logical wheel steps every 32ms in 1.2s bursts with 0.9s pauses; every third burst reverses upward",
+    "frameClock": "16.666667ms application timer driving repaints, used as a 60Hz rAF analogue on Xvnc",
+    "process": "single Rust process RSS and aggregate thread CPU from /proc"
+  },
+  "aggregate": {
+    "memoryMB": 178.3515625,
+    "cpuPercent": 146.68453827924142,
+    "scanMs": 23.685571,
+    "firstImageMs": 80.350439,
+    "decodeStarted": 759.0,
+    "decodeCompleted": 759.0,
+    "thumbnailCacheHighWater": 120.0,
+    "scrollEvents": 555.0,
+    "scrollMovementPx": 33120.0,
+    "scrollEndTopPx": 14880.0,
+    "scrollMaxTopPx": 14880.0,
+    "frameCount": 610.0,
+    "frameMeanMs": 16.669882118032795,
+    "frameP50Ms": 16.759168000000003,
+    "frameP95Ms": 18.652078,
+    "frameP99Ms": 19.917627,
+    "frameMaxMs": 20.722445,
+    "framesOver32Ms": 0.0,
+    "framesOver50Ms": 0.0,
+    "inputSteps": 276.0,
+    "inputMaxLatenessMs": 3.982721974607557,
+    "inputMeanLatenessMs": 0.4715230816787959,
+    "decodeErrors": 0.0,
+    "decodeCancelled": 0.0,
+    "visibleMissingSamples": 618.0,
+    "visibleFramesWithMissing": 0.0,
+    "meanVisibleMissing": 0.0,
+    "maxVisibleMissing": 0.0,
+    "runs": 3,
+    "validRuns": 3,
+    "warnings": []
+  },
+  "runPaths": ["run1.json", "run2.json", "run3.json"]
+}

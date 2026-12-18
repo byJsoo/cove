@@ -1,0 +1,23 @@
+[package]
+name = "cove-grid-spike"
+version = "0.1.0"
+description = "Cove native Rust media-grid replacement spike"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[dependencies]
+anyhow = "1.0.104"
+clap = { version = "4.6.6", features = ["derive"] }
+cove-domain = { path = "../cove-domain" }
+iced = { version = "0.14.0", features = ["advanced", "image", "tokio"] }
+image = "0.25.10"
+libwebp-sys = "0.14.5"
+serde = { version = "1.0.228", features = ["derive"] }
+serde_json = "1.0.151"
+tokio = { version = "1.54.2", features = ["rt", "sync", "time"] }
+
+[profile.release]
+codegen-units = 1
+lto = "thin"
+strip = "debuginfo"

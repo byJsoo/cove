@@ -2,6 +2,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import {
   useCallback,
   useContext,
+  useDeferredValue,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -352,7 +353,12 @@ export function PackedGrid({
     },
     initialRect: INITIAL_VIEWPORT_RECT,
   });
-  const virtualBandIndexes = virtualizer.getVirtualIndexes();
+  const currentVirtualBandIndexes = virtualizer.getVirtualIndexes();
+  const virtualBandIndexes = useDeferredValue(currentVirtualBandIndexes);
+  const currentMountedIndexes = useMemo(
+    () => indicesForVirtualBands(bands, currentVirtualBandIndexes),
+    [bands, currentVirtualBandIndexes],
+  );
   const mountedIndexes = useMemo(
     () => indicesForVirtualBands(bands, virtualBandIndexes),
     [bands, virtualBandIndexes],
@@ -385,14 +391,15 @@ export function PackedGrid({
 
   useEffect(() => {
     const nearEnd =
-      (mountedIndexes.at(-1) ?? -1) >= items.length - END_THRESHOLD_ITEMS;
+      (currentMountedIndexes.at(-1) ?? -1) >=
+      items.length - END_THRESHOLD_ITEMS;
     if (!nearEnd) {
       endReached.current = false;
     } else if (!endReached.current && onEndReached) {
       endReached.current = true;
       onEndReached?.();
     }
-  }, [mountedIndexes, items.length, onEndReached]);
+  }, [currentMountedIndexes, items.length, onEndReached]);
 
   return (
     <LibraryGrid.Grid

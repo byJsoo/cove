@@ -51,12 +51,16 @@ function within(ms, promise, what) {
 
 /** Shown windows go offscreen without focus so a run never covers or steals from the desktop. */
 function keepOffscreen(win) {
+  let parkAttempts = 0;
   const park = () => {
-    if (win.isDestroyed()) return;
+    if (win.isDestroyed() || parkAttempts >= 4) return;
     const right = Math.max(
       ...screen.getAllDisplays().map((d) => d.bounds.x + d.bounds.width),
     );
-    if (win.getPosition()[0] < right) win.setPosition(right + 400, 0);
+    if (win.getPosition()[0] < right) {
+      parkAttempts += 1;
+      win.setPosition(right + 400, 0);
+    }
   };
   win.webContents.setBackgroundThrottling(false);
   const showInactive = win.showInactive.bind(win);

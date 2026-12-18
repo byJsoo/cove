@@ -1,0 +1,235 @@
+{
+  "saves": 5000,
+  "platform": "linux",
+  "arch": "x64",
+  "electron": "44.4.0",
+  "memory": "working set",
+  "input": {
+    "mode": "untrusted",
+    "trusted": false,
+    "method": "untrusted DOM mouse/keyboard/wheel events plus programmatic scrollTop movement",
+    "implementation": "shared renderer script apps/desktop/scripts/bench-input.js evaluated with executeJavaScript"
+  },
+  "browse": {
+    "pattern": "realistic",
+    "description": "burst-skimming control: 1.2-second wheel bursts separated by 0.9-second rendering pauses",
+    "burstMs": 1200,
+    "pauseMs": 900,
+    "eventIntervalMs": 32
+  },
+  "firstCard": {
+    "atMs": 543.7,
+    "timeOrigin": 1797560524314.7,
+    "alreadyPresent": false
+  },
+  "scenarios": {
+    "window-open": {
+      "memoryMB": 905.6,
+      "cpuPercent": 62.3
+    },
+    "browsing": {
+      "memoryMB": 1709.3,
+      "cpuPercent": 128.1,
+      "pattern": "realistic",
+      "startTop": 0,
+      "endTop": 14400,
+      "expectedEndTop": 14400,
+      "maximum": 176538,
+      "finalMaximum": 176538,
+      "initialMaximum": 176538,
+      "initialScrollHeight": 177440,
+      "clientWidth": 758,
+      "clientHeight": 902,
+      "windowWidth": 1440,
+      "windowHeight": 1000,
+      "scrollHeight": 177440,
+      "steps": 268,
+      "expectedSteps": 276,
+      "events": 268,
+      "reversals": 4,
+      "scrollMovement": 32160,
+      "burstCount": 8,
+      "burstMs": 1200,
+      "pauseMs": 900,
+      "eventIntervalMs": 32,
+      "activeMs": 8745.9,
+      "inputProbe": {
+        "events": {
+          "total": 268,
+          "wheel": 268,
+          "key": 0,
+          "mouse": 0,
+          "keydown": 0,
+          "keyup": 0,
+          "mousedown": 0,
+          "mouseup": 0,
+          "mousemove": 0,
+          "click": 0
+        },
+        "trusted": {
+          "total": 0,
+          "wheel": 0,
+          "key": 0,
+          "mouse": 0,
+          "keydown": 0,
+          "keyup": 0,
+          "mousedown": 0,
+          "mouseup": 0,
+          "mousemove": 0,
+          "click": 0
+        },
+        "untrusted": {
+          "total": 268,
+          "wheel": 268,
+          "key": 0,
+          "mouse": 0,
+          "keydown": 0,
+          "keyup": 0,
+          "mousedown": 0,
+          "mouseup": 0,
+          "mousemove": 0,
+          "click": 0
+        },
+        "deltaY": {
+          "count": 268,
+          "trustedCount": 0,
+          "total": 14400,
+          "absTotal": 32160,
+          "positive": 23280,
+          "negative": -8880
+        },
+        "scroll": {
+          "events": 162,
+          "startTop": 0,
+          "endTop": 14400,
+          "minTop": 0,
+          "maxTop": 14400,
+          "movement": 32160,
+          "maximum": 176538,
+          "clientWidth": 758,
+          "clientHeight": 902,
+          "windowWidth": 1440,
+          "windowHeight": 1000,
+          "scrollHeight": 177440
+        }
+      },
+      "frameStats": {
+        "count": 636,
+        "meanMs": 23.5,
+        "p50Ms": 16.700000000004366,
+        "p95Ms": 50,
+        "p99Ms": 66.70000000000437,
+        "maxMs": 83.40000000000146,
+        "gapsOver32Ms": 181,
+        "gapsOver50Ms": 28,
+        "active": {
+          "count": 274,
+          "meanMs": 31.9,
+          "p50Ms": 33.30000000000291,
+          "p95Ms": 50.099999999998545,
+          "p99Ms": 66.80000000000291,
+          "maxMs": 83.40000000000146,
+          "gapsOver32Ms": 175,
+          "gapsOver50Ms": 26
+        }
+      },
+      "thumbnails": {
+        "cards": 95,
+        "images": 95,
+        "cardsWithoutImages": 0,
+        "incomplete": 0,
+        "naturalWidthZero": 0,
+        "blankOrIncomplete": 0
+      },
+      "paginationWarmup": {
+        "complete": true,
+        "timedOut": false,
+        "elapsedMs": 7063,
+        "stableMs": 1000,
+        "jumps": 47,
+        "extentChanges": 19,
+        "start": {
+          "cards": 100,
+          "incompleteImages": 0,
+          "zeroWidthImages": 0,
+          "top": 0,
+          "maximum": 6316,
+          "clientWidth": 758,
+          "clientHeight": 902,
+          "windowWidth": 1440,
+          "windowHeight": 1000,
+          "scrollHeight": 7218
+        },
+        "end": {
+          "cards": 98,
+          "incompleteImages": 0,
+          "zeroWidthImages": 0,
+          "top": 176538,
+          "maximum": 176538,
+          "clientWidth": 758,
+          "clientHeight": 902,
+          "windowWidth": 1440,
+          "windowHeight": 1000,
+          "scrollHeight": 177440
+        }
+      },
+      "geometry": {
+        "stable": true,
+        "timedOut": false,
+        "elapsedMs": 780.8,
+        "stableMs": 750,
+        "samples": 15,
+        "start": {
+          "cards": 100,
+          "incompleteImages": 0,
+          "zeroWidthImages": 0,
+          "top": 0,
+          "maximum": 176538,
+          "clientWidth": 758,
+          "clientHeight": 902,
+          "windowWidth": 1440,
+          "windowHeight": 1000,
+          "scrollHeight": 177440
+        },
+        "end": {
+          "cards": 100,
+          "incompleteImages": 0,
+          "zeroWidthImages": 0,
+          "top": 0,
+          "maximum": 176538,
+          "clientWidth": 758,
+          "clientHeight": 902,
+          "windowWidth": 1440,
+          "windowHeight": 1000,
+          "scrollHeight": 177440
+        }
+      }
+    },
+    "previews": {
+      "memoryMB": 1666.6,
+      "cpuPercent": 123.3,
+      "count": 12,
+      "ids": [
+        "01M9RZ9F0P3K13DV3M8F5CW8X6",
+        "01M9RXXGRP8MYAEGNV7FHJ74RX",
+        "01M9RWHJGPKG24JWVDBSFB883Q",
+        "01M9RV5M8P2QWFW1WSPBPWPT39",
+        "01M9RSSP0PAJA6CGF2KFDKPBM7",
+        "01M9RRDQRPQ38XHSH37G060BP1",
+        "01M9RQ1SGPS662ZW5ADBBPM6ZZ",
+        "01M9RNNV8PNZEJTX38M7EDDGEV",
+        "01M9RM9X0PXZ0YXMDH8RQ4PRVQ",
+        "01M9RJXYRP9CHGNDJTFKM5BQSQ",
+        "01M9RHJ0GP9X43NPSEGVZAWTYN",
+        "01M9RG628P8EB88G1NEJHRMRNQ"
+      ]
+    },
+    "window-closed": {
+      "memoryMB": 490.5,
+      "cpuPercent": 0.4
+    }
+  },
+  "validityWarnings": [
+    "browsing input delivered 268 wheel steps instead of the controlled 276"
+  ]
+}

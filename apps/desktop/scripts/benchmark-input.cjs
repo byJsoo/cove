@@ -2,6 +2,7 @@ const { readFileSync } = require("node:fs");
 const nodePath = require("node:path");
 
 const INPUT_MODES = new Set(["trusted", "untrusted", "xtest"]);
+const BROWSE_PATTERNS = new Set(["stress", "realistic"]);
 const INPUT_METHODS = {
   trusted:
     "trusted Electron webContents.sendInputEvent mouse/keyboard/wheel input",
@@ -34,6 +35,49 @@ function parseBenchmarkInput(argv = [], env = {}) {
   return mode;
 }
 
+function browsePatternOption(argv) {
+  const matches = argv.filter((arg) => arg.startsWith("--browse-pattern="));
+  if (matches.length > 1) {
+    throw new Error("--browse-pattern was passed twice");
+  }
+  if (argv.includes("--browse-pattern")) {
+    throw new Error(
+      "--browse-pattern must use --browse-pattern=stress or --browse-pattern=realistic",
+    );
+  }
+  return matches[0]?.slice("--browse-pattern=".length) ?? null;
+}
+
+function parseBrowsePattern(argv = [], env = {}) {
+  const pattern =
+    browsePatternOption(argv) ?? env.POND_BENCH_BROWSE_PATTERN ?? "stress";
+  if (!BROWSE_PATTERNS.has(pattern)) {
+    throw new Error(
+      `browse pattern must be stress or realistic, got ${pattern}`,
+    );
+  }
+  return pattern;
+}
+
+function browsePatternMetadata(pattern) {
+  if (pattern === "realistic") {
+    return {
+      pattern,
+      description:
+        "burst-skimming control: 1.2-second wheel bursts separated by 0.9-second rendering pauses",
+      burstMs: 1200,
+      pauseMs: 900,
+      eventIntervalMs: 32,
+    };
+  }
+  return {
+    pattern,
+    description:
+      "sustained high-velocity stress scroll with wheel input every 16 ms",
+    eventIntervalMs: 16,
+  };
+}
+
 function inputMetadata(mode) {
   return {
     mode,
@@ -53,10 +97,12 @@ function browsingInputWarnings(detail = {}, options = {}) {
   const windowMs = options.windowMs ?? null;
   const expectedTrusted = options.expectedTrusted ?? null;
   if (Number.isInteger(windowMs) && Number.isInteger(detail.steps)) {
-    const expectedSteps = Math.floor(windowMs / 16) + 1;
+    const expectedSteps = Number.isInteger(detail.expectedSteps)
+      ? detail.expectedSteps
+      : Math.floor(windowMs / 16) + 1;
     if (Math.abs(detail.steps - expectedSteps) > 2) {
       warnings.push(
-        `browsing input delivered ${detail.steps} wheel steps instead of the wall-clock controlled ${expectedSteps}`,
+        `browsing input delivered ${detail.steps} wheel steps instead of the controlled ${expectedSteps}`,
       );
     }
   }
@@ -150,7 +196,9 @@ function benchInputSource() {
 
 module.exports = {
   benchInputSource,
+  browsePatternMetadata,
   browsingInputWarnings,
   inputMetadata,
   parseBenchmarkInput,
+  parseBrowsePattern,
 };

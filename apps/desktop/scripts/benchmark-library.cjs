@@ -26,9 +26,11 @@ const {
 } = require("./harness/driver.cjs");
 const {
   benchInputSource,
+  browsePatternMetadata,
   browsingInputWarnings,
   inputMetadata,
   parseBenchmarkInput,
+  parseBrowsePattern,
 } = require("./benchmark-input.cjs");
 const { card, select } = require("./harness/steps.cjs");
 
@@ -37,13 +39,16 @@ const size = Number(process.env.POND_BENCH_SAVES);
 const sandbox = process.env.POND_SANDBOX;
 const output = process.env.POND_BENCH_OUTPUT;
 let inputMode;
+let browsePattern;
 try {
   inputMode = parseBenchmarkInput(process.argv, process.env);
+  browsePattern = parseBrowsePattern(process.argv, process.env);
 } catch (error) {
   console.error(`benchmark-library: ${error?.message ?? error}`);
   process.exit(2);
 }
 const input = inputMetadata(inputMode);
+const browse = browsePatternMetadata(browsePattern);
 const BENCH_INPUT_SOURCE = benchInputSource();
 /** Real imports give every copy a finished record, thumbnail and blurhash to start from. */
 const TEMPLATES = 24;
@@ -271,8 +276,80 @@ async function stopBrowseTelemetry(win) {
   return telemetry;
 }
 
+function realisticExpectedSteps(ms, burstMs, pauseMs, tickMs) {
+  const cycleMs = burstMs + pauseMs;
+  let total = 0;
+  for (let burstStart = 0; burstStart < ms; burstStart += cycleMs) {
+    const activeMs = Math.min(burstMs, ms - burstStart);
+    if (activeMs > 0) total += Math.floor(activeMs / tickMs) + 1;
+  }
+  return total;
+}
+
+/** Sends trusted input in short skimming bursts separated by rendering pauses. */
+async function browseTrustedRealistic(win) {
+  const x = Math.round(WINDOW_SIZE.width / 2);
+  const y = Math.round(WINDOW_SIZE.height / 2);
+  const tickMs = browse.eventIntervalMs;
+  const burstMs = browse.burstMs;
+  const pauseMs = browse.pauseMs;
+  const cycleMs = burstMs + pauseMs;
+  const started = Date.now();
+  const end = started + WINDOW_MS;
+  let turns = 0;
+  let reversals = 0;
+  let currentBurst = null;
+  let burstTurns = 0;
+  let previousDirection = null;
+  let burstCount = 0;
+  while (Date.now() < end) {
+    const elapsed = Math.min(WINDOW_MS, Date.now() - started);
+    const burstIndex = Math.floor(elapsed / cycleMs);
+    const burstElapsed = elapsed % cycleMs;
+    if (burstElapsed < burstMs) {
+      if (currentBurst !== burstIndex) {
+        currentBurst = burstIndex;
+        burstTurns = 0;
+        burstCount += 1;
+      }
+      const direction = burstIndex % 3 === 2 ? 120 : -120;
+      if (previousDirection !== null && direction !== previousDirection) {
+        reversals += 1;
+      }
+      previousDirection = direction;
+      const dueTurns = Math.floor(burstElapsed / tickMs) + 1;
+      while (burstTurns < dueTurns) {
+        win.webContents.sendInputEvent({
+          type: "mouseWheel",
+          x,
+          y,
+          deltaX: 0,
+          deltaY: direction,
+        });
+        turns += 1;
+        burstTurns += 1;
+      }
+      await sleep(1);
+    } else {
+      await sleep(10);
+    }
+  }
+  return {
+    pattern: "realistic",
+    steps: turns,
+    expectedSteps: realisticExpectedSteps(WINDOW_MS, burstMs, pauseMs, tickMs),
+    events: turns,
+    reversals,
+    burstCount,
+    burstMs,
+    pauseMs,
+    eventIntervalMs: tickMs,
+  };
+}
+
 /** Wheels down the grid for the window, then back up, the way someone skims a Library. */
 async function browseTrusted(win) {
+  if (browsePattern === "realistic") return browseTrustedRealistic(win);
   const end = Date.now() + WINDOW_MS;
   const x = Math.round(WINDOW_SIZE.width / 2);
   const y = Math.round(WINDOW_SIZE.height / 2);
@@ -401,12 +478,17 @@ async function browseXtest(win) {
 
 function browseMeasured(win) {
   if (inputMode === "xtest") {
+    if (browsePattern !== "stress") {
+      throw new Error(
+        "--browse-pattern=realistic is not implemented for XTest input",
+      );
+    }
     return browseXtest(win);
   }
   if (inputMode === "untrusted") {
     return evalIn(
       win,
-      `window.__pondBenchInput.browseGridWithTelemetry(${WINDOW_MS})`,
+      `window.__pondBenchInput.browseGridWithTelemetry(${WINDOW_MS}, { pattern: ${JSON.stringify(browsePattern)} })`,
       WINDOW_MS + 30_000,
     );
   }
@@ -514,6 +596,7 @@ async function main() {
     electron: process.versions.electron,
     memory: process.platform === "darwin" ? "footprint" : "working set",
     input,
+    browse,
     firstCard,
     scenarios,
     validityWarnings,

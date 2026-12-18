@@ -45,6 +45,7 @@ export type PackedItem = CardLayoutItem;
 
 const END_THRESHOLD_ITEMS = 8;
 const BAND_OVERSCAN = 3;
+const PAINT_BAND_OVERSCAN = 1;
 const RUNWAY_BANDS = 6;
 const estimateBandSize = () => PACKED_GRID_BAND_PX;
 const virtualBandKey = (index: number) => `packed-grid-band-${index}`;
@@ -97,7 +98,7 @@ interface PackedGridProps {
   items: Array<PackedItem>;
   totalHeight: number;
   onEndReached?: () => void;
-  renderItem: (item: PackedItem) => ReactNode;
+  renderItem: (item: PackedItem, paintVisible?: boolean) => ReactNode;
   onRunwayChange?: (itemIndexes: ReadonlyArray<number>) => void;
 }
 
@@ -355,6 +356,23 @@ export function PackedGrid({
   });
   const currentVirtualBandIndexes = virtualizer.getVirtualIndexes();
   const virtualBandIndexes = useDeferredValue(currentVirtualBandIndexes);
+  const visibleBandStart = virtualizer.range?.startIndex ?? -1;
+  const visibleBandEnd = virtualizer.range?.endIndex ?? -1;
+  const paintVisibleIndexes = useMemo(() => {
+    if (visibleBandStart < 0 || visibleBandEnd < 0) {
+      return new Set<number>();
+    }
+    const first = Math.max(0, visibleBandStart - PAINT_BAND_OVERSCAN);
+    const last = Math.min(
+      bands.length - 1,
+      visibleBandEnd + PAINT_BAND_OVERSCAN,
+    );
+    const bandIndexes: Array<number> = [];
+    for (let index = first; index <= last; index += 1) {
+      bandIndexes.push(index);
+    }
+    return new Set(indicesForVirtualBands(bands, bandIndexes));
+  }, [bands, visibleBandStart, visibleBandEnd]);
   const currentMountedIndexes = useMemo(
     () => indicesForVirtualBands(bands, currentVirtualBandIndexes),
     [bands, currentVirtualBandIndexes],
@@ -380,8 +398,11 @@ export function PackedGrid({
   }, [bands, onRunwayChange, virtualBandIndexes, visible]);
   /** Cards subscribe to their own selection state, so a cursor move must not re-render every visible card. */
   const cards = useMemo(
-    () => visible.map((i) => (items[i] ? renderItem(items[i]) : null)),
-    [items, renderItem, visible],
+    () =>
+      visible.map((i) =>
+        items[i] ? renderItem(items[i], paintVisibleIndexes.has(i)) : null,
+      ),
+    [items, paintVisibleIndexes, renderItem, visible],
   );
   const endReached = useRef(false);
 
@@ -561,7 +582,7 @@ export function SavePackedGrid({
   const setSize = Math.max(items.length, total);
   const slots = useCardSlots(items);
   const renderItem = useCallback(
-    (it: PackedItem) => (
+    (it: PackedItem, paintVisible = true) => (
       <SaveCard
         key={it.id}
         id={it.id}
@@ -569,6 +590,7 @@ export function SavePackedGrid({
         position={positions.get(it.id)}
         total={setSize}
         slot={slots.get(it.id) ?? cardSlot(it)}
+        paintHidden={!paintVisible}
       />
     ),
     [layout, positions, setSize, slots],

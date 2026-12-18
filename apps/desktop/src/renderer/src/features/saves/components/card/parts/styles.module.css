@@ -15,6 +15,10 @@
   transition: opacity var(--ds-duration-snap) var(--ds-easing-standard);
 }
 
+.item[data-paint-hidden] {
+  content-visibility: hidden;
+}
+
 :global(body[data-save-dragging]) .item[data-multi],
 :global(body[data-save-dragging="1"]) .item[data-selected] {
   opacity: 0.72;

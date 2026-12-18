@@ -221,7 +221,8 @@ async function center(win, selector) {
     `(() => {
         const el = document.querySelector(${JSON.stringify(selector)});
         if (!el) return null;
-        el.scrollIntoView({ block: "nearest", inline: "nearest" });
+        const reveal = el.closest("[data-library-card]") ?? el;
+        reveal.scrollIntoView({ block: "nearest", inline: "nearest" });
         const r = el.getBoundingClientRect();
         const x = Math.round(r.left + r.width / 2);
         const y = Math.round(r.top + r.height / 2);

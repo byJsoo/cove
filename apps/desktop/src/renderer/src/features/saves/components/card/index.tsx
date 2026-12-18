@@ -52,6 +52,7 @@ interface SaveCardProps {
   slot: LibraryCardSlot;
   position?: number;
   total?: number;
+  paintHidden?: boolean;
 }
 
 export const SaveCard = memo(function SaveCard({
@@ -60,6 +61,7 @@ export const SaveCard = memo(function SaveCard({
   slot,
   position,
   total,
+  paintHidden = false,
 }: SaveCardProps) {
   const { onClick, onAuxClick, onDoubleClick, onPick } =
     useLibraryCardCallbacks();
@@ -199,6 +201,7 @@ export const SaveCard = memo(function SaveCard({
     "data-library-card": "",
     "data-save-id": id,
     "data-view": view,
+    "data-paint-hidden": paintHidden ? "" : undefined,
     "data-cursor": isCursor || undefined,
     "data-pickable": onPick ? "" : undefined,
     style,

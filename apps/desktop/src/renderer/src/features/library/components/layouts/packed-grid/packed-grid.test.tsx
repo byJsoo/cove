@@ -217,6 +217,69 @@ describe("PackedGrid", () => {
     });
   });
 
+  it("paints only the visible bands while keeping the outer runway mounted", async () => {
+    container = document.createElement("div");
+    container.style.height = "600px";
+    container.style.overflowY = "auto";
+    Object.defineProperty(container, "clientHeight", { value: 600 });
+    Object.defineProperty(container, "offsetHeight", { value: 600 });
+    Object.defineProperty(container, "offsetWidth", { value: 1000 });
+    container.getBoundingClientRect = () => ({
+      x: 0,
+      y: 0,
+      top: 0,
+      left: 0,
+      right: 1000,
+      bottom: 600,
+      width: 1000,
+      height: 600,
+      toJSON: () => ({}),
+    });
+    document.body.append(container);
+    root = createRoot(container);
+
+    await act(async () => {
+      root?.render(
+        <ScrollRestorationContext.Provider
+          value={{ key: "paint-window-test", ref: { current: container } }}
+        >
+          <PackedGrid
+            layout="grid"
+            totalHeight={100_000}
+            items={Array.from({ length: 1000 }, (_, i) => ({
+              id: String(i),
+              top: i * 100,
+              left: 0,
+              width: 100,
+              height: 100,
+              mediaHeight: 100,
+            }))}
+            renderItem={(item, paintVisible) => (
+              <li
+                key={item.id}
+                data-item-id={item.id}
+                data-paint-visible={paintVisible ? "true" : "false"}
+              />
+            )}
+          />
+        </ScrollRestorationContext.Provider>,
+      );
+    });
+
+    await vi.waitFor(() => {
+      expect(
+        container
+          ?.querySelector('[data-item-id="0"]')
+          ?.getAttribute("data-paint-visible"),
+      ).toBe("true");
+      expect(
+        container
+          ?.querySelector('[data-item-id="25"]')
+          ?.getAttribute("data-paint-visible"),
+      ).toBe("false");
+    });
+  });
+
   it("binds the remembered offset to the virtualized scroll element", async () => {
     const key = "virtualizer-restore-test";
     rememberScroll(key, 2500);

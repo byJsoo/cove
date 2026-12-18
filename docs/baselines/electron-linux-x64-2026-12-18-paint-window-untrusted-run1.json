@@ -1,0 +1,233 @@
+{
+  "saves": 5000,
+  "platform": "linux",
+  "arch": "x64",
+  "electron": "44.4.0",
+  "memory": "working set",
+  "input": {
+    "mode": "untrusted",
+    "trusted": false,
+    "method": "untrusted DOM mouse/keyboard/wheel events plus programmatic scrollTop movement",
+    "implementation": "shared renderer script apps/desktop/scripts/bench-input.js evaluated with executeJavaScript"
+  },
+  "browse": {
+    "pattern": "realistic",
+    "description": "burst-skimming control: 1.2-second wheel bursts separated by 0.9-second rendering pauses",
+    "burstMs": 1200,
+    "pauseMs": 900,
+    "eventIntervalMs": 32
+  },
+  "firstCard": {
+    "atMs": 569.9,
+    "timeOrigin": 1797600492346.7,
+    "alreadyPresent": false
+  },
+  "scenarios": {
+    "window-open": {
+      "memoryMB": 796.8,
+      "cpuPercent": 2.7
+    },
+    "browsing": {
+      "memoryMB": 1740.3,
+      "cpuPercent": 72.1,
+      "pattern": "realistic",
+      "startTop": 0,
+      "endTop": 15000,
+      "expectedEndTop": 15000,
+      "maximum": 176538,
+      "finalMaximum": 176538,
+      "initialMaximum": 176538,
+      "initialScrollHeight": 177440,
+      "clientWidth": 758,
+      "clientHeight": 902,
+      "windowWidth": 1440,
+      "windowHeight": 1000,
+      "scrollHeight": 177440,
+      "steps": 275,
+      "expectedSteps": 276,
+      "events": 275,
+      "reversals": 4,
+      "scrollMovement": 33000,
+      "burstCount": 8,
+      "burstMs": 1200,
+      "pauseMs": 900,
+      "eventIntervalMs": 32,
+      "activeMs": 8677.2,
+      "inputProbe": {
+        "events": {
+          "total": 275,
+          "wheel": 275,
+          "key": 0,
+          "mouse": 0,
+          "keydown": 0,
+          "keyup": 0,
+          "mousedown": 0,
+          "mouseup": 0,
+          "mousemove": 0,
+          "click": 0
+        },
+        "trusted": {
+          "total": 0,
+          "wheel": 0,
+          "key": 0,
+          "mouse": 0,
+          "keydown": 0,
+          "keyup": 0,
+          "mousedown": 0,
+          "mouseup": 0,
+          "mousemove": 0,
+          "click": 0
+        },
+        "untrusted": {
+          "total": 275,
+          "wheel": 275,
+          "key": 0,
+          "mouse": 0,
+          "keydown": 0,
+          "keyup": 0,
+          "mousedown": 0,
+          "mouseup": 0,
+          "mousemove": 0,
+          "click": 0
+        },
+        "deltaY": {
+          "count": 275,
+          "trustedCount": 0,
+          "total": 15000,
+          "absTotal": 33000,
+          "positive": 24000,
+          "negative": -9000
+        },
+        "scroll": {
+          "events": 270,
+          "startTop": 0,
+          "endTop": 15000,
+          "minTop": 0,
+          "maxTop": 15000,
+          "movement": 33000,
+          "maximum": 176538,
+          "clientWidth": 758,
+          "clientHeight": 902,
+          "windowWidth": 1440,
+          "windowHeight": 1000,
+          "scrollHeight": 177440
+        }
+      },
+      "frameStats": {
+        "count": 866,
+        "meanMs": 17.3,
+        "p50Ms": 16.69999999999709,
+        "p95Ms": 16.80000000000291,
+        "p99Ms": 33.400000000001455,
+        "maxMs": 50.099999999998545,
+        "gapsOver32Ms": 32,
+        "gapsOver50Ms": 1,
+        "active": {
+          "count": 488,
+          "meanMs": 17.8,
+          "p50Ms": 16.69999999999709,
+          "p95Ms": 33.30000000000291,
+          "p99Ms": 33.400000000001455,
+          "maxMs": 50.099999999998545,
+          "gapsOver32Ms": 32,
+          "gapsOver50Ms": 1
+        }
+      },
+      "thumbnails": {
+        "cards": 90,
+        "images": 90,
+        "cardsWithoutImages": 0,
+        "incomplete": 0,
+        "naturalWidthZero": 0,
+        "blankOrIncomplete": 0
+      },
+      "paginationWarmup": {
+        "complete": true,
+        "timedOut": false,
+        "elapsedMs": 4056.7,
+        "stableMs": 1000,
+        "jumps": 28,
+        "extentChanges": 18,
+        "start": {
+          "cards": 100,
+          "incompleteImages": 0,
+          "zeroWidthImages": 0,
+          "top": 0,
+          "maximum": 6316,
+          "clientWidth": 758,
+          "clientHeight": 902,
+          "windowWidth": 1440,
+          "windowHeight": 1000,
+          "scrollHeight": 7218
+        },
+        "end": {
+          "cards": 98,
+          "incompleteImages": 0,
+          "zeroWidthImages": 0,
+          "top": 176538,
+          "maximum": 176538,
+          "clientWidth": 758,
+          "clientHeight": 902,
+          "windowWidth": 1440,
+          "windowHeight": 1000,
+          "scrollHeight": 177440
+        }
+      },
+      "geometry": {
+        "stable": true,
+        "timedOut": false,
+        "elapsedMs": 943.1,
+        "stableMs": 750,
+        "samples": 16,
+        "start": {
+          "cards": 98,
+          "incompleteImages": 0,
+          "zeroWidthImages": 0,
+          "top": 0,
+          "maximum": 176538,
+          "clientWidth": 758,
+          "clientHeight": 902,
+          "windowWidth": 1440,
+          "windowHeight": 1000,
+          "scrollHeight": 177440
+        },
+        "end": {
+          "cards": 100,
+          "incompleteImages": 0,
+          "zeroWidthImages": 0,
+          "top": 0,
+          "maximum": 176538,
+          "clientWidth": 758,
+          "clientHeight": 902,
+          "windowWidth": 1440,
+          "windowHeight": 1000,
+          "scrollHeight": 177440
+        }
+      }
+    },
+    "previews": {
+      "memoryMB": 1767.6,
+      "cpuPercent": 71.8,
+      "count": 12,
+      "ids": [
+        "01M9RAP98PGBAB7A0YY38CZG2J",
+        "01M9R9AB0PK6SG16H2FSBTQWAQ",
+        "01M9R7YCRPKGRWTBHNXCK6NVTT",
+        "01M9R6JEGPBHMSP2335TC3WRNG",
+        "01M9R56G8PK5WMVJ28388BEC6B",
+        "01M9R3TJ0P7DH19V8T9N49ZA1S",
+        "01MA0Z9K3ZQY79VWK2WY7F9GXT",
+        "01MA0YNEXP8Z449EZ1JDERDPFV",
+        "01MA0X9GNPV31X28R4E16BJ8YP",
+        "01MA0VXJDPBVKJGPJ2R0BHY07A",
+        "01MA0THM5PGZV8AYF1XXS1D4K2",
+        "01MA0S5NXP8S015BM4YC7DZRP2"
+      ]
+    },
+    "window-closed": {
+      "memoryMB": 494.8,
+      "cpuPercent": 0.5
+    }
+  },
+  "validityWarnings": []
+}

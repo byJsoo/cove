@@ -141,6 +141,43 @@ Deferred-grid artifacts:
 - [Untrusted diagnostic raw output](baselines/electron-linux-x64-2026-12-18-deferred-grid-untrusted-run1.json)
 - [Deferred-grid aggregate](baselines/electron-linux-x64-2026-12-18-deferred-grid-5000-aggregate.json)
 
+## Paint-windowed card rendering, 2026-12-18
+
+A Chromium trace of the deferred-grid renderer showed that compositing layer construction was the largest remaining browse cost: `Layerize` consumed 3,238.8 ms in the traced window, with large events averaging 14.0 ms, while `UpdateLayoutTree` consumed another 1,232.8 ms. Hiding card subtrees as a diagnostic collapsed the layerization cost, showing that the cost came from the mounted overscan card runway rather than the scroller itself.
+
+The second optimization keeps the outer virtual overscan mounted as a preloaded DOM cache but paints only the visible bands plus one surrounding band. Cards in the outer runway carry `data-paint-hidden`, which applies `content-visibility: hidden`; their explicit packed-grid dimensions still size the card root, while Chromium skips layout, painting, and hit-testing of the card contents until they approach the viewport. In a matching trace, `Layerize` fell to 1,029.1 ms and `UpdateLayoutTree` to 841.8 ms, with large-event averages of 7.6 ms and 8.7 ms respectively. Because skipped descendants cannot scroll themselves into view, the click harness now scrolls the containing card root before hit-testing a card child.
+
+### Deferred-grid baseline vs paint-window candidate
+
+Before/after values are medians of three trusted-input runs in the same realistic warm-grid benchmark. Active-burst rows are the single untrusted-input diagnostic runs and are not dose-exact medians.
+
+| Measurement | Deferred-grid baseline | Paint-window candidate |
+| --- | ---: | ---: |
+| Browsing memory | 1,542.2 MB | 1,519.8 MB |
+| Browsing CPU | 85.1% | 75.6% |
+| All-frame mean | 19.5 ms | 17.2 ms |
+| All-frame p95 | 33.4 ms | 16.8 ms |
+| All-frame p99 | 50.0 ms | 33.4 ms |
+| All-frame maximum | 50.1 ms | 33.5 ms |
+| Frames over 32 ms | 119 | 25 |
+| Frames over 50 ms | 4 | 0 |
+| Active-burst mean | 24.0 ms | 17.8 ms |
+| Active-burst p95 | 50.0 ms | 33.3 ms |
+| Active-burst maximum | 66.8 ms | 50.1 ms |
+| Active-burst frames over 50 ms | 14 | 1 |
+
+The trusted runs delivered the controlled 276/276 wheel-step dose with no validity warnings. A separate final-build trusted run sampled visible cards through CDP 132 times during active browsing. Visible-card count never fell below 25 (median 32), no geometrically visible card carried `data-paint-hidden`, and every sample had zero incomplete or zero-width visible images. The same run completed all twelve trusted preview interactions.
+
+This is close to frame-paced browsing on the 60 Hz harness: the trusted p95 is one frame interval and the maximum is two. It is still not a complete resource reduction: browsing uses about **1.52 GB** and **75.6%** of one core, and renderer scripting, card mounting, GC, and remaining layout work are now the costs to attribute before another optimization.
+
+Paint-window artifacts:
+
+- [Trusted run 1 raw output](baselines/electron-linux-x64-2026-12-18-paint-window-trusted-run1.json)
+- [Trusted run 2 raw output](baselines/electron-linux-x64-2026-12-18-paint-window-trusted-run2.json)
+- [Trusted run 3 raw output](baselines/electron-linux-x64-2026-12-18-paint-window-trusted-run3.json)
+- [Untrusted diagnostic raw output](baselines/electron-linux-x64-2026-12-18-paint-window-untrusted-run1.json)
+- [Paint-window aggregate](baselines/electron-linux-x64-2026-12-18-paint-window-5000-aggregate.json)
+
 ## Corpus and method
 
 The harness is upstream [`apps/desktop/scripts/benchmark-libraries.mjs`](../apps/desktop/scripts/benchmark-libraries.mjs), which delegates each size to [`apps/desktop/scripts/benchmark-library.cjs`](../apps/desktop/scripts/benchmark-library.cjs).

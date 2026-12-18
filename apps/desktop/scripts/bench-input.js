@@ -296,15 +296,25 @@
     };
   }
 
-  function startFrameStats() {
+  function startFrameStats(options = {}) {
     const intervals = [];
+    const activeIntervals = [];
     let active = true;
     let last = null;
+    let lastActive = null;
     let finalReport = null;
     const tick = (now) => {
       if (!active) return;
-      if (last !== null) intervals.push(now - last);
+      const currentlyActive = options.active ? Boolean(options.active()) : null;
+      if (last !== null) {
+        const interval = now - last;
+        intervals.push(interval);
+        if (options.active && (currentlyActive || lastActive)) {
+          activeIntervals.push(interval);
+        }
+      }
       last = now;
+      lastActive = currentlyActive;
       requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
@@ -313,6 +323,9 @@
         if (finalReport) return finalReport;
         active = false;
         finalReport = summarizeFrameIntervals(intervals);
+        if (activeIntervals.length > 0) {
+          finalReport.active = summarizeFrameIntervals(activeIntervals);
+        }
         return finalReport;
       },
     };
@@ -555,12 +568,146 @@
     };
   }
 
-  async function browseGridWithTelemetry(ms) {
+  function realisticExpectedSteps(ms, burstMs, pauseMs, tickMs) {
+    const cycleMs = burstMs + pauseMs;
+    let total = 0;
+    for (let burstStart = 0; burstStart < ms; burstStart += cycleMs) {
+      const activeMs = Math.min(burstMs, ms - burstStart);
+      if (activeMs > 0) total += Math.floor(activeMs / tickMs) + 1;
+    }
+    return total;
+  }
+
+  /**
+   * Scrolls in short skimming bursts with pauses between them. This is not a
+   * claim about one universal user; it is a controlled ordinary-browsing
+   * contrast to the sustained high-velocity stress pattern.
+   */
+  async function browseGridRealistic(ms, options = {}) {
+    const scroller = options.scroller ?? findGridScroller();
+    const activity = options.activity ?? { active: false };
+    const startTop = scroller.scrollTop;
+    const initialMaximum = Math.max(
+      0,
+      scroller.scrollHeight - scroller.clientHeight,
+    );
+    const initialScrollHeight = scroller.scrollHeight;
+    const started = performance.now();
+    const end = started + ms;
+    const tickMs = options.tickMs ?? 32;
+    const burstMs = options.burstMs ?? 1200;
+    const pauseMs = options.pauseMs ?? 900;
+    const cycleMs = burstMs + pauseMs;
+    let turns = 0;
+    let reversals = 0;
+    let position = startTop;
+    let scrollMovement = 0;
+    let activeMs = 0;
+    let activeSince = null;
+    let currentBurst = null;
+    let burstTurns = 0;
+    let previousDirection = null;
+    let burstCount = 0;
+
+    window.addEventListener("wheel", preventWheelDefault, {
+      capture: true,
+      passive: false,
+    });
+    const priorScrollBehavior = scroller.style.scrollBehavior;
+    scroller.style.scrollBehavior = "auto";
+    try {
+      while (performance.now() < end) {
+        const now = performance.now();
+        const elapsed = Math.min(ms, now - started);
+        const burstIndex = Math.floor(elapsed / cycleMs);
+        const burstElapsed = elapsed % cycleMs;
+        const inBurst = burstElapsed < burstMs;
+        if (inBurst) {
+          if (currentBurst !== burstIndex) {
+            currentBurst = burstIndex;
+            burstTurns = 0;
+            burstCount += 1;
+          }
+          if (activeSince === null) activeSince = now;
+          activity.active = true;
+          const direction = burstIndex % 3 === 2 ? -120 : 120;
+          if (previousDirection !== null && direction !== previousDirection) {
+            reversals += 1;
+          }
+          previousDirection = direction;
+          const dueTurns = Math.floor(burstElapsed / tickMs) + 1;
+          while (burstTurns < dueTurns) {
+            dispatchBenchWheel(scroller, direction);
+            const nextPosition = Math.max(
+              0,
+              Math.min(initialMaximum, position + direction),
+            );
+            scrollMovement += Math.abs(nextPosition - position);
+            position = nextPosition;
+            scroller.scrollTop = position;
+            turns += 1;
+            burstTurns += 1;
+          }
+          await sleep(1);
+        } else {
+          if (activeSince !== null) {
+            activeMs += now - activeSince;
+            activeSince = null;
+          }
+          activity.active = false;
+          await sleep(Math.min(25, Math.max(1, end - now)));
+        }
+      }
+    } finally {
+      const now = performance.now();
+      if (activeSince !== null) activeMs += now - activeSince;
+      activity.active = false;
+      scroller.style.scrollBehavior = priorScrollBehavior;
+      window.removeEventListener("wheel", preventWheelDefault, true);
+    }
+    const finalMaximum = Math.max(
+      0,
+      scroller.scrollHeight - scroller.clientHeight,
+    );
+    return {
+      pattern: "realistic",
+      startTop,
+      endTop: scroller.scrollTop,
+      expectedEndTop: position,
+      maximum: initialMaximum,
+      finalMaximum,
+      initialMaximum,
+      initialScrollHeight,
+      clientWidth: scroller.clientWidth,
+      clientHeight: scroller.clientHeight,
+      windowWidth: window.innerWidth,
+      windowHeight: window.innerHeight,
+      scrollHeight: scroller.scrollHeight,
+      steps: turns,
+      expectedSteps: realisticExpectedSteps(ms, burstMs, pauseMs, tickMs),
+      events: turns,
+      reversals,
+      scrollMovement,
+      burstCount,
+      burstMs,
+      pauseMs,
+      eventIntervalMs: tickMs,
+      activeMs: roundMs(activeMs),
+    };
+  }
+
+  async function browseGridWithTelemetry(ms, options = {}) {
     const scroller = findGridScroller();
     const inputProbe = startInputProbe({ scroller });
-    const frameStats = startFrameStats();
+    const activity = { active: false };
+    const realistic = options.pattern === "realistic";
+    const frameStats = startFrameStats(
+      realistic ? { active: () => activity.active } : {},
+    );
     try {
-      const result = await browseGrid(ms, { scroller });
+      const result = realistic
+        ? await browseGridRealistic(ms, { scroller, activity })
+        : await browseGrid(ms, { scroller });
       return {
         ...result,
         inputProbe: inputProbe.stop(),
@@ -724,6 +871,7 @@
       findGridScroller,
       dispatchBenchWheel,
       browseGrid,
+      browseGridRealistic,
       browseGridWithTelemetry,
       browseGridExternal,
       configureInputMode,

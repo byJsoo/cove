@@ -3,9 +3,11 @@ const { test } = require("node:test");
 const vm = require("node:vm");
 const {
   benchInputSource,
+  browsePatternMetadata,
   browsingInputWarnings,
   inputMetadata,
   parseBenchmarkInput,
+  parseBrowsePattern,
 } = require("./benchmark-input.cjs");
 
 void test("parseBenchmarkInput defaults to the published trusted-input baseline", () => {
@@ -35,6 +37,47 @@ void test("parseBenchmarkInput rejects invalid and repeated input modes", () => 
   assert.throws(() => parseBenchmarkInput(["--input"], {}), /--input=trusted/);
   assert.throws(
     () => parseBenchmarkInput(["--input=trusted", "--input=untrusted"], {}),
+    /passed twice/,
+  );
+});
+
+void test("parseBrowsePattern defaults to stress and accepts the realistic control", () => {
+  assert.equal(parseBrowsePattern([], {}), "stress");
+  assert.equal(
+    parseBrowsePattern([], { POND_BENCH_BROWSE_PATTERN: "realistic" }),
+    "realistic",
+  );
+  assert.equal(
+    parseBrowsePattern(["--browse-pattern=realistic"], {
+      POND_BENCH_BROWSE_PATTERN: "stress",
+    }),
+    "realistic",
+  );
+  assert.deepEqual(browsePatternMetadata("realistic"), {
+    pattern: "realistic",
+    description:
+      "burst-skimming control: 1.2-second wheel bursts separated by 0.9-second rendering pauses",
+    burstMs: 1200,
+    pauseMs: 900,
+    eventIntervalMs: 32,
+  });
+});
+
+void test("parseBrowsePattern rejects invalid and repeated patterns", () => {
+  assert.throws(
+    () => parseBrowsePattern([], { POND_BENCH_BROWSE_PATTERN: "casual" }),
+    /stress or realistic/,
+  );
+  assert.throws(
+    () => parseBrowsePattern(["--browse-pattern"], {}),
+    /--browse-pattern=stress/,
+  );
+  assert.throws(
+    () =>
+      parseBrowsePattern(
+        ["--browse-pattern=stress", "--browse-pattern=realistic"],
+        {},
+      ),
     /passed twice/,
   );
 });
@@ -88,6 +131,21 @@ void test("browsingInputWarnings accepts matching trusted and untrusted input te
       browsingDetail({ trustedWheel: 188, untrustedWheel: 0 }),
       { windowMs: 3000, expectedTrusted: true },
     ),
+    [],
+  );
+});
+
+void test("browsingInputWarnings uses a pattern-specific controlled dose", () => {
+  const detail = {
+    ...browsingDetail(),
+    steps: 226,
+    events: 226,
+    expectedSteps: 226,
+  };
+  detail.inputProbe.events.wheel = 226;
+  detail.inputProbe.untrusted.wheel = 226;
+  assert.deepEqual(
+    browsingInputWarnings(detail, { windowMs: 3000, expectedTrusted: false }),
     [],
   );
 });
@@ -191,6 +249,7 @@ void test("the shared renderer input script parses and exposes its marker API", 
   assert.equal(api.inputMethod, inputMetadata("untrusted").method);
   for (const name of [
     "browseGrid",
+    "browseGridRealistic",
     "browseGridWithTelemetry",
     "browseGridExternal",
     "configureInputMode",

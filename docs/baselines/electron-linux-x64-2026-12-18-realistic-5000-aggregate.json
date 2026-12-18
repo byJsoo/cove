@@ -1,0 +1,207 @@
+{
+  "schemaVersion": 2,
+  "capturedOn": "2026-12-18",
+  "controlMainCommit": "ec316bbf5498195a9f6db7dacf0d2065130c4f22",
+  "aggregation": "median of three independent trusted-input runs; one untrusted-input diagnostic run retained separately",
+  "platform": "linux",
+  "arch": "x64",
+  "electron": "44.4.0",
+  "memory": "working set",
+  "cpu": "share of one core; values above 100 mean more than one core worth of CPU time",
+  "runs": {
+    "trusted": [
+      "electron-linux-x64-2026-12-18-realistic-trusted-run1.json",
+      "electron-linux-x64-2026-12-18-realistic-trusted-run2.json",
+      "electron-linux-x64-2026-12-18-realistic-trusted-run3.json"
+    ],
+    "untrustedDiagnostic": [
+      "electron-linux-x64-2026-12-18-realistic-untrusted-run1.json"
+    ]
+  },
+  "host": {
+    "machine": "instabox-cove",
+    "kernel": "Linux 6.18.60-instabox x86_64",
+    "os": "Debian GNU/Linux 13 (trixie)",
+    "cpu": "4 vCPU AMD EPYC, 1 thread/core",
+    "memoryGiB": 7.8,
+    "display": "Xvnc :1, benchmark windows parked offscreen"
+  },
+  "corpus": {
+    "shape": "5,000 copied synthetic image Saves derived from 24 deterministic PNG templates; payload bytes hard-linked; no folders, tags, notes, videos, documents, or mixed-media distribution",
+    "window": {
+      "width": 1440,
+      "height": 1000
+    },
+    "hydration": "the harness warms pagination until all 5,000 Saves are loaded before measuring; results are warm-grid browsing, not cold first-use scrolling"
+  },
+  "browsePattern": {
+    "pattern": "realistic",
+    "description": "burst-skimming control: 1.2-second wheel bursts separated by 0.9-second rendering pauses",
+    "burstMs": 1200,
+    "pauseMs": 900,
+    "eventIntervalMs": 32
+  },
+  "measurement": {
+    "memoryMB": "window-open/window-closed: median of three summed Electron working-set readings after the scenario; browsing/previews: peak summed working set sampled about once per second",
+    "frameStats": "requestAnimationFrame intervals inside the renderer during the 15-second browsing scenario; active-only intervals are available only for the untrusted diagnostic because only that implementation exposes burst phase state",
+    "firstCardMs": "fresh window creation to first observed library card, before the 20-second settle and warm-up"
+  },
+  "results": {
+    "trustedMedian": {
+      "firstCardMs": 642,
+      "firstCardReadingsMs": [1002, 580.3, 642],
+      "scenarios": {
+        "window-open": {
+          "memoryMB": 896.8,
+          "cpuPercent": 56.3,
+          "memoryReadingsMB": [864.5, 898.4, 896.8],
+          "cpuReadingsPercent": [63.1, 47.5, 56.3]
+        },
+        "browsing": {
+          "memoryMB": 1666.6,
+          "cpuPercent": 132.4,
+          "memoryReadingsMB": [1666.6, 1661.6, 1681.1],
+          "cpuReadingsPercent": [133.8, 129.9, 132.4],
+          "steps": 276,
+          "expectedSteps": 276,
+          "probeWheelEvents": 276,
+          "scrollMovementPx": 32844,
+          "frameStats": {
+            "count": 655,
+            "meanMs": 22.9,
+            "p50Ms": 16.7,
+            "p95Ms": 50,
+            "p99Ms": 66.7,
+            "maxMs": 83.5,
+            "gapsOver32Ms": 181,
+            "gapsOver50Ms": 26
+          },
+          "perRun": [
+            {
+              "steps": 276,
+              "probeWheelEvents": 275,
+              "scrollMovementPx": 32783,
+              "frameStats": {
+                "count": 655,
+                "meanMs": 22.9,
+                "p50Ms": 16.7,
+                "p95Ms": 50,
+                "p99Ms": 66.7,
+                "maxMs": 83.3,
+                "gapsOver32Ms": 179,
+                "gapsOver50Ms": 25
+              }
+            },
+            {
+              "steps": 276,
+              "probeWheelEvents": 276,
+              "scrollMovementPx": 32844,
+              "frameStats": {
+                "count": 601,
+                "meanMs": 24.9,
+                "p50Ms": 16.7,
+                "p95Ms": 50.1,
+                "p99Ms": 66.7,
+                "maxMs": 83.5,
+                "gapsOver32Ms": 195,
+                "gapsOver50Ms": 39
+              }
+            },
+            {
+              "steps": 276,
+              "probeWheelEvents": 276,
+              "scrollMovementPx": 32885,
+              "frameStats": {
+                "count": 657,
+                "meanMs": 22.8,
+                "p50Ms": 16.7,
+                "p95Ms": 50,
+                "p99Ms": 66.7,
+                "maxMs": 83.5,
+                "gapsOver32Ms": 181,
+                "gapsOver50Ms": 26
+              }
+            }
+          ]
+        },
+        "previews": {
+          "memoryMB": 1644,
+          "cpuPercent": 125.9,
+          "memoryReadingsMB": [1598.4, 1644, 1669.9],
+          "cpuReadingsPercent": [124.2, 125.9, 128]
+        },
+        "window-closed": {
+          "memoryMB": 492.6,
+          "cpuPercent": 0.5,
+          "memoryReadingsMB": [472.8, 492.7, 492.6],
+          "cpuReadingsPercent": [0.6, 0.5, 0.5]
+        }
+      },
+      "validityWarningsByRun": [
+        [
+          "input probe observed 275 wheel events while the benchmark delivered 276",
+          "input probe observed 275 trusted wheel events instead of 276"
+        ],
+        [],
+        []
+      ]
+    },
+    "untrustedDiagnostic": {
+      "firstCardMs": 543.7,
+      "scenarios": {
+        "window-open": {
+          "memoryMB": 905.6,
+          "cpuPercent": 62.3
+        },
+        "browsing": {
+          "memoryMB": 1709.3,
+          "cpuPercent": 128.1,
+          "steps": 268,
+          "expectedSteps": 276,
+          "probeWheelEvents": 268,
+          "scrollMovementPx": 32160,
+          "activeMs": 8745.9,
+          "frameStats": {
+            "count": 636,
+            "meanMs": 23.5,
+            "p50Ms": 16.7,
+            "p95Ms": 50,
+            "p99Ms": 66.7,
+            "maxMs": 83.4,
+            "gapsOver32Ms": 181,
+            "gapsOver50Ms": 28,
+            "active": {
+              "count": 274,
+              "meanMs": 31.9,
+              "p50Ms": 33.3,
+              "p95Ms": 50.1,
+              "p99Ms": 66.8,
+              "maxMs": 83.4,
+              "gapsOver32Ms": 175,
+              "gapsOver50Ms": 26
+            }
+          }
+        },
+        "previews": {
+          "memoryMB": 1666.6,
+          "cpuPercent": 123.3
+        },
+        "window-closed": {
+          "memoryMB": 490.5,
+          "cpuPercent": 0.4
+        }
+      },
+      "validityWarnings": [
+        "browsing input delivered 268 wheel steps instead of the controlled 276"
+      ]
+    }
+  },
+  "buildProvenance": "Measured with the existing upstream Electron build used for the 2026-12-15 baseline. Grid-relevant renderer/main behavior is unchanged through control main commit ec316bbf; intervening source differences are unrelated agent-operation access classification and test-only changes. Harness scripts are loaded at benchmark runtime from the measured control checkout.",
+  "caveats": [
+    "Linux x64 offscreen headed-Chromium measurement only; not a macOS or Windows claim.",
+    "Synthetic hard-linked image corpus; not a representative mixed-media Library.",
+    "Pagination is pre-warmed; cold query/hydration cost is outside the measured scrolling window.",
+    "The realistic pattern is a controlled burst-skimming contrast, not a claim about one universal user.",
+    "The untrusted diagnostic missed 8 of 276 commanded wheel steps because renderer input generation is itself coupled to main-thread availability; use it for active-frame diagnosis, not as a dose-exact median."
+  ]
+}

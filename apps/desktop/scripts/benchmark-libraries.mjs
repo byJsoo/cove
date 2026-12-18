@@ -18,7 +18,11 @@ import path from "node:path";
 
 const require = createRequire(import.meta.url);
 const { formatTable } = require("./benchmark/report.cjs");
-const { parseBenchmarkInput } = require("./benchmark-input.cjs");
+const {
+  browsePatternMetadata,
+  parseBenchmarkInput,
+  parseBrowsePattern,
+} = require("./benchmark-input.cjs");
 const electron = require("electron");
 
 const here = import.meta.dirname;
@@ -29,12 +33,15 @@ const option = (name) =>
 const sizes = (option("sizes") ?? "100,5000,50000").split(",").map(Number);
 const json = option("json");
 let inputMode;
+let browsePattern;
 try {
   inputMode = parseBenchmarkInput(process.argv.slice(2), process.env);
+  browsePattern = parseBrowsePattern(process.argv.slice(2), process.env);
 } catch (error) {
   console.error(`bench:libraries: ${error?.message ?? error}`);
   process.exit(2);
 }
+const browse = browsePatternMetadata(browsePattern);
 
 if (!existsSync(path.join(here, "../out/main/index.js"))) {
   console.error(
@@ -59,6 +66,7 @@ function run(phase, saves, sandbox, output) {
         POND_BENCH_SAVES: String(saves),
         POND_BENCH_OUTPUT: output,
         POND_BENCH_INPUT: inputMode,
+        POND_BENCH_BROWSE_PATTERN: browsePattern,
       },
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -97,7 +105,7 @@ for (const saves of sizes) {
 
 const [first] = runs;
 console.log(
-  `Pond ${require("../package.json").version} · ${first.platform} ${first.arch} · Electron ${first.electron} · input is ${first.input.mode} · memory is ${first.memory}, CPU is a share of one core`,
+  `Pond ${require("../package.json").version} · ${first.platform} ${first.arch} · Electron ${first.electron} · input is ${first.input.mode} · browse is ${browse.pattern} · memory is ${first.memory}, CPU is a share of one core`,
 );
 console.log("");
 console.log(formatTable(runs));

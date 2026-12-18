@@ -1,0 +1,240 @@
+{
+  "schemaVersion": 2,
+  "capturedOn": "2026-12-18",
+  "controlMainCommit": "d97a1526da6d834d4f332349351092b95c549168",
+  "aggregation": "median of three independent trusted-input runs after the benchmark offscreen-parking correction; one untrusted-input diagnostic run retained separately",
+  "platform": "linux",
+  "arch": "x64",
+  "electron": "44.4.0",
+  "memory": "working set",
+  "cpu": "share of one core; values above 100 mean more than one core worth of CPU time",
+  "runs": [
+    "docs/baselines/electron-linux-x64-2026-12-18-realistic-parkfix-trusted-run1.json",
+    "docs/baselines/electron-linux-x64-2026-12-18-realistic-parkfix-trusted-run2.json",
+    "docs/baselines/electron-linux-x64-2026-12-18-realistic-parkfix-trusted-run3.json"
+  ],
+  "host": {
+    "machine": "instabox-cove",
+    "kernel": "Linux 6.18.60-instabox x86_64",
+    "os": "Debian GNU/Linux 13 (trixie)",
+    "cpu": "4 vCPU AMD EPYC, 1 thread/core",
+    "memoryGiB": 7.8,
+    "display": "Xvnc :1, benchmark windows parked offscreen with bounded repositioning"
+  },
+  "corpus": {
+    "shape": "5,000 copied synthetic image Saves derived from 24 deterministic PNG templates; payload bytes hard-linked; no folders, tags, notes, videos, documents, or mixed-media distribution",
+    "window": {
+      "width": 1440,
+      "height": 1000
+    },
+    "hydration": "the harness warms pagination until all 5,000 Saves are loaded before measuring; results are warm-grid browsing, not cold first-use scrolling"
+  },
+  "browsePattern": {
+    "pattern": "realistic",
+    "description": "burst-skimming control: 1.2-second wheel bursts separated by 0.9-second rendering pauses",
+    "burstMs": 1200,
+    "pauseMs": 900,
+    "eventIntervalMs": 32
+  },
+  "measurement": {
+    "memoryMB": "window-open/window-closed: median of three summed Electron working-set readings after the scenario; browsing/previews: peak summed working set sampled about once per second",
+    "frameStats": "requestAnimationFrame intervals inside the renderer during the 15-second browsing scenario; active-only intervals are available only for the untrusted diagnostic because only that implementation exposes burst phase state",
+    "firstCardMs": "fresh window creation to first observed library card, before the 20-second settle and warm-up"
+  },
+  "results": {
+    "trustedMedian": {
+      "firstCardMs": 551.5,
+      "firstCardReadingsMs": [546.5, 551.5, 717.9],
+      "scenarios": {
+        "window-open": {
+          "memoryMB": 802.1,
+          "cpuPercent": 3.6,
+          "memoryReadingsMB": [802.1, 789.4, 810.6],
+          "cpuReadingsPercent": [4.7, 2.8, 3.6]
+        },
+        "browsing": {
+          "memoryMB": 1580.5,
+          "cpuPercent": 96.3,
+          "memoryReadingsMB": [1565.3, 1592, 1580.5],
+          "cpuReadingsPercent": [96.3, 92.3, 102.6],
+          "steps": 276,
+          "expectedSteps": 276,
+          "probeWheelEvents": 276,
+          "scrollMovementPx": 32871,
+          "frameStats": {
+            "count": 683,
+            "meanMs": 22,
+            "p50Ms": 16.7,
+            "p95Ms": 50,
+            "p99Ms": 50.1,
+            "maxMs": 66.8,
+            "gapsOver32Ms": 171,
+            "gapsOver50Ms": 23
+          },
+          "perRun": [
+            {
+              "memoryMB": 1565.3,
+              "cpuPercent": 96.3,
+              "steps": 276,
+              "expectedSteps": 276,
+              "probeWheelEvents": 276,
+              "probeTrustedWheelEvents": 276,
+              "scrollMovementPx": 32871,
+              "frameStats": {
+                "count": 683,
+                "meanMs": 22,
+                "p50Ms": 16.7,
+                "p95Ms": 50,
+                "p99Ms": 50.1,
+                "maxMs": 66.8,
+                "gapsOver32Ms": 171,
+                "gapsOver50Ms": 23
+              },
+              "thumbnails": {
+                "cards": 105,
+                "images": 105,
+                "cardsWithoutImages": 0,
+                "incomplete": 0,
+                "naturalWidthZero": 0,
+                "blankOrIncomplete": 0
+              },
+              "validityWarnings": []
+            },
+            {
+              "memoryMB": 1592,
+              "cpuPercent": 92.3,
+              "steps": 276,
+              "expectedSteps": 276,
+              "probeWheelEvents": 275,
+              "probeTrustedWheelEvents": 275,
+              "scrollMovementPx": 32816,
+              "frameStats": {
+                "count": 745,
+                "meanMs": 20.1,
+                "p50Ms": 16.7,
+                "p95Ms": 33.4,
+                "p99Ms": 50.1,
+                "maxMs": 66.8,
+                "gapsOver32Ms": 132,
+                "gapsOver50Ms": 10
+              },
+              "thumbnails": {
+                "cards": 105,
+                "images": 105,
+                "cardsWithoutImages": 0,
+                "incomplete": 0,
+                "naturalWidthZero": 0,
+                "blankOrIncomplete": 0
+              },
+              "validityWarnings": [
+                "input probe observed 275 wheel events while the benchmark delivered 276",
+                "input probe observed 275 trusted wheel events instead of 276"
+              ]
+            },
+            {
+              "memoryMB": 1580.5,
+              "cpuPercent": 102.6,
+              "steps": 276,
+              "expectedSteps": 276,
+              "probeWheelEvents": 276,
+              "probeTrustedWheelEvents": 276,
+              "scrollMovementPx": 32895,
+              "frameStats": {
+                "count": 607,
+                "meanMs": 24.7,
+                "p50Ms": 16.7,
+                "p95Ms": 50.1,
+                "p99Ms": 66.8,
+                "maxMs": 83.4,
+                "gapsOver32Ms": 189,
+                "gapsOver50Ms": 45
+              },
+              "thumbnails": {
+                "cards": 105,
+                "images": 105,
+                "cardsWithoutImages": 0,
+                "incomplete": 0,
+                "naturalWidthZero": 0,
+                "blankOrIncomplete": 0
+              },
+              "validityWarnings": []
+            }
+          ]
+        },
+        "previews": {
+          "memoryMB": 1516.2,
+          "cpuPercent": 91,
+          "memoryReadingsMB": [1516, 1516.2, 1528.7],
+          "cpuReadingsPercent": [91, 85.3, 96.7]
+        },
+        "window-closed": {
+          "memoryMB": 481.1,
+          "cpuPercent": 0.5,
+          "memoryReadingsMB": [358.2, 481.3, 481.1],
+          "cpuReadingsPercent": [0.5, 0.5, 0.5]
+        }
+      }
+    },
+    "untrustedDiagnostic": {
+      "firstCardMs": 614.2,
+      "scenarios": {
+        "window-open": {
+          "memoryMB": 794.5,
+          "cpuPercent": 3.5
+        },
+        "browsing": {
+          "memoryMB": 1499.5,
+          "cpuPercent": 88.1
+        },
+        "previews": {
+          "memoryMB": 1501.5,
+          "cpuPercent": 90.8
+        },
+        "window-closed": {
+          "memoryMB": 378.6,
+          "cpuPercent": 0.6
+        }
+      },
+      "browsing": {
+        "memoryMB": 1499.5,
+        "cpuPercent": 88.1,
+        "steps": 262,
+        "expectedSteps": 276,
+        "probeWheelEvents": 262,
+        "probeTrustedWheelEvents": 0,
+        "scrollMovementPx": 31440,
+        "frameStats": {
+          "count": 547,
+          "meanMs": 27.4,
+          "p50Ms": 16.7,
+          "p95Ms": 66.8,
+          "p99Ms": 100.1,
+          "maxMs": 283.7,
+          "gapsOver32Ms": 164,
+          "gapsOver50Ms": 74
+        },
+        "thumbnails": {
+          "cards": 90,
+          "images": 90,
+          "cardsWithoutImages": 0,
+          "incomplete": 0,
+          "naturalWidthZero": 0,
+          "blankOrIncomplete": 0
+        },
+        "validityWarnings": [
+          "browsing input delivered 262 wheel steps instead of the controlled 276"
+        ]
+      },
+      "validityWarnings": [
+        "browsing input delivered 262 wheel steps instead of the controlled 276"
+      ]
+    }
+  },
+  "buildProvenance": "application build: ec316bbf5498195a9f6db7dacf0d2065130c4f22; harness correction equivalent to d97a1526da6d834d4f332349351092b95c549168 was loaded at benchmark runtime and does not change the application build",
+  "caveats": [
+    "This corrected baseline supersedes the pre-fix 2026-12-18 realistic CPU and CPU-contended frame measurements.",
+    "The untrusted diagnostic missed 14 of 276 commanded wheel steps because renderer-side input generation is coupled to main-thread availability; use it for active-frame diagnosis rather than as a dose-exact median.",
+    "The corpus is a hard-linked synthetic image grid, not a representative mixed-media Library.",
+    "Linux working set is not macOS physical footprint."
+  ]
+}

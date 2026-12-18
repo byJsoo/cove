@@ -1,11 +1,28 @@
 # Cove production adaptation scope
 
-**Status:** proposed post-vertical-slice execution scope  
-**Date:** 2026-12-17  
+**Status:** measurement gate complete; shell-replacement path stopped
+**Date:** 2026-12-18
 **Input evidence:** PR #1 vertical-slice cycle and [`vertical-slice-review.md`](vertical-slice-review.md)  
 **Standing contract:** [`tauri-port-spec.md`](tauri-port-spec.md) and [`proof-checklist.md`](proof-checklist.md)
 
 This document scopes the next Cove cycle after the **adapt** decision. It is an execution contract for moving as close as credibly possible toward a production-ready Tauri replacement while preserving the evidence standard. It does not redefine “production-ready” downward.
+
+## 0. Final measurement-gate outcome
+
+The measurement-correction portion of this scope has now completed far enough to answer the central shell hypothesis. The first process-tree matrix was invalidated by unequal input delivery and lazy-pagination artifacts. The corrected harness controls pagination warm-up, smooth scrolling, input dose, frame/input telemetry, and blank-thumbnail counts; it also supports real Linux XTest input as a cross-check.
+
+The corrected Linux x64 evidence is negative for Tauri/WebKitGTK as a production shell replacement:
+
+- controlled-input medians at 5,000 Saves: Electron frame p95 about **83.4 ms**, Cove/WebKitGTK about **482 ms**;
+- visible-window Linux XTest spot check: Electron frame p95 about **83.4 ms**, Cove/WebKitGTK about **516 ms**;
+- Cove also delivered less scroll distance in the XTest run, so the comparison remains directional rather than pixel-perfect;
+- memory and CPU are broadly similar during active browsing, while the renderer/webview dominates memory in both shells;
+- warm repeated-query latency remains the same order of magnitude, so the Rust data plane does not provide a meaningful ordinary-query user-visible speedup;
+- Cove's lower open/idle memory and CPU are real for this scoped shell, but they do not compensate for the large-library responsiveness regression.
+
+**Decision:** stop the shell-replacement production path. Do not begin write-capable shell work, broad operation porting, or tri-platform product claims. Preserve the Rust read/query plane and corrected oracle/benchmark harness as experimental or possible hybrid infrastructure, and move the production-critical performance work back to the upstream Electron renderer.
+
+Detailed tables and raw-artifact paths are in [`vertical-slice-review.md`](vertical-slice-review.md). The rest of this document remains the historical execution contract that led to that gate decision. Sections describing future shell expansion are no longer active work unless a later, stronger measurement contradicts the Linux WebKitGTK result.
 
 ## 1. Reality boundary
 
@@ -14,7 +31,7 @@ The vertical slice proved that the unchanged upstream renderer can boot in a Lin
 - active browsing CPU was worse in the caveated Linux measurement;
 - the unchanged webview/renderer dominates memory;
 - warm query latency is only the same order of magnitude;
-- input injection is not yet comparable;
+- initial input injection was not comparable;
 - most product subsystems are absent;
 - writes and data safety have not begun;
 - macOS/WKWebView and Windows/WebView2 runtime evidence is absent.
@@ -412,4 +429,4 @@ The next cycle is not “port everything faster.” It is a gated production-ada
 5. make the shell product-shaped without hiding omitted subsystem cost;
 6. treat writes as a separately approved safety milestone.
 
-If those gates produce a real win, Cove can credibly continue toward production. If they do not, the correct adaptation is to reuse the Rust core in a hybrid architecture or stop the shell migration rather than shipping a slower, incomplete Tauri clone.
+Those gates did **not** produce a shell win. The correct adaptation is therefore to stop the shell migration as the production path, preserve the validated Rust read/query plane as experimental or possible hybrid infrastructure, and focus production readiness on the upstream Electron application rather than shipping a slower, incomplete Tauri clone.

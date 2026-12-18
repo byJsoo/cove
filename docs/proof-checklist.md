@@ -1,7 +1,7 @@
 # Cove proof checklist
 
-**Status date:** 2026-12-17  
-**Current evidence:** upstream Electron baseline commit `d5865a1b`, renderer smoke evidence, renderer-boundary oracle matrices, and Linux x64 shell process-tree measurements linked from this checklist<br>
+**Status date:** 2026-12-18
+**Current evidence:** upstream Electron baseline commit `d5865a1b`, renderer smoke evidence, renderer-boundary oracle matrices, corrected controlled-input/Linux XTest measurements, and Linux x64 shell process-tree measurements linked from this checklist<br>
 **Purpose:** keep the experiment legible. This is the operational checklist for deciding whether the Tauri/Rust direction deserves more work.
 
 The detailed contract remains [`docs/tauri-port-spec.md`](tauri-port-spec.md). Raw platform evidence lives in [`docs/compatibility-matrix.md`](compatibility-matrix.md). The focused execution sequence is in [`docs/execution-plan.md`](execution-plan.md). The end-of-cycle evidence review is [`docs/vertical-slice-review.md`](vertical-slice-review.md). The post-vertical-slice production adaptation contract is [`docs/production-adaptation-scope.md`](production-adaptation-scope.md). This checklist is the map; it does not replace those documents.
@@ -16,9 +16,9 @@ Status meanings:
 
 ## Current position
 
-**We have passed the first upstream-renderer boot smoke test, captured normalized oracle parity for the implemented read/query slice on base and rich synthetic fixtures, and measured the Linux x64 shell process tree at 100 and 5,000 Saves. The performance result is mixed rather than a decisive win.**
+**We have passed the upstream-renderer boot smoke test, captured normalized oracle parity for the implemented read/query slice on base and rich synthetic fixtures, and completed the corrected Linux x64 controlled-input/XTest measurement cycle at 100 and 5,000 Saves. The shell-performance verdict is negative for Linux WebKitGTK.**
 
-In plain language: the real upstream renderer can boot in a Tauri shell for the measured image-grid/details path, and the implemented read-only query surface now matches the upstream oracle after only explicitly declared normalizations on the captured matrices. That makes the direction technically credible. It is still not a product port, not a tri-platform runtime verdict, not a write-safe migration, and not proof that the Tauri/WebKit process tree is a clear performance win.
+In plain language: the real upstream renderer can boot in a Tauri shell for the measured image-grid/details path, and the implemented read-only query surface matches the upstream oracle after only explicitly declared normalizations on the captured matrices. That makes the Rust data plane technically credible as experimental or hybrid infrastructure. It is still not a product port, not a tri-platform runtime verdict, and not a write-safe migration. Most importantly, the corrected measurement no longer supports a Tauri/WebKit shell replacement: large-library frame pacing is dramatically worse in WebKitGTK, active CPU is not lower, and the webview/renderer remains the dominant memory cost.
 
 ## Production adaptation readiness
 
@@ -27,8 +27,8 @@ The next cycle uses the readiness levels defined in [`production-adaptation-scop
 | Level | Name | Current status | Evidence position |
 | --- | --- | --- | --- |
 | L0 | Evidence loop | Done | PR #1 contains the bootable vertical slice, oracle matrices, and process-tree measurements. |
-| L1 | Measurement-valid read alpha | In progress | Correctness evidence is strong for the captured slice, and the corrected input/first-card/frame/thumbnail harness now exists; corrected multi-run measurement evidence, startup interpretation, transport attribution, broader reads, media runtime, and platform smoke remain open. |
-| L2 | Controlled write alpha | Not started | Design may begin in the next cycle; implementation remains gated on explicit write approval and L1 evidence. |
+| L1 | Measurement-valid read alpha | Partial, stopped at the shell-viability gate | Corrected controlled-input and Linux XTest evidence now exists for the measured browsing slice. The measurement is valid enough to answer the shell hypothesis, and the answer is negative on Linux WebKitGTK. Media runtime, transport attribution, broader reads, and platform smoke remain unproven. |
+| L2 | Controlled write alpha | Not started | Do not begin for a shell-replacement milestone. Any future write design would need a separate hybrid-architecture justification and explicit write approval. |
 | L3 | Production beta candidate | Not started | Requires high-traffic product coverage, packaging/updater/platform evidence, realistic scale, and no unsupported silent operations. |
 | L4 | Production replacement | Not started | A multi-month parity/explicit-delta program, not an end-of-week claim. |
 
@@ -91,12 +91,12 @@ Not every open probe item blocks the first vertical slice. File import, rich cli
 - [x] Try to boot the real upstream renderer bundle in the Tauri shell, or document precisely why that is impractical. See [`docs/upstream-renderer-shell.md`](upstream-renderer-shell.md).
 - [x] Implement the minimum preload compatibility adapter; unsupported operations must fail loudly.
 - [x] Open a deterministic synthetic Library read-only through Rust.
-- [x] Implement the minimum query contract with exact IDs, ordering, counts, cursor behavior, revision behavior, and hydrated fields. Renderer-boundary oracle coverage now includes the base 66-scenario matrix and rich 83-scenario matrix; both have zero normalized differences. Exact-only differences are the declared volatile SQLite `revision` counter, so this is scoped normalized parity rather than universal exact equivalence.
+- [x] Implement the minimum query contract with exact IDs, ordering, counts, cursor behavior, revision behavior, and hydrated fields. Renderer-boundary oracle coverage now includes the base 96-scenario matrix and rich 136-scenario matrix; both have zero normalized differences. Exact-only differences are the declared volatile SQLite `revision` counter, so this is scoped normalized parity rather than universal exact equivalence.
 - [x] Serve thumbnails/originals through a platform-aware protocol with correct MIME types, caching, CORS behavior, and ranges. Range correctness is unit-tested; runtime video seeking remains open.
 - [x] Render enough of the upstream-shaped Library/grid surface for a meaningful comparison.
 - [x] Record every renderer compatibility shim and omitted subsystem.
 
-**Current Gate 2 answer:** partial and much stronger. On Linux x64 the unchanged upstream renderer booted in Tauri/WebKitGTK, rendered the upstream grid/details surface, served media through `pond://`, and the implemented query surface reached 73/73 plus 92/92 normalized scenario parity through the real renderer boundary. Structured filters, nonempty queue/tag/folder/view data, standalone keyword/FTS search, generalized ordered-ID queries, notes scopes, split-post fixture rows, folder previews/summaries/metadata, tag groups, non-null raw payload preservation, application settings state, recent-Library state, and Save file-path resolution are now exercised. This is still not product correctness: query-page keyword scopes, manual/random query-page ordering, pins, non-`savedAt` query-page sorts, writes, video runtime behavior, multiplatform boots, and broader product queries remain open.
+**Current Gate 2 answer:** partial and much stronger. On Linux x64 the unchanged upstream renderer booted in Tauri/WebKitGTK, rendered the upstream grid/details surface, served media through `pond://`, and the implemented query surface reached 96/96 plus 136/136 normalized scenario parity through the real renderer boundary. Structured filters, nonempty queue/tag/folder/view data, standalone keyword/FTS search, generalized ordered-ID queries, notes scopes, split-post fixture rows, folder previews/summaries/metadata, tag groups, non-null raw payload preservation, application settings state, recent-Library state, and Save file-path resolution are now exercised. This is still not product correctness: query-page keyword scopes, manual/random query-page ordering, pins, non-`savedAt` query-page sorts, writes, video runtime behavior, multiplatform boots, and broader product queries remain open.
 
 ## Gate 3: real performance comparison
 
@@ -104,16 +104,16 @@ Not every open probe item blocks the first vertical slice. File import, rich cli
 **Review question:** does the Tauri/Rust slice actually beat equivalent Electron behavior on the same synthetic workload?
 
 - [x] Measure the initial upstream Electron baseline on the same machine with comparable synthetic Libraries. See [`docs/electron-baseline.md`](electron-baseline.md); this is currently Linux x64 evidence at 100 and 5,000 Saves, not the full required matrix.
-- [ ] Use comparable windows, card ordering, display scale, power state, thermal state, and settle periods. Window size, corpus, ordering, scale, and settle periods are controlled; power/thermal state is not separately controlled. The harness now has a legacy trusted-input Electron baseline plus a shared untrusted renderer-input control for Electron and Cove, but the corrected comparison matrix has not yet been rerun.
+- [ ] Use comparable windows, card ordering, display scale, power state, thermal state, and settle periods. Window size, corpus, ordering, scale, settle periods, pagination warm-up, smooth scrolling, and input dose are controlled; power/thermal state is not separately controlled. The corrected comparison matrix now has both a shared renderer-input control and a Linux XTest visible-window cross-check.
 - [ ] Measure installer/update artifact sizes with required runtime pieces included.
 - [ ] Measure cold and warm start to first usable card.
 - [x] Measure idle process-tree memory with the window open. Window-closed idle is unsupported in the current shell because closing the last window exits the process; there is no tray/resident mode to compare.
-- [ ] Measure scroll peak memory, CPU, dropped frames, and blank visible thumbnails. Peak memory and CPU are measured. The corrected harness now records input dose/trust, frame-interval statistics, and blank/incomplete thumbnail counts; input-to-render latency is still missing and the full comparison matrix has not yet been rerun.
+- [ ] Measure scroll peak memory, CPU, dropped frames, and blank visible thumbnails. Peak memory, CPU, frame-interval statistics, input dose/trust, and blank/incomplete thumbnail counts are measured in the corrected matrix. Fine-grained input-to-render latency remains missing.
 - [ ] Measure query/filter/search latency at 100, 5,000, and 50,000 Saves.
 - [ ] Measure thumbnail cache cold/warm behavior.
 - [x] Publish the initial raw benchmark artifacts, medians, environment details, and slice-equivalence caveats. The missing scale/search/frame/artifact measurements remain open above.
 
-**Current Gate 3 answer:** partially evidenced and mixed. Three valid post-input-fix Linux x64 shell runs exist at both 100 and 5,000 Saves against the same prepared corpora used by the Electron control. Shell idle memory/CPU is lower, browsing memory is slightly lower while browsing CPU is higher, and preview memory is mixed. Those existing runs used mismatched trusted-versus-untrusted input, and the renderer required a `requestIdleCallback` polyfill, so they are not a decisive performance verdict. A corrected shared-input harness now exists and smoke-validates input dose/trust, frame, thumbnail, and first-card telemetry, but corrected full runs do not yet exist. A warm repeated-query probe exists at 100 and 5,000 Saves and shows the same order of magnitude rather than a meaningful Rust latency win. The 50,000-Save, corrected multi-run, startup, frame-timing, thumbnail-cache, artifact-size, macOS, and Windows measurements remain missing.
+**Current Gate 3 answer:** answered for the Linux x64 shell hypothesis, with a negative result. The first matrix was invalidated by lazy pagination, smooth scrolling, native/synthetic double input, and dropped final input turns. The corrected harness warms pagination and geometry, controls smooth scrolling and input dose, records frame/input/thumbnail telemetry, and supports real Linux XTest input. Corrected controlled-input medians at 5,000 Saves show Electron at an 83.4 ms frame p95 versus Cove/WebKitGTK at 482 ms, with broadly similar memory and CPU. A visible-window XTest spot check shows the same direction: Electron 83.4 ms p95 versus Cove 516 ms, while Cove also scrolled less distance. Cove does use less open/idle memory and CPU, but that does not compensate for active renderer responsiveness. Warm repeated-query latency remains the same order of magnitude, so there is no meaningful ordinary-query Rust speedup. The shell-viability gate therefore fails on Linux WebKitGTK. Detailed tables and raw-artifact paths are in [`vertical-slice-review.md`](vertical-slice-review.md). The 50,000-Save, artifact-size, macOS, and Windows measurements remain missing, but they are no longer the blocker for this decision: the Linux evidence is already sufficient to reject shell replacement as the production path.
 
 ## Gate 4: correctness, quality, and data safety
 
@@ -173,11 +173,10 @@ Every review should inspect raw evidence, compare it with the gates in the spec,
 
 ## Immediate next actions
 
-1. Run the corrected measurement-truth matrix: shared untrusted input plus the legacy trusted control, startup to first usable card, input latency, frame timing/dropped frames, blank visible thumbnails, warm profiles, and memory attribution.
-2. Measure Tauri IPC transport alternatives before expanding high-payload query operations, and extract/reconcile the Rust core so renderer, shell, and data-plane costs can be separated.
-3. Use [`docs/inventory/operations-inventory.json`](inventory/operations-inventory.json) to define the exact L1 read-alpha operation surface; query-page keyword scopes, manual/random query-page ordering, pins, non-`savedAt` query-page sorts, note/excerpt/media reads, and settings/recent-Library reads remain priority read gaps.
-4. Exercise real video/audio/PDF/EPUB behavior through the upstream renderer rather than relying only on protocol unit tests.
-5. Boot the same upstream renderer shell on macOS/WKWebView and Windows/WebView2 and measure packaging shape before making any tri-platform claim.
-6. Produce the controlled-write safety design, but do not implement writes without explicit approval.
+1. Preserve the corrected benchmark/oracle harness as regression infrastructure for the production Electron renderer.
+2. Establish realistic-use and stress-use Electron large-library baselines before optimizing; the existing sustained-scroll workload is deliberately extreme.
+3. Profile and optimize upstream Electron renderer cost: hydration/page loading, virtualization mount churn, image decode lifetime/cache pressure, blurhash cost, overscan behavior, and main-thread scrolling work.
+4. Treat the Rust read/query plane as oracle-validated experimental or possible hybrid infrastructure. Do not expand the Tauri shell or begin write-capable shell work as part of the production-critical path.
+5. Reconsider a Tauri/WKWebView shell only if a future macOS visible-window measurement contradicts the Linux WebKitGTK result and the surrounding product architecture still justifies it.
 
-The vertical-slice question now has a sharper answer: **the implemented oracle surface matches closely enough for measurement, but the complete process tree does not yet show a decisive win.**
+The vertical-slice question now has a sharper answer: **the implemented oracle surface matches closely enough for measurement, but the corrected performance evidence rejects Tauri/WebKit as the production shell path. The correct adaptation is Electron-product optimization plus, at most, selective/hybrid reuse of the Rust data plane.**

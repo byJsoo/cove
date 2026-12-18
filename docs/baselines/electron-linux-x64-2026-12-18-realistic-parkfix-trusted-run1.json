@@ -1,0 +1,218 @@
+{
+  "saves": 5000,
+  "platform": "linux",
+  "arch": "x64",
+  "electron": "44.4.0",
+  "memory": "working set",
+  "input": {
+    "mode": "trusted",
+    "trusted": true,
+    "method": "trusted Electron webContents.sendInputEvent mouse/keyboard/wheel input",
+    "implementation": "Electron main-process webContents.sendInputEvent"
+  },
+  "browse": {
+    "pattern": "realistic",
+    "description": "burst-skimming control: 1.2-second wheel bursts separated by 0.9-second rendering pauses",
+    "burstMs": 1200,
+    "pauseMs": 900,
+    "eventIntervalMs": 32
+  },
+  "firstCard": {
+    "atMs": 546.5,
+    "timeOrigin": 1797593646558.2,
+    "alreadyPresent": false
+  },
+  "scenarios": {
+    "window-open": {
+      "memoryMB": 802.1,
+      "cpuPercent": 4.7
+    },
+    "browsing": {
+      "memoryMB": 1565.3,
+      "cpuPercent": 96.3,
+      "pattern": "realistic",
+      "steps": 276,
+      "expectedSteps": 276,
+      "events": 276,
+      "reversals": 4,
+      "burstCount": 8,
+      "burstMs": 1200,
+      "pauseMs": 900,
+      "eventIntervalMs": 32,
+      "startTop": 0,
+      "endTop": 14631,
+      "maximum": 176538,
+      "clientWidth": 758,
+      "clientHeight": 902,
+      "windowWidth": 1440,
+      "windowHeight": 1000,
+      "scrollHeight": 177440,
+      "scrollMovement": 32871,
+      "inputProbe": {
+        "events": {
+          "total": 276,
+          "wheel": 276,
+          "key": 0,
+          "mouse": 0,
+          "keydown": 0,
+          "keyup": 0,
+          "mousedown": 0,
+          "mouseup": 0,
+          "mousemove": 0,
+          "click": 0
+        },
+        "trusted": {
+          "total": 276,
+          "wheel": 276,
+          "key": 0,
+          "mouse": 0,
+          "keydown": 0,
+          "keyup": 0,
+          "mousedown": 0,
+          "mouseup": 0,
+          "mousemove": 0,
+          "click": 0
+        },
+        "untrusted": {
+          "total": 0,
+          "wheel": 0,
+          "key": 0,
+          "mouse": 0,
+          "keydown": 0,
+          "keyup": 0,
+          "mousedown": 0,
+          "mouseup": 0,
+          "mousemove": 0,
+          "click": 0
+        },
+        "deltaY": {
+          "count": 276,
+          "trustedCount": 276,
+          "total": 14880,
+          "absTotal": 33120,
+          "positive": 24000,
+          "negative": -9120
+        },
+        "scroll": {
+          "events": 364,
+          "startTop": 0,
+          "endTop": 14631,
+          "minTop": 0,
+          "maxTop": 14631,
+          "movement": 32871,
+          "maximum": 176538,
+          "clientWidth": 758,
+          "clientHeight": 902,
+          "windowWidth": 1440,
+          "windowHeight": 1000,
+          "scrollHeight": 177440
+        }
+      },
+      "frameStats": {
+        "count": 683,
+        "meanMs": 22,
+        "p50Ms": 16.700000000004366,
+        "p95Ms": 50,
+        "p99Ms": 50.099999999998545,
+        "maxMs": 66.79999999999563,
+        "gapsOver32Ms": 171,
+        "gapsOver50Ms": 23
+      },
+      "thumbnails": {
+        "cards": 105,
+        "images": 105,
+        "cardsWithoutImages": 0,
+        "incomplete": 0,
+        "naturalWidthZero": 0,
+        "blankOrIncomplete": 0
+      },
+      "paginationWarmup": {
+        "complete": true,
+        "timedOut": false,
+        "elapsedMs": 6967.2,
+        "stableMs": 1000,
+        "jumps": 48,
+        "extentChanges": 19,
+        "start": {
+          "cards": 100,
+          "incompleteImages": 0,
+          "zeroWidthImages": 0,
+          "top": 0,
+          "maximum": 6316,
+          "clientWidth": 758,
+          "clientHeight": 902,
+          "windowWidth": 1440,
+          "windowHeight": 1000,
+          "scrollHeight": 7218
+        },
+        "end": {
+          "cards": 98,
+          "incompleteImages": 0,
+          "zeroWidthImages": 0,
+          "top": 176538,
+          "maximum": 176538,
+          "clientWidth": 758,
+          "clientHeight": 902,
+          "windowWidth": 1440,
+          "windowHeight": 1000,
+          "scrollHeight": 177440
+        }
+      },
+      "geometry": {
+        "stable": true,
+        "timedOut": false,
+        "elapsedMs": 789,
+        "stableMs": 750,
+        "samples": 16,
+        "start": {
+          "cards": 100,
+          "incompleteImages": 0,
+          "zeroWidthImages": 0,
+          "top": 0,
+          "maximum": 176538,
+          "clientWidth": 758,
+          "clientHeight": 902,
+          "windowWidth": 1440,
+          "windowHeight": 1000,
+          "scrollHeight": 177440
+        },
+        "end": {
+          "cards": 100,
+          "incompleteImages": 0,
+          "zeroWidthImages": 0,
+          "top": 0,
+          "maximum": 176538,
+          "clientWidth": 758,
+          "clientHeight": 902,
+          "windowWidth": 1440,
+          "windowHeight": 1000,
+          "scrollHeight": 177440
+        }
+      }
+    },
+    "previews": {
+      "memoryMB": 1516,
+      "cpuPercent": 91,
+      "count": 12,
+      "ids": [
+        "01M9RAP98PGBAB7A0YY38CZG2J",
+        "01M9R9AB0PK6SG16H2FSBTQWAQ",
+        "01M9R7YCRPKGRWTBHNXCK6NVTT",
+        "01M9R6JEGPBHMSP2335TC3WRNG",
+        "01M9R56G8PK5WMVJ28388BEC6B",
+        "01M9R3TJ0P7DH19V8T9N49ZA1S",
+        "01MA0Z9K3ZQY79VWK2WY7F9GXT",
+        "01MA0YNEXP8Z449EZ1JDERDPFV",
+        "01MA0X9GNPV31X28R4E16BJ8YP",
+        "01MA0VXJDPBVKJGPJ2R0BHY07A",
+        "01MA0THM5PGZV8AYF1XXS1D4K2",
+        "01MA0S5NXP8S015BM4YC7DZRP2"
+      ]
+    },
+    "window-closed": {
+      "memoryMB": 358.2,
+      "cpuPercent": 0.5
+    }
+  },
+  "validityWarnings": []
+}

@@ -838,17 +838,19 @@ def resize_schedule_worker(window_id: int, display: str, queue) -> None:
     events: list[dict] = []
     started = time.monotonic()
 
-    for offset_ms, width, height in INTERACTIVE_RESIZE_SCHEDULE:
-        deadline = started + offset_ms / 1000.0
-        remaining = deadline - time.monotonic()
-        if remaining > 0:
-            time.sleep(remaining)
-        result = resize_window_and_wait_platform(window_id, display, width, height)
-        result["scheduledOffsetMs"] = offset_ms
-        result["timeMs"] = time.time() * 1000.0
-        events.append(result)
-
-    queue.put(events)
+    try:
+        for offset_ms, width, height in INTERACTIVE_RESIZE_SCHEDULE:
+            deadline = started + offset_ms / 1000.0
+            remaining = deadline - time.monotonic()
+            if remaining > 0:
+                time.sleep(remaining)
+            result = resize_window_and_wait_platform(window_id, display, width, height)
+            result["scheduledOffsetMs"] = offset_ms
+            result["timeMs"] = time.time() * 1000.0
+            events.append(result)
+        queue.put({"events": events})
+    except Exception as error:
+        queue.put({"events": events, "error": str(error)})
 
 
 def drive_resize_schedule(window_id: int, display: str):
@@ -981,6 +983,8 @@ def validity_report(raw: dict, process: dict, input_report: dict, window: dict) 
             warnings.append("interaction message latency instrumentation was incomplete")
         if resize.get("thumbnailDecodeInvalidations", 0) < 1:
             warnings.append("resize stress did not invalidate thumbnail sizing")
+        if input_report.get("resizeError"):
+            warnings.append("resize stress worker failed")
         if len(resize_events) != len(INTERACTIVE_RESIZE_SCHEDULE):
             warnings.append("resize stress schedule did not complete")
         elif not all(event.get("settled") for event in resize_events):
@@ -1118,11 +1122,14 @@ def run_once(args, run_index: int) -> dict:
                     resize_process.terminate()
                     resize_process.join(timeout=1.0)
                 try:
-                    resize_events = resize_queue.get(timeout=0.2)
+                    resize_payload = resize_queue.get(timeout=0.2)
                 except queue_module.Empty:
-                    resize_events = []
+                    resize_payload = {"events": [], "error": "resize worker produced no result"}
+                resize_events = resize_payload.get("events", [])
                 input_report["interactivePrelude"] = interactive_prelude
                 input_report["resizeEvents"] = resize_events
+                if resize_payload.get("error"):
+                    input_report["resizeError"] = resize_payload["error"]
         finally:
             input_driver.close()
         sampler.stop()

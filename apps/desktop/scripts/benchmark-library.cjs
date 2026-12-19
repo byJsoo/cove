@@ -17,6 +17,7 @@ const {
 const nodePath = require("node:path");
 const { setTimeout: sleep } = require("node:timers/promises");
 const { cpuPercent } = require("./benchmark/report.cjs");
+const { AgentScreenControl } = require("./agent-screen-control.cjs");
 const { footprintTotals, snapshot } = require("./benchmark/metrics.cjs");
 const {
   driver,
@@ -605,6 +606,40 @@ async function runAgentScreenInput() {
   return JSON.parse(readFileSync(inputOutput, "utf8"));
 }
 
+async function wakeAgentScreenWindow(win) {
+  const control = new AgentScreenControl(process.env.POND_BENCH_AGENT_SOCKET);
+  await control.connect();
+  const scale = Number(process.env.POND_BENCH_AGENT_SCALE ?? 1);
+  const at = {
+    x: Number(process.env.POND_BENCH_AGENT_INPUT_X ?? 500) * scale,
+    y: Number(process.env.POND_BENCH_AGENT_INPUT_Y ?? 500) * scale,
+  };
+  try {
+    await control.call(
+      "scroll",
+      {
+        displayId: Number(process.env.POND_BENCH_AGENT_DISPLAY_ID),
+        sessionKey: process.env.POND_BENCH_AGENT_SESSION_KEY,
+        x: at.x,
+        y: at.y,
+        deltaX: 0,
+        deltaY: -1,
+        modifiers: [],
+      },
+      3000,
+    );
+  } finally {
+    control.close();
+  }
+  await sleep(200);
+  await evalIn(
+    win,
+    "window.__pondBenchInput.findGridScroller()?.scrollTop && (window.__pondBenchInput.findGridScroller().scrollTop = 0)",
+    3000,
+  );
+  return { x: at.x / scale, y: at.y / scale, deltaY: -1 };
+}
+
 async function browseAgentScreen(win) {
   const windowMetadata = agentWindowMetadata();
   const expectedSteps = realisticExpectedSteps(
@@ -613,6 +648,8 @@ async function browseAgentScreen(win) {
     browse.pauseMs,
     browse.eventIntervalMs,
   );
+  const direct = process.env.POND_BENCH_AGENT_INPUT_BACKEND === "direct";
+  const controlWake = direct ? await wakeAgentScreenWindow(win) : null;
   const browsing = evalIn(
     win,
     `window.__pondBenchInput.browseGridExternal(${WINDOW_MS}, { steps: ${expectedSteps}, graceMs: 5000, pattern: ${JSON.stringify(browsePattern)}, burstMs: ${browse.burstMs}, pauseMs: ${browse.pauseMs} })`,
@@ -639,6 +676,7 @@ async function browseAgentScreen(win) {
       displayId: Number(process.env.POND_BENCH_AGENT_DISPLAY_ID),
       scale: Number(process.env.POND_BENCH_AGENT_SCALE ?? 1),
       window: await windowMetadata,
+      controlWake,
       input: dose,
     },
   };

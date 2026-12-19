@@ -206,6 +206,52 @@ void test("browsingInputWarnings reports loose Agent Screen dispatch and acknowl
   );
 });
 
+void test("browsingInputWarnings validates settled OS-input scrolling instead of the cutoff", () => {
+  const detail = {
+    ...browsingDetail({ trustedWheel: 188, untrustedWheel: 0 }),
+    events: 188,
+    expectedEndTop: 14_880,
+    endTop: 14_658,
+    scrollSettle: {
+      stable: true,
+      timedOut: false,
+      endTop: 14_880,
+    },
+    agentScreen: {
+      input: {
+        meanLatenessMs: 1,
+        p95LatenessMs: 2,
+        maxLatenessMs: 3,
+        meanAckLatenessMs: 1,
+        p95AckLatenessMs: 2,
+        maxAckLatenessMs: 3,
+      },
+    },
+  };
+  detail.inputProbe.events.wheel = 188;
+  detail.inputProbe.trusted.wheel = 188;
+  detail.inputProbe.untrusted.wheel = 0;
+  assert.deepEqual(
+    browsingInputWarnings(detail, { windowMs: 3000, expectedTrusted: true }),
+    [],
+  );
+  detail.scrollSettle.endTop = 14_740;
+  assert.ok(
+    browsingInputWarnings(detail, {
+      windowMs: 3000,
+      expectedTrusted: true,
+    }).some((warning) => /instead of the commanded/.test(warning)),
+  );
+  detail.scrollSettle.endTop = 14_880;
+  detail.scrollSettle.stable = false;
+  assert.ok(
+    browsingInputWarnings(detail, {
+      windowMs: 3000,
+      expectedTrusted: true,
+    }).some((warning) => /did not settle/.test(warning)),
+  );
+});
+
 void test("browsingInputWarnings reports broken dose, trust, frame, scroll, and thumbnail telemetry", () => {
   const broken = {
     steps: 10,

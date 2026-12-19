@@ -194,13 +194,24 @@ function browsingInputWarnings(detail = {}, options = {}) {
       `grid scroll geometry changed during browsing (${detail.maximum}px maximum before, ${detail.finalMaximum}px after)`,
     );
   }
+  const validationEndTop =
+    externallyDriven && Number.isFinite(detail.scrollSettle?.endTop)
+      ? detail.scrollSettle.endTop
+      : detail.endTop;
+  if (
+    externallyDriven &&
+    detail.scrollSettle &&
+    detail.scrollSettle.stable === false
+  ) {
+    warnings.push("scrolling did not settle after the browsing input ended");
+  }
   if (
     Number.isFinite(detail.expectedEndTop) &&
-    Number.isFinite(detail.endTop) &&
-    Math.abs(detail.endTop - detail.expectedEndTop) > 1
+    Number.isFinite(validationEndTop) &&
+    Math.abs(validationEndTop - detail.expectedEndTop) > 1
   ) {
     warnings.push(
-      `browsing ended at scrollTop ${detail.endTop} instead of the commanded ${detail.expectedEndTop}`,
+      `browsing ended at scrollTop ${validationEndTop} instead of the commanded ${detail.expectedEndTop}`,
     );
   }
   if ((detail.thumbnails?.cards ?? 0) === 0) {

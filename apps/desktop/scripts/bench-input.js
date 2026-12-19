@@ -451,6 +451,49 @@
     };
   }
 
+  async function settleGridScroll(options = {}) {
+    const scroller = options.scroller ?? findGridScroller();
+    const stableMs = options.stableMs ?? 100;
+    const timeoutMs = options.timeoutMs ?? 1000;
+    const sampleMs = options.sampleMs ?? 16;
+    const started = performance.now();
+    const startTop = scroller.scrollTop;
+    let lastTop = startTop;
+    let stableSince = started;
+    let samples = 0;
+    while (performance.now() - started < timeoutMs) {
+      samples += 1;
+      const top = scroller.scrollTop;
+      const now = performance.now();
+      if (top !== lastTop) {
+        lastTop = top;
+        stableSince = now;
+      } else if (now - stableSince >= stableMs) {
+        return {
+          stable: true,
+          timedOut: false,
+          elapsedMs: roundMs(now - started),
+          stableMs,
+          samples,
+          startTop,
+          endTop: top,
+          maximum: Math.max(0, scroller.scrollHeight - scroller.clientHeight),
+        };
+      }
+      await sleep(sampleMs);
+    }
+    return {
+      stable: false,
+      timedOut: true,
+      elapsedMs: roundMs(performance.now() - started),
+      stableMs,
+      samples,
+      startTop,
+      endTop: scroller.scrollTop,
+      maximum: Math.max(0, scroller.scrollHeight - scroller.clientHeight),
+    };
+  }
+
   /**
    * Scrolls the virtual grid through its lazy result pages before measurement.
    * The measured pass then starts from the same fully materialized scroll extent in every shell.
@@ -913,6 +956,7 @@
       startFrameStats,
       thumbnailReport,
       settleGridGeometry,
+      settleGridScroll,
       warmGridPagination,
       observeFirstCard,
     },

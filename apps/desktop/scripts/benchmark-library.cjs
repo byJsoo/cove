@@ -872,10 +872,16 @@ async function measure(ctx, win) {
     35_000,
   );
   const browsing = await scenario(() => browseMeasured(win));
+  const scrollSettle = await evalIn(
+    win,
+    "window.__pondBenchInput.settleGridScroll()",
+    5000,
+  );
   scenarios.browsing = {
     memoryMB: browsing.peakMB,
     cpuPercent: browsing.cpuPercent,
     ...(browsing.detail ?? {}),
+    scrollSettle,
     paginationWarmup: browsingWarmup,
     geometry: browsingGeometry,
   };

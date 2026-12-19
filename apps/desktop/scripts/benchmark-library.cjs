@@ -324,6 +324,30 @@ function realisticExpectedSteps(ms, burstMs, pauseMs, tickMs) {
   return total;
 }
 
+function realisticExpectedEndTop(
+  startTop,
+  maximum,
+  ms,
+  burstMs,
+  pauseMs,
+  tickMs,
+  stepPixels = 120,
+) {
+  const cycleMs = burstMs + pauseMs;
+  let position = startTop;
+  let burstIndex = 0;
+  for (let burstStart = 0; burstStart < ms; burstStart += cycleMs) {
+    const activeMs = Math.min(burstMs, ms - burstStart);
+    if (activeMs > 0) {
+      const count = Math.floor(activeMs / tickMs) + 1;
+      const direction = burstIndex % 3 === 2 ? -stepPixels : stepPixels;
+      position = Math.max(0, Math.min(maximum, position + direction * count));
+    }
+    burstIndex += 1;
+  }
+  return position;
+}
+
 /** Sends trusted input in short skimming bursts separated by rendering pauses. */
 async function browseTrustedRealistic(win) {
   const x = Math.round(WINDOW_SIZE.width / 2);
@@ -596,8 +620,17 @@ async function browseAgentScreen(win) {
   );
   const dose = await runAgentScreenInput();
   const detail = await browsing;
+  const expectedEndTop = realisticExpectedEndTop(
+    detail.startTop,
+    detail.initialMaximum,
+    WINDOW_MS,
+    browse.burstMs,
+    browse.pauseMs,
+    browse.eventIntervalMs,
+  );
   return {
     ...detail,
+    expectedEndTop,
     agentScreen: {
       backend:
         process.env.POND_BENCH_AGENT_INPUT_BACKEND === "direct"

@@ -189,7 +189,7 @@ static FocusResult focus_without_raise(void) {
     result.elapsed_ms = (now_mono() - started) * 1000.0;
     return result;
   }
-  uint8_t record[0x100];
+  uint8_t record[0xF8];
   memset(record, 0, sizeof(record));
   record[0x04] = 0xF8;
   record[0x08] = 0x0D;
@@ -259,6 +259,7 @@ static void post_mouse(CGEventType type, double x, double y, int64_t clicks, int
     kCGMouseButtonLeft
   );
   if (event == NULL) return;
+  CGEventSetFlags(event, (CGEventFlags)0);
   set_integer(event, 1, clicks);
   set_integer(event, 3, 0);
   set_integer(event, 7, 3);
@@ -283,6 +284,7 @@ static void post_scroll(int delta_lines, double x, double y) {
     0
   );
   if (event == NULL) return;
+  CGEventSetFlags(event, (CGEventFlags)0);
   CGEventSetLocation(event, CGPointMake(x, y));
   CGEventSetIntegerValueField(event, kCGScrollWheelEventIsContinuous, 0);
   CGEventSetIntegerValueField(event, kCGScrollWheelEventScrollPhase, 0);
@@ -432,6 +434,12 @@ static void write_json(
   fprintf(file, "{\n");
   fprintf(file, "  \"pattern\": \"realistic-agent-screen-direct\",\n");
   fprintf(file, "  \"postingRoute\": \"%s\",\n", posting_route);
+  fprintf(file, "  \"process\": {\n");
+  fprintf(file, "    \"pid\": %d,\n", (int)getpid());
+  fprintf(file, "    \"parentPid\": %d,\n", (int)getppid());
+  fprintf(file, "    \"accessibilityTrusted\": %s,\n", AXIsProcessTrusted() ? "true" : "false");
+  fprintf(file, "    \"postEventAccess\": %s\n", CGPreflightPostEventAccess() ? "true" : "false");
+  fprintf(file, "  },\n");
   fprintf(file, "  \"steps\": %zu,\n", step_count);
   fprintf(file, "  \"events\": %zu,\n", step_count);
   fprintf(file, "  \"expectedSteps\": %zu,\n", step_count);

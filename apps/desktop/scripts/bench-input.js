@@ -167,6 +167,72 @@
     }
   }
 
+  const KEYBOARD_OVERLAY_SELECTOR =
+    "[role='dialog']:not([aria-modal='false']), [role='alertdialog'], [role='menu']";
+  const EDITABLE_SELECTOR = "input, textarea, select, [contenteditable]";
+
+  function describeElement(element) {
+    if (!element || element.nodeType !== 1) return null;
+    if (element === document.body) return "body";
+    if (element === document.documentElement) return "document";
+    const markers = [
+      "data-save-collection",
+      "data-save-details",
+      "data-library-card",
+      "data-save-inspector",
+      "data-quick-preview",
+      "data-inbox",
+    ].filter((name) => element.hasAttribute(name));
+    const role = element.getAttribute("role");
+    const id = element.id ? `#${element.id}` : "";
+    const roleText = role ? `[role=${role}]` : "";
+    const markerText = markers.map((name) => `[${name}]`).join("");
+    return `${element.tagName.toLowerCase()}${id}${roleText}${markerText}`;
+  }
+
+  function keyboardSurface(element) {
+    if (!element || element.nodeType !== 1) return "none";
+    if (element.isContentEditable || element.closest(EDITABLE_SELECTOR)) {
+      return "editable";
+    }
+    if (element.closest(KEYBOARD_OVERLAY_SELECTOR)) return "overlay";
+    if (element.closest("[data-save-details]")) return "details";
+    if (element.closest("[data-save-collection]")) return "collection";
+    if (element.closest("[data-quick-preview]")) return "quick-preview";
+    if (element.closest("[data-inbox]")) return "inbox";
+    if (element === document.body) return "body";
+    if (element === document.documentElement) return "document";
+    return "other";
+  }
+
+  function keyboardEventDetail(event) {
+    const activeElement = document.activeElement;
+    return {
+      key: event.key ?? null,
+      code: event.code ?? null,
+      trusted: event.isTrusted,
+      focus: {
+        detailsOpen: Boolean(document.querySelector("[data-save-details]")),
+        target: describeElement(event.target),
+        targetSurface: keyboardSurface(event.target),
+        activeElement: describeElement(activeElement),
+        activeSurface: keyboardSurface(activeElement),
+      },
+    };
+  }
+
+  function mouseEventDetail(event) {
+    return {
+      trusted: event.isTrusted,
+      button: event.button ?? null,
+      clickCount: event.detail ?? null,
+      x: event.clientX ?? null,
+      y: event.clientY ?? null,
+      target: describeElement(event.target),
+      targetSurface: keyboardSurface(event.target),
+    };
+  }
+
   function startInputProbe(options = {}) {
     const scroller = options.scroller ?? findGridScroller();
     const events = emptyEventCounts();
@@ -181,6 +247,8 @@
       negative: 0,
     };
     const wheelTiming = [];
+    const keyEvents = [];
+    const mouseButtonEvents = [];
     const probeStarted = performance.now();
     const timeOrigin = performance.timeOrigin ?? 0;
     let firstScrollMovement = null;
@@ -207,6 +275,36 @@
       if (stopped) return;
       addInputEvent(events, event.type);
       addInputEvent(event.isTrusted ? trusted : untrusted, event.type);
+      if (event.type === "keydown" || event.type === "keyup") {
+        if (keyEvents.length < 100) {
+          keyEvents.push({
+            type: event.type,
+            atMs: performance.now() - probeStarted,
+            timeStamp: event.timeStamp,
+            epochMs: eventEpochMs(event),
+            receivedEpochMs: epochNow(),
+            ...keyboardEventDetail(event),
+          });
+        }
+        return;
+      }
+      if (
+        event.type === "mousedown" ||
+        event.type === "mouseup" ||
+        event.type === "click"
+      ) {
+        if (mouseButtonEvents.length < 100) {
+          mouseButtonEvents.push({
+            type: event.type,
+            atMs: performance.now() - probeStarted,
+            timeStamp: event.timeStamp,
+            epochMs: eventEpochMs(event),
+            receivedEpochMs: epochNow(),
+            ...mouseEventDetail(event),
+          });
+        }
+        return;
+      }
       if (event.type !== "wheel") return;
       const amount = event.deltaY ?? 0;
       deltaY.count += 1;
@@ -308,6 +406,8 @@
           untrusted,
           deltaY,
           wheelTiming,
+          keyEvents,
+          mouseButtonEvents,
           scroll,
           timeOrigin,
           firstScrollMovement,
@@ -1070,17 +1170,16 @@
     };
 
     const keyListener = (event) => {
+      recordInputEvent(event.type, event, keyboardEventDetail(event));
       const navigationKeys = [
         "ArrowLeft",
         "ArrowRight",
         "ArrowUp",
         "ArrowDown",
       ];
-      if (![...navigationKeys, "Enter", "Escape"].includes(event.key)) {
+      if (event.type !== "keydown" || !navigationKeys.includes(event.key)) {
         return;
       }
-      recordInputEvent("keydown", event, { key: event.key });
-      if (!navigationKeys.includes(event.key)) return;
       pendingNavigationKeys.push({
         key: event.key,
         atMs: performance.now() - started,
@@ -1121,10 +1220,12 @@
       ],
     });
     const interval = setInterval(scan, 25);
-    window.addEventListener("keydown", keyListener, {
-      capture: true,
-      passive: true,
-    });
+    for (const type of ["keydown", "keyup"]) {
+      window.addEventListener(type, keyListener, {
+        capture: true,
+        passive: true,
+      });
+    }
     window.addEventListener("resize", resizeListener, { passive: true });
     window.addEventListener("click", clickListener, {
       capture: true,
@@ -1138,7 +1239,9 @@
         stopped = true;
         clearInterval(interval);
         mutationObserver.disconnect();
-        window.removeEventListener("keydown", keyListener, true);
+        for (const type of ["keydown", "keyup"]) {
+          window.removeEventListener(type, keyListener, true);
+        }
         window.removeEventListener("resize", resizeListener);
         window.removeEventListener("click", clickListener, true);
         finalReport = {

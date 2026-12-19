@@ -9,6 +9,7 @@ const INTERACTIVE_MEASURED_KEY_SCHEDULE = [
   { atMs: 8500, key: "ArrowRight" },
   { atMs: 13_000, key: "Escape" },
 ];
+const INTERACTIVE_PRELUDE_KEY_SEQUENCE = ["ArrowRight", "ArrowRight", "Escape"];
 const TRUSTED_KEY_CODES = {
   ArrowLeft: "Left",
   ArrowRight: "Right",
@@ -205,7 +206,7 @@ function interactionMetadata(enabled, windowSize = {}) {
       selectionClicks: 2,
       keyboardNavigationEvents: 2,
       detailsOpenCloseCycles: 1,
-      navigationKeys: ["ArrowRight", "ArrowRight"],
+      navigationKeys: INTERACTIVE_PRELUDE_KEY_SEQUENCE.slice(0, 2),
     },
     measuredKeySchedule: INTERACTIVE_MEASURED_KEY_SCHEDULE,
     resizeSchedule:
@@ -534,6 +535,159 @@ function interactionLatencyReport(detail = {}) {
   };
 }
 
+function expectedInteractiveKeySequence() {
+  return [
+    ...INTERACTIVE_PRELUDE_KEY_SEQUENCE,
+    ...INTERACTIVE_MEASURED_KEY_SCHEDULE.map((step) => step.key),
+  ];
+}
+
+function expectedKeyEventPairs(keys) {
+  return keys.flatMap((key) => [
+    { type: "keydown", key },
+    { type: "keyup", key },
+  ]);
+}
+
+function keyEventLabel(event) {
+  return `${event.type}:${event.key ?? "unknown"}`;
+}
+
+function keyEventDescription(event) {
+  const trust =
+    event.trusted === true
+      ? "trusted"
+      : event.trusted === false
+        ? "untrusted"
+        : "unknown trust";
+  const surface = event.focus?.activeSurface ?? "unknown focus";
+  return `${keyEventLabel(event)} (${trust}, ${surface})`;
+}
+
+function keySequenceDescription(events, limit = 8) {
+  if (events.length === 0) return "none";
+  const shown = events.slice(0, limit).map(keyEventLabel).join(", ");
+  return events.length > limit
+    ? `${shown}, +${events.length - limit} more`
+    : shown;
+}
+
+function keySequenceMatches(events, keys) {
+  const expected = expectedKeyEventPairs(keys);
+  return (
+    events.length === expected.length &&
+    expected.every(
+      (expectedEvent, index) =>
+        events[index]?.type === expectedEvent.type &&
+        events[index]?.key === expectedEvent.key,
+    )
+  );
+}
+
+function keyboardSurfaceOwnsKey(surface, detailsOpen) {
+  if (detailsOpen) {
+    return ["details", "collection", "body", "quick-preview", "inbox"].includes(
+      surface,
+    );
+  }
+  return surface === "collection";
+}
+
+function keyboardFocusOwnsKey(focus) {
+  if (!focus) return false;
+  const detailsOpen = Boolean(focus.detailsOpen);
+  return (
+    keyboardSurfaceOwnsKey(focus.activeSurface, detailsOpen) &&
+    keyboardSurfaceOwnsKey(focus.targetSurface, detailsOpen)
+  );
+}
+
+function keyEventsOnly(events) {
+  return (events ?? []).filter(
+    (event) => event.type === "keydown" || event.type === "keyup",
+  );
+}
+
+function measuredInputContaminationWarnings(detail, interactive) {
+  const warnings = [];
+  const probe = detail.inputProbe;
+  if (!probe) return warnings;
+  const mouseEvents = probe.mouseButtonEvents;
+  if (!Array.isArray(mouseEvents)) {
+    warnings.push("mouse input contamination telemetry is missing");
+  } else if (mouseEvents.length > 0) {
+    const shown = mouseEvents
+      .slice(0, 3)
+      .map(
+        (event) =>
+          `${event.type} (${event.trusted ? "trusted" : "untrusted"}, ${event.targetSurface ?? "unknown surface"})`,
+      )
+      .join(", ");
+    warnings.push(
+      `measured browsing observed unexpected mouse button input: ${shown}`,
+    );
+  }
+  if (interactive) return warnings;
+  const keyEvents = probe.keyEvents;
+  if (!Array.isArray(keyEvents)) {
+    warnings.push("keyboard input contamination telemetry is missing");
+  } else if (keyEvents.length > 0) {
+    warnings.push(
+      `measured browsing observed unexpected keyboard input: ${keyEvents
+        .slice(0, 3)
+        .map(keyEventDescription)
+        .join(", ")}`,
+    );
+  }
+  return warnings;
+}
+
+function interactiveKeyboardContaminationWarnings(detail) {
+  const warnings = [];
+  const inputEvents = detail.interaction?.inputEvents;
+  if (!Array.isArray(inputEvents)) {
+    warnings.push("interactive keyboard contamination telemetry is missing");
+    return warnings;
+  }
+  const keyEvents = keyEventsOnly(inputEvents);
+  const expectedKeys = expectedInteractiveKeySequence();
+  if (!keySequenceMatches(keyEvents, expectedKeys)) {
+    warnings.push(
+      `interactive keyboard sequence was ${keySequenceDescription(keyEvents)} instead of ${keySequenceDescription(expectedKeyEventPairs(expectedKeys))}`,
+    );
+  }
+  const keydowns = keyEvents.filter((event) => event.type === "keydown");
+  if (
+    keydowns.some((event) => event.trusted !== true && event.trusted !== false)
+  ) {
+    warnings.push("interactive keyboard trust telemetry is incomplete");
+  }
+  const untrusted = keyEvents.filter((event) => event.trusted === false);
+  if (untrusted.length > 0) {
+    warnings.push(
+      `interactive keyboard input included untrusted key events: ${untrusted
+        .slice(0, 3)
+        .map(keyEventDescription)
+        .join(", ")}`,
+    );
+  }
+  if (keydowns.some((event) => !event.focus)) {
+    warnings.push("interactive keyboard focus telemetry is incomplete");
+  }
+  const wrongSurface = keydowns.filter(
+    (event) => event.focus && !keyboardFocusOwnsKey(event.focus),
+  );
+  if (wrongSurface.length > 0) {
+    warnings.push(
+      `interactive keyboard input reached a surface that did not own the key: ${wrongSurface
+        .slice(0, 3)
+        .map(keyEventDescription)
+        .join(", ")}`,
+    );
+  }
+  return warnings;
+}
+
 function interactiveWarnings(detail = {}) {
   const warnings = [];
   const prelude = detail.interactivePrelude;
@@ -623,6 +777,7 @@ function interactiveWarnings(detail = {}) {
       );
     }
   }
+  warnings.push(...interactiveKeyboardContaminationWarnings(detail));
   return warnings;
 }
 
@@ -804,6 +959,9 @@ function browsingInputWarnings(detail = {}, options = {}) {
   if ((detail.thumbnails?.cards ?? 0) === 0) {
     warnings.push("thumbnail telemetry observed no rendered Library cards");
   }
+  warnings.push(
+    ...measuredInputContaminationWarnings(detail, Boolean(options.interactive)),
+  );
   if (options.interactive) warnings.push(...interactiveWarnings(detail));
   return warnings;
 }

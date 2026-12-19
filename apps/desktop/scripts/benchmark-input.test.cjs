@@ -181,6 +181,8 @@ function browsingDetail({ trustedWheel = 0, untrustedWheel = 188 } = {}) {
       events: { wheel: 188 },
       trusted: { wheel: trustedWheel },
       untrusted: { wheel: untrustedWheel },
+      keyEvents: [],
+      mouseButtonEvents: [],
     },
     frameStats: { count: 20 },
     thumbnails: { cards: 10 },
@@ -408,6 +410,35 @@ void test("browsingInputWarnings reports broken dose, trust, frame, scroll, and 
   );
 });
 
+function keyboardPair(key, surface, detailsOpen) {
+  return ["keydown", "keyup"].map((type) => ({
+    type,
+    key,
+    trusted: true,
+    focus: {
+      detailsOpen,
+      targetSurface: surface,
+      activeSurface: surface,
+    },
+  }));
+}
+
+function validInteractionKeyEvents() {
+  return [
+    ...keyboardPair("ArrowRight", "details", true),
+    ...keyboardPair("ArrowRight", "details", true),
+    ...keyboardPair("Escape", "details", true),
+    ...keyboardPair("Enter", "collection", false),
+    ...keyboardPair("ArrowRight", "details", true),
+    ...keyboardPair("ArrowRight", "details", true),
+    ...keyboardPair("Escape", "details", true),
+  ];
+}
+
+function measuredInteractiveKeyEvents() {
+  return validInteractionKeyEvents().slice(6);
+}
+
 function interactiveDetail() {
   return {
     steps: 226,
@@ -421,6 +452,8 @@ function interactiveDetail() {
       events: { wheel: 226, keydown: 4 },
       trusted: { wheel: 226 },
       untrusted: { wheel: 0 },
+      keyEvents: measuredInteractiveKeyEvents(),
+      mouseButtonEvents: [],
     },
     frameStats: { count: 20 },
     thumbnails: { cards: 10 },
@@ -443,6 +476,7 @@ function interactiveDetail() {
       detailsOpened: 2,
       detailsClosed: 2,
       detailsOpenAtEnd: false,
+      inputEvents: validInteractionKeyEvents(),
     },
     resizeEvents: [1, 2, 3, 4].map((index) => ({
       index,
@@ -616,6 +650,103 @@ void test("browsingInputWarnings reports missing interactive effects", () => {
   assert.ok(
     !warnings.some((warning) => /instead of the commanded/.test(warning)),
     `interactive validation compared scroll positions: ${warnings.join("; ")}`,
+  );
+});
+
+void test("browsingInputWarnings reports unexpected measured keyboard and mouse input", () => {
+  const detail = browsingDetail();
+  detail.inputProbe.keyEvents = [
+    {
+      type: "keyup",
+      key: "Shift",
+      trusted: true,
+      focus: {
+        detailsOpen: false,
+        targetSurface: "body",
+        activeSurface: "body",
+      },
+    },
+  ];
+  detail.inputProbe.mouseButtonEvents = [
+    { type: "click", trusted: true, targetSurface: "collection" },
+  ];
+  const warnings = browsingInputWarnings(detail, {
+    windowMs: 3000,
+    expectedTrusted: true,
+  });
+  assert.ok(
+    warnings.some((warning) =>
+      /unexpected keyboard input: keyup:Shift \(trusted, body\)/.test(warning),
+    ),
+    `missing keyboard contamination warning in ${warnings.join("; ")}`,
+  );
+  assert.ok(
+    warnings.some((warning) =>
+      /unexpected mouse button input: click \(trusted, collection\)/.test(
+        warning,
+      ),
+    ),
+    `missing mouse contamination warning in ${warnings.join("; ")}`,
+  );
+});
+
+void test("browsingInputWarnings validates the interactive keyboard sequence, trust, and focus", () => {
+  const sequenced = interactiveDetail();
+  sequenced.interaction.inputEvents.push({
+    type: "keydown",
+    key: "x",
+    trusted: true,
+    focus: {
+      detailsOpen: false,
+      targetSurface: "collection",
+      activeSurface: "collection",
+    },
+  });
+  assert.ok(
+    browsingInputWarnings(sequenced, {
+      windowMs: 3000,
+      expectedTrusted: true,
+      interactive: true,
+    }).some((warning) => /interactive keyboard sequence was/.test(warning)),
+  );
+
+  const untrusted = interactiveDetail();
+  untrusted.interaction.inputEvents[0].trusted = false;
+  assert.ok(
+    browsingInputWarnings(untrusted, {
+      windowMs: 3000,
+      expectedTrusted: true,
+      interactive: true,
+    }).some((warning) => /included untrusted key events/.test(warning)),
+  );
+
+  const wrongFocus = interactiveDetail();
+  const enter = wrongFocus.interaction.inputEvents.find(
+    (event) => event.type === "keydown" && event.key === "Enter",
+  );
+  enter.focus = {
+    detailsOpen: false,
+    targetSurface: "body",
+    activeSurface: "body",
+  };
+  assert.ok(
+    browsingInputWarnings(wrongFocus, {
+      windowMs: 3000,
+      expectedTrusted: true,
+      interactive: true,
+    }).some((warning) => /surface that did not own the key/.test(warning)),
+  );
+
+  const missing = interactiveDetail();
+  delete missing.interaction.inputEvents;
+  assert.ok(
+    browsingInputWarnings(missing, {
+      windowMs: 3000,
+      expectedTrusted: true,
+      interactive: true,
+    }).some((warning) =>
+      /interactive keyboard contamination telemetry is missing/.test(warning),
+    ),
   );
 });
 

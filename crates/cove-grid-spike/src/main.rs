@@ -101,6 +101,11 @@ struct Spike {
     scroll_events: usize,
     scroll_movement_px: f64,
     max_scroll_y: f32,
+    prearm_scroll_events: usize,
+    prearm_scroll_movement_px: f64,
+    prearm_scroll_max_top: f32,
+    prearm_scroll_end_top: f32,
+    benchmark_reset_pending: bool,
     min_visible_cards: Option<usize>,
     max_visible_cards: usize,
     decode_started: usize,
@@ -202,6 +207,11 @@ impl Spike {
             scroll_events: 0,
             scroll_movement_px: 0.0,
             max_scroll_y: 0.0,
+            prearm_scroll_events: 0,
+            prearm_scroll_movement_px: 0.0,
+            prearm_scroll_max_top: 0.0,
+            prearm_scroll_end_top: 0.0,
+            benchmark_reset_pending: false,
             min_visible_cards: None,
             max_visible_cards: 0,
             decode_started: 0,
@@ -277,6 +287,23 @@ impl Spike {
 
                 self.scroll_y = next_y;
                 self.viewport_height = viewport.bounds().height;
+
+                if self.benchmark_reset_pending {
+                    if next_y <= 0.5 {
+                        self.benchmark_reset_pending = false;
+                        self.max_scroll_y = 0.0;
+                    }
+                    return self.reconcile_visible();
+                }
+
+                if self.config.benchmark_output.is_some() && self.benchmark_started.is_none() {
+                    self.prearm_scroll_events += 1;
+                    self.prearm_scroll_movement_px += f64::from(movement);
+                    self.prearm_scroll_max_top = self.prearm_scroll_max_top.max(next_y);
+                    self.prearm_scroll_end_top = next_y;
+                    return self.reconcile_visible();
+                }
+
                 self.scroll_events += 1;
                 self.scroll_movement_px += f64::from(movement);
                 self.max_scroll_y = self.max_scroll_y.max(next_y);
@@ -297,27 +324,7 @@ impl Spike {
                     }
                 }
 
-                let just_started = self.config.benchmark_output.is_some()
-                    && self.benchmark_started.is_none()
-                    && movement > 0.5;
-                if just_started {
-                    self.benchmark_started = Some(now);
-                    self.last_frame = None;
-                    self.frame_intervals_ms.clear();
-                    if let Ok(mut redraw_draws) = self.redraw_draws.lock() {
-                        redraw_draws.clear();
-                    }
-                }
-
-                let reconcile = self.reconcile_visible();
-                if just_started {
-                    Task::batch([
-                        reconcile,
-                        benchmark_timeout(self.config.benchmark_duration_ms),
-                    ])
-                } else {
-                    reconcile
-                }
+                self.reconcile_visible()
             }
             Message::WindowResized(size) => {
                 self.resize_events += 1;
@@ -364,6 +371,9 @@ impl Spike {
             Message::CloseDetails => self.close_details(),
             Message::Keyboard(event) => {
                 if let keyboard::Event::KeyPressed { key, .. } = event {
+                    if matches!(key.as_ref(), keyboard::Key::Named(key::Named::Insert)) {
+                        return self.arm_benchmark(now);
+                    }
                     if let Some(key_name) = interaction_key_name(key.as_ref()) {
                         self.interaction_log.push(InteractionLogEntry {
                             system_time_ms: system_time_ms_f64(),
@@ -483,6 +493,51 @@ impl Spike {
                 Task::none()
             }
         }
+    }
+
+    fn arm_benchmark(&mut self, now: Instant) -> Task<Message> {
+        if self.config.benchmark_output.is_none() || self.benchmark_started.is_some() {
+            return Task::none();
+        }
+
+        self.benchmark_started = Some(now);
+        self.last_frame = None;
+        self.last_movement_at = None;
+        self.frame_clock_active = false;
+        self.frame_intervals_ms.clear();
+        if let Ok(mut redraw_draws) = self.redraw_draws.lock() {
+            redraw_draws.clear();
+        }
+
+        self.scroll_events = 0;
+        self.scroll_movement_px = 0.0;
+        self.max_scroll_y = 0.0;
+        self.scroll_log.clear();
+        self.visible_missing_samples = 0;
+        self.visible_frames_with_missing = 0;
+        self.visible_missing_total = 0;
+        self.max_visible_missing = 0;
+        self.resize_events = 0;
+        self.relayouts = 0;
+        self.thumbnail_decode_invalidations = 0;
+
+        let reset_scroll = if self.scroll_y > 0.5 {
+            self.benchmark_reset_pending = true;
+            operation::scroll_to(
+                GRID_SCROLLABLE_ID,
+                AbsoluteOffset {
+                    x: None,
+                    y: Some(0.0),
+                },
+            )
+        } else {
+            Task::none()
+        };
+
+        Task::batch([
+            reset_scroll,
+            benchmark_timeout(self.config.benchmark_duration_ms),
+        ])
     }
 
     fn relayout(&mut self) {
@@ -1005,6 +1060,7 @@ fn system_time_ms_f64() -> f64 {
 struct BenchmarkReport {
     schema_version: u32,
     implementation: &'static str,
+    benchmark_armed: bool,
     window: WindowReport,
     corpus: CorpusReport,
     layout: LayoutReport,
@@ -1059,6 +1115,10 @@ struct ScrollReport {
     movement_px: f64,
     end_top: f32,
     max_top: f32,
+    prearm_events: usize,
+    prearm_movement_px: f64,
+    prearm_end_top: f32,
+    prearm_max_top: f32,
     maximum: f32,
     min_visible_cards: usize,
     max_visible_cards: usize,
@@ -1132,8 +1192,9 @@ impl BenchmarkReport {
         let redraw_stats = frame_stats(&redraw_intervals(spike));
 
         Self {
-            schema_version: 2,
+            schema_version: 3,
             implementation: "iced-0.14 interactive native waterfall grid slice",
+            benchmark_armed: spike.benchmark_started.is_some(),
             window: WindowReport {
                 width: spike.window_size.width,
                 height: spike.window_size.height,
@@ -1164,6 +1225,10 @@ impl BenchmarkReport {
                 movement_px: spike.scroll_movement_px,
                 end_top: spike.scroll_y,
                 max_top: spike.max_scroll_y,
+                prearm_events: spike.prearm_scroll_events,
+                prearm_movement_px: spike.prearm_scroll_movement_px,
+                prearm_end_top: spike.prearm_scroll_end_top,
+                prearm_max_top: spike.prearm_scroll_max_top,
                 maximum,
                 min_visible_cards: spike.min_visible_cards.unwrap_or(0),
                 max_visible_cards: spike.max_visible_cards,

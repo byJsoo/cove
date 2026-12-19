@@ -41,6 +41,7 @@ XK_LEFT = 0xFF51
 XK_UP = 0xFF52
 XK_RIGHT = 0xFF53
 XK_DOWN = 0xFF54
+XK_INSERT = 0xFF63
 KEYSYMS = {
     "Escape": XK_ESCAPE,
     "Return": XK_RETURN,
@@ -48,6 +49,7 @@ KEYSYMS = {
     "Up": XK_UP,
     "Right": XK_RIGHT,
     "Down": XK_DOWN,
+    "Insert": XK_INSERT,
 }
 INTERACTIVE_KEY_SCHEDULE = [
     (2_200, "Return"),
@@ -290,6 +292,7 @@ class MacInput(InputDriver):
         "Right": 124,
         "Down": 125,
         "Up": 126,
+        "Insert": 0x72,
     }
 
     def __init__(self, scroll_sign: int = -1):
@@ -968,6 +971,37 @@ def interaction_message_latency_report(raw: dict, input_report: dict) -> dict:
     }
 
 
+def input_window_process_summary(samples: list[dict], input_report: dict) -> dict | None:
+    started_epoch = input_report.get("startedEpochMs")
+    elapsed_ms = input_report.get("elapsedMs")
+    if started_epoch is None or elapsed_ms is None:
+        return None
+    end_epoch = started_epoch + elapsed_ms
+    windowed = [
+        sample
+        for sample in samples
+        if started_epoch <= sample.get("epochMs", 0.0) <= end_epoch
+    ]
+    if len(windowed) < 2:
+        return None
+
+    first = windowed[0]
+    last = windowed[-1]
+    elapsed = max(1e-9, last["time"] - first["time"])
+    return {
+        "samples": len(windowed),
+        "memoryMB": max(sample["rssMB"] for sample in windowed),
+        "endMemoryMB": last["rssMB"],
+        "cpuPercent": (last["cpuSeconds"] - first["cpuSeconds"]) / elapsed * 100.0,
+        "elapsedMs": elapsed * 1000.0,
+        "measurementWindow": {
+            "startEpochMs": started_epoch,
+            "endEpochMs": end_epoch,
+            "basis": "measured wheel-input window",
+        },
+    }
+
+
 def merge_run(raw_path: Path, process: dict, input_report: dict, window: dict, frame_clock: bool) -> dict:
     raw = json.loads(raw_path.read_text())
     raw["frameClockEnabled"] = frame_clock
@@ -999,12 +1033,21 @@ def validity_report(raw: dict, process: dict, input_report: dict, window: dict) 
         # Judge interactive dose integrity by its distribution rather than one transient outlier.
         if input_report.get("meanLatenessMs", 0.0) > 5.0 or input_report.get("p95LatenessMs", 0.0) > 10.0:
             warnings.append("interactive input injection timing distribution was too loose")
-    elif input_report.get("maxLatenessMs", 0.0) > 10.0:
-        warnings.append("input injection was more than 10 ms late")
+    elif (
+        input_report.get("meanLatenessMs", 0.0) > 5.0
+        or input_report.get("p95LatenessMs", 0.0) > 10.0
+        or input_report.get("maxLatenessMs", 0.0) > 30.0
+    ):
+        warnings.append("input injection timing distribution was too loose")
+    if not raw.get("benchmarkArmed", True):
+        warnings.append("benchmark arming key was not observed")
     if scroll.get("events", 0) == 0:
         warnings.append("application observed no scroll events")
     if scroll.get("movementPx", 0.0) < 1000.0:
         warnings.append("application scroll movement was implausibly small")
+    prearm_threshold = 1000.0 if "interactivePrelude" in input_report else 50.0
+    if scroll.get("prearmMovementPx", 0.0) > prearm_threshold:
+        warnings.append("substantial scrolling activity was observed before benchmark arming")
     started_epoch = input_report.get("startedEpochMs")
     first_movement = next(
         (entry for entry in raw.get("scrollLog", []) if entry.get("top", 0.0) != 0.0),
@@ -1179,7 +1222,11 @@ def run_once(args, run_index: int) -> dict:
                     interactive_resize_schedule(args.window_width, args.window_height),
                 )
                 resize_process.start()
+            benchmark_armed_at_ms = time.time() * 1000.0
+            input_driver.key("Insert")
+            time.sleep(0.1)
             input_report = input_driver.drive_realistic(args.duration_ms, include_interactive_keys=args.interactive)
+            input_report["benchmarkArm"] = {"key": "Insert", "timeMs": benchmark_armed_at_ms}
             if resize_process is not None:
                 resize_process.join(timeout=3.0)
                 if resize_process.is_alive():
@@ -1214,6 +1261,12 @@ def run_once(args, run_index: int) -> dict:
         raise
 
     process_summary = sampler.summary()
+    input_window_summary = input_window_process_summary(sampler.samples, input_report)
+    if input_window_summary is not None:
+        process_summary["fullRunCpuPercent"] = process_summary["cpuPercent"]
+        process_summary["fullRunMemoryMB"] = process_summary["memoryMB"]
+        process_summary.update(input_window_summary)
+        process_summary["cpuMeasurement"] = "inputWindow"
     process_summary["samplesPath"] = samples_path.name
 
     if not raw_path.exists():

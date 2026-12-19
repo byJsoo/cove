@@ -55,6 +55,7 @@ const TEMPLATES = 24;
 const SETTLE_MS = Number(process.env.POND_BENCH_SETTLE_MS ?? 20_000);
 const WINDOW_MS = Number(process.env.POND_BENCH_WINDOW_MS ?? 15_000);
 const PREVIEWS = 12;
+const BROWSING_ONLY = process.env.POND_BENCH_BROWSING_ONLY === "1";
 const WINDOW_SIZE = {
   width: Number(process.env.POND_BENCH_WINDOW_WIDTH ?? 1440),
   height: Number(process.env.POND_BENCH_WINDOW_HEIGHT ?? 1000),
@@ -536,8 +537,10 @@ async function measure(ctx, win) {
   if (total !== size)
     throw new Error(`Library holds ${total} of ${size} Saves`);
   const scenarios = {};
-  onStep("idle, window open");
-  scenarios["window-open"] = await idle();
+  if (!BROWSING_ONLY) {
+    onStep("idle, window open");
+    scenarios["window-open"] = await idle();
+  }
   onStep("browsing");
   await ctx.navigate("/");
   const browsingWarmup = await evalIn(
@@ -558,25 +561,27 @@ async function measure(ctx, win) {
     paginationWarmup: browsingWarmup,
     geometry: browsingGeometry,
   };
-  onStep("previews");
-  await ctx.navigate("/");
-  const previews = await scenario(() => preview(ctx, win));
-  scenarios.previews = {
-    memoryMB: previews.peakMB,
-    cpuPercent: previews.cpuPercent,
-    ...(previews.detail ?? {}),
-  };
-  onStep("idle, window closed");
-  /** Windows and Linux quit on last close unless a tray keeps Pond resident, which this scenario models. */
-  if (process.platform !== "darwin") {
-    app.removeAllListeners("window-all-closed");
-    app.on("window-all-closed", () => {});
+  if (!BROWSING_ONLY) {
+    onStep("previews");
+    await ctx.navigate("/");
+    const previews = await scenario(() => preview(ctx, win));
+    scenarios.previews = {
+      memoryMB: previews.peakMB,
+      cpuPercent: previews.cpuPercent,
+      ...(previews.detail ?? {}),
+    };
+    onStep("idle, window closed");
+    /** Windows and Linux quit on last close unless a tray keeps Pond resident, which this scenario models. */
+    if (process.platform !== "darwin") {
+      app.removeAllListeners("window-all-closed");
+      app.on("window-all-closed", () => {});
+    }
+    await new Promise((resolve) => {
+      win.once("closed", resolve);
+      win.close();
+    });
+    scenarios["window-closed"] = await idle();
   }
-  await new Promise((resolve) => {
-    win.once("closed", resolve);
-    win.close();
-  });
-  scenarios["window-closed"] = await idle();
   const validityWarnings = browsingInputWarnings(scenarios.browsing, {
     windowMs: WINDOW_MS,
     expectedTrusted: input.trusted,

@@ -557,7 +557,12 @@ async function agentWindowMetadata() {
   throw new Error("Agent Screen window metadata did not arrive");
 }
 
+let bundledDirectInputHelper = null;
+
 function directInputHelper() {
+  if (bundledDirectInputHelper && existsSync(bundledDirectInputHelper)) {
+    return bundledDirectInputHelper;
+  }
   const bundle = nodePath.join(sandbox, "PondBenchInput.app");
   const contents = nodePath.join(bundle, "Contents");
   const macos = nodePath.join(contents, "MacOS");
@@ -601,6 +606,7 @@ function directInputHelper() {
       `could not build the bundled direct-input helper: ${built.stderr || built.stdout || built.error?.message || built.status}`,
     );
   }
+  bundledDirectInputHelper = executable;
   return executable;
 }
 
@@ -689,6 +695,9 @@ async function wakeAgentScreenWindow(win) {
 
 async function browseAgentScreen(win) {
   const windowMetadata = agentWindowMetadata();
+  if (process.env.POND_BENCH_AGENT_INPUT_BACKEND === "direct") {
+    directInputHelper();
+  }
   const expectedSteps = realisticExpectedSteps(
     WINDOW_MS,
     browse.burstMs,

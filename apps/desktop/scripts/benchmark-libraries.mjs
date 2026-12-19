@@ -1,7 +1,7 @@
 /**
  * Benchmarks memory and CPU on generated Libraries of 100, 5,000 and 50,000 Saves and prints one table.
  * Each size gets its own sandbox: one Electron run builds the Library, a fresh one measures it.
- * `--sizes=100,5000` picks other sizes; `--json=<file>` keeps the raw numbers.
+ * `--sizes=100,5000` picks other sizes; `--measure-runs=3` repeats measurement after one prepare; `--json=<file>` keeps the raw numbers.
  * `--input=trusted|untrusted|xtest` chooses trusted host input, the shared renderer-input control, or Linux XTest OS input.
  */
 import { spawn } from "node:child_process";
@@ -31,6 +31,7 @@ const option = (name) =>
     .find((arg) => arg.startsWith(`--${name}=`))
     ?.slice(name.length + 3);
 const sizes = (option("sizes") ?? "100,5000,50000").split(",").map(Number);
+const measureRuns = Number(option("measure-runs") ?? "1");
 const json = option("json");
 let inputMode;
 let browsePattern;
@@ -52,6 +53,12 @@ if (!existsSync(path.join(here, "../out/main/index.js"))) {
 if (sizes.some((size) => !Number.isInteger(size) || size < 1)) {
   console.error(
     `bench:libraries: --sizes takes whole numbers, got ${option("sizes")}`,
+  );
+  process.exit(1);
+}
+if (!Number.isInteger(measureRuns) || measureRuns < 1) {
+  console.error(
+    `bench:libraries: --measure-runs takes a positive whole number, got ${option("measure-runs")}`,
   );
   process.exit(1);
 }
@@ -93,11 +100,13 @@ for (const saves of sizes) {
       `bench:libraries: building ${saves.toLocaleString("en-US")} Saves`,
     );
     await run("prepare", saves, sandbox, output);
-    console.error(
-      `bench:libraries: measuring ${saves.toLocaleString("en-US")} Saves (built in ${Math.round((Date.now() - started) / 1000)} s)`,
-    );
-    await run("measure", saves, sandbox, output);
-    runs.push(JSON.parse(readFileSync(output, "utf8")));
+    for (let measureRun = 1; measureRun <= measureRuns; measureRun += 1) {
+      console.error(
+        `bench:libraries: measuring ${saves.toLocaleString("en-US")} Saves, run ${measureRun}/${measureRuns} (built in ${Math.round((Date.now() - started) / 1000)} s)`,
+      );
+      await run("measure", saves, sandbox, output);
+      runs.push(JSON.parse(readFileSync(output, "utf8")));
+    }
   } finally {
     rmSync(sandbox, { recursive: true, force: true });
   }

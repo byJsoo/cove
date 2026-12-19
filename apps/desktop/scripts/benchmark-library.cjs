@@ -585,7 +585,8 @@ async function main() {
     win.webContents.setBackgroundThrottling(false);
     win.setPosition(0, 0);
     win.setContentSize(WINDOW_SIZE.width, WINDOW_SIZE.height);
-    win.showInactive();
+    win.show();
+    win.moveTop();
   }
   const ctx = driver(win, { sandbox, onStep });
   if (phase === "prepare") {

@@ -648,8 +648,7 @@ async function browseAgentScreen(win) {
     browse.pauseMs,
     browse.eventIntervalMs,
   );
-  const direct = process.env.POND_BENCH_AGENT_INPUT_BACKEND === "direct";
-  const controlWake = direct ? await wakeAgentScreenWindow(win) : null;
+  const controlWake = await wakeAgentScreenWindow(win);
   const browsing = evalIn(
     win,
     `window.__pondBenchInput.browseGridExternal(${WINDOW_MS}, { steps: ${expectedSteps}, graceMs: 5000, pattern: ${JSON.stringify(browsePattern)}, burstMs: ${browse.burstMs}, pauseMs: ${browse.pauseMs} })`,

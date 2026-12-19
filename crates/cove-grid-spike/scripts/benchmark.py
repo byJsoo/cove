@@ -469,7 +469,7 @@ class MacInput(InputDriver):
                 # timestamp is required for continuous events to convert into NSEvent.
                 self.coregraphics.CGEventSetIntegerValueField(event, 88, 1)
                 self.coregraphics.CGEventSetIntegerValueField(event, 99, 4)
-                self.coregraphics.CGEventSetTimestamp(event, time.monotonic_ns())
+                self.coregraphics.CGEventSetTimestamp(event, uptime_ns())
         self._post(event, tap=1 if self.scroll_tap == "session" else 0)
 
     def wheel_click(self, button: int) -> None:
@@ -491,6 +491,20 @@ class MacInput(InputDriver):
 
 
 
+def uptime_ns() -> int:
+    uptime_clock = getattr(time, "CLOCK_UPTIME_RAW", None)
+    if uptime_clock is not None:
+        return time.clock_gettime_ns(uptime_clock)
+    return time.monotonic_ns()
+
+
+def agent_window_point(window: dict, x: float, y: float, scale: float) -> tuple[float, float]:
+    return (
+        float(window.get("x") or 0.0) + x * scale,
+        float(window.get("y") or 0.0) + y * scale,
+    )
+
+
 class DirectPidInput(MacInput):
     """CoreGraphics input posted directly to the benchmark process on an Agent Display."""
 
@@ -501,17 +515,16 @@ class DirectPidInput(MacInput):
             scroll_sign=scroll_sign,
             scroll_mode="line",
             scroll_wheel_count=MAC_WHEEL_LINES_PER_STEP,
-            scroll_source="none",
+            scroll_source="hid",
             scroll_location=True,
         )
         self.pid = pid
         self.window_id = int(window.get("windowId") or 0)
         self.window_x = float(window.get("x") or 0.0)
         self.window_y = float(window.get("y") or 0.0)
-        self.x = INPUT_X * scale
-        self.y = INPUT_Y * scale
-        self.post_latencies = []
         self.scale = scale
+        self.x, self.y = agent_window_point(window, INPUT_X, INPUT_Y, scale)
+        self.post_latencies = []
         self.posting_route = "pending"
         self.coregraphics.CGEventPostToPid.argtypes = [ctypes.c_int32, ctypes.c_void_p]
         self.coregraphics.CGEventPostToPid.restype = None
@@ -541,8 +554,9 @@ class DirectPidInput(MacInput):
         return latencies
 
     def move(self, x: int, y: int) -> None:
-        scaled_x = x * self.scale
-        scaled_y = y * self.scale
+        scaled_x, scaled_y = agent_window_point(
+            {"x": self.window_x, "y": self.window_y}, x, y, self.scale
+        )
         self.x = scaled_x
         self.y = scaled_y
         super().move(scaled_x, scaled_y)
@@ -550,7 +564,7 @@ class DirectPidInput(MacInput):
     def _post(self, event, tap: int = 0) -> None:
         if not event:
             raise RuntimeError("CoreGraphics event creation failed")
-        self.coregraphics.CGEventSetTimestamp(event, time.monotonic_ns())
+        self.coregraphics.CGEventSetTimestamp(event, uptime_ns())
         if self.ss_set_integer is not None and self.window_id:
             window = int(self.window_id)
             self.ss_set_integer(event, 40, int(self.pid))
@@ -796,13 +810,13 @@ class AgentScreenInput(InputDriver):
 
     PATTERN = "realistic-agent-screen"
 
-    def __init__(self, control: AgentScreenControl, scroll_sign: int = 1):
+    def __init__(self, control: AgentScreenControl, window: dict, scroll_sign: int = 1):
         self.control = control
+        self.window = window
         self.scroll_sign = scroll_sign
         self.scroll_mode = "agent-screen-line"
         self.scroll_wheel_count = MAC_WHEEL_LINES_PER_STEP
-        self.x = INPUT_X * control.scale
-        self.y = INPUT_Y * control.scale
+        self.x, self.y = agent_window_point(window, INPUT_X, INPUT_Y, control.scale)
         self.last_left_click_mono = None
         self.pending_scrolls = []
 
@@ -819,8 +833,7 @@ class AgentScreenInput(InputDriver):
         return latencies
 
     def move(self, x: int, y: int) -> None:
-        self.x = x * self.control.scale
-        self.y = y * self.control.scale
+        self.x, self.y = agent_window_point(self.window, x, y, self.control.scale)
         self.control.call(
             "move",
             {
@@ -1865,7 +1878,9 @@ def run_once(args, run_index: int) -> dict:
                     args.mac_scroll_sign,
                 )
             else:
-                input_driver = AgentScreenInput(args.agent_screen_control, args.mac_scroll_sign)
+                input_driver = AgentScreenInput(
+                    args.agent_screen_control, window, args.mac_scroll_sign
+                )
         elif sys.platform == "darwin":
             input_driver = MacInput(
                 args.mac_scroll_sign,

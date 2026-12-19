@@ -31,7 +31,18 @@ if not output or pid <= 0 or window_id <= 0:
     sys.exit(2)
 
 
+try:
+    libsystem = ctypes.CDLL("/usr/lib/libSystem.B.dylib")
+    clock_gettime_nsec_np = libsystem.clock_gettime_nsec_np
+    clock_gettime_nsec_np.argtypes = [ctypes.c_uint32]
+    clock_gettime_nsec_np.restype = ctypes.c_uint64
+except (OSError, AttributeError):
+    clock_gettime_nsec_np = None
+
+
 def uptime_ns():
+    if clock_gettime_nsec_np is not None:
+        return clock_gettime_nsec_np(8)  # CLOCK_UPTIME_RAW
     clock = getattr(time, "CLOCK_UPTIME_RAW", None)
     if clock is not None:
         return time.clock_gettime_ns(clock)
@@ -262,10 +273,10 @@ def post_created(event, local_x, local_y):
                 "field51": coregraphics.CGEventGetIntegerValueField(event, 51),
                 "field91": coregraphics.CGEventGetIntegerValueField(event, 91),
                 "field92": coregraphics.CGEventGetIntegerValueField(event, 92),
-                "timestampAgeMs": max(
-                    0.0,
-                    (uptime_ns() - coregraphics.CGEventGetTimestamp(event)) / 1_000_000.0,
-                ),
+                "timestampDeltaMs": (
+                    uptime_ns() - coregraphics.CGEventGetTimestamp(event)
+                )
+                / 1_000_000.0,
                 "windowLocationWriter": ss_set_window_location is not None,
                 "integerFieldWriter": ss_set_integer is not None,
             }

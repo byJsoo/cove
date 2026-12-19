@@ -473,6 +473,13 @@
     try {
       while (performance.now() - started < timeoutMs) {
         latest = gridGeometryReport(scroller);
+        scroller.scrollTop = Math.max(
+          0,
+          latest.maximum - latest.clientHeight * 2,
+        );
+        jumps += 1;
+        await animationFrames(2);
+        latest = gridGeometryReport(scroller);
         scroller.scrollTop = latest.maximum;
         jumps += 1;
         await sleep(sampleMs);

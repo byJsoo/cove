@@ -54,9 +54,13 @@ struct Config {
     #[arg(long)]
     benchmark_output: Option<PathBuf>,
 
-    /// Benchmark duration after the first observed scroll, in milliseconds
+    /// Benchmark duration after measurement is armed, in milliseconds
     #[arg(long, default_value_t = 15_000)]
     benchmark_duration_ms: u64,
+
+    /// Arm benchmark measurement when this file appears
+    #[arg(long)]
+    benchmark_arm_file: Option<PathBuf>,
 
     /// Drive a 60 Hz repaint clock for conservative frame-timing measurements
     #[arg(long)]
@@ -154,6 +158,7 @@ enum Message {
     },
     PreviewDecoded(usize, Result<Handle, String>),
     Frame,
+    BenchmarkArm,
     BenchmarkElapsed,
 }
 
@@ -249,10 +254,11 @@ impl Spike {
         let load_initial = spike.reconcile_visible();
         let watchdog_ms = spike.config.benchmark_duration_ms + BENCHMARK_WATCHDOG_GRACE_MS;
         if spike.config.benchmark_output.is_some() {
-            (
-                spike,
-                Task::batch([load_initial, benchmark_timeout(watchdog_ms)]),
-            )
+            let mut startup_tasks = vec![load_initial, benchmark_timeout(watchdog_ms)];
+            if let Some(path) = spike.config.benchmark_arm_file.clone() {
+                startup_tasks.push(benchmark_arm_file(path));
+            }
+            (spike, Task::batch(startup_tasks))
         } else {
             (spike, load_initial)
         }
@@ -470,6 +476,7 @@ impl Spike {
 
                 Task::none()
             }
+            Message::BenchmarkArm => self.arm_benchmark(now),
             Message::BenchmarkElapsed => {
                 if self.benchmark_finished {
                     return Task::none();
@@ -945,6 +952,21 @@ fn decode_overscan() -> f32 {
 
 fn directional_prefetch_offset(direction: f32) -> f32 {
     direction * (PREFETCH_LEADING_PX - PREFETCH_TRAILING_PX) / 2.0
+}
+
+fn benchmark_arm_file(path: PathBuf) -> Task<Message> {
+    let (sender, receiver) = tokio::sync::oneshot::channel::<()>();
+    thread::spawn(move || {
+        for _ in 0..3_000 {
+            if path.exists() {
+                break;
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+        let _ = sender.send(());
+    });
+
+    Task::perform(receiver, |_| Message::BenchmarkArm)
 }
 
 fn benchmark_timeout(duration_ms: u64) -> Task<Message> {

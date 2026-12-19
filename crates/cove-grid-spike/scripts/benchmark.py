@@ -1226,7 +1226,8 @@ def run_once(args, run_index: int) -> dict:
     log_path = output_dir / f"run{run_index}.log"
     input_path = output_dir / f"run{run_index}-input-events.json"
     samples_path = output_dir / f"run{run_index}-process-samples.json"
-    for path in (raw_path, log_path, input_path, samples_path):
+    arm_path = output_dir / f"run{run_index}.arm"
+    for path in (raw_path, log_path, input_path, samples_path, arm_path):
         path.unlink(missing_ok=True)
 
     binary = Path(args.binary).resolve()
@@ -1244,6 +1245,8 @@ def run_once(args, run_index: int) -> dict:
                 str(raw_path),
                 "--benchmark-duration-ms",
                 str(args.duration_ms + 1_000),
+                "--benchmark-arm-file",
+                str(arm_path),
                 "--window-width",
                 str(args.window_width),
                 "--window-height",
@@ -1287,10 +1290,10 @@ def run_once(args, run_index: int) -> dict:
                 )
                 resize_process.start()
             benchmark_armed_at_ms = time.time() * 1000.0
-            input_driver.key("Insert")
+            arm_path.touch()
             time.sleep(0.1)
             input_report = input_driver.drive_realistic(args.duration_ms, include_interactive_keys=args.interactive)
-            input_report["benchmarkArm"] = {"key": "Insert", "timeMs": benchmark_armed_at_ms}
+            input_report["benchmarkArm"] = {"file": str(arm_path), "timeMs": benchmark_armed_at_ms}
             if resize_process is not None:
                 resize_process.join(timeout=3.0)
                 if resize_process.is_alive():
@@ -1356,7 +1359,7 @@ def main() -> None:
     parser.add_argument("--display", default=":1")
     parser.add_argument("--frame-clock", action="store_true")
     parser.add_argument("--interactive", action="store_true")
-    parser.add_argument("--mac-scroll-sign", type=int, choices=(-1, 1), default=-1)
+    parser.add_argument("--mac-scroll-sign", type=int, choices=(-1, 1), default=1)
     parser.add_argument("--mac-scroll-mode", choices=("line", "pixel", "continuous"), default="line")
     parser.add_argument("--mac-scroll-wheel-count", type=int, choices=(1, 2, 3), default=2)
     parser.add_argument("--mac-scroll-source", choices=("none", "hid", "private"), default="none")

@@ -8,6 +8,8 @@ import ctypes
 import json
 import multiprocessing
 import os
+import platform as platform_module
+import sys
 import queue as queue_module
 import statistics
 import subprocess
@@ -74,6 +76,8 @@ def realistic_step_plan(duration_ms: int) -> list[tuple[int, int, int]]:
 
 
 class XTest:
+    PATTERN = "realistic-xtest"
+
     def __init__(self, display: str):
         self.x11 = ctypes.CDLL("libX11.so.6")
         self.xtst = ctypes.CDLL("libXtst.so.6")
@@ -227,7 +231,7 @@ class XTest:
 
         finished_mono = time.monotonic()
         return {
-            "pattern": "realistic-xtest",
+            "pattern": self.PATTERN,
             "steps": len(plan),
             "physicalClicks": len(plan) * CLICKS_PER_STEP,
             "logicalPixelsPerStep": 120,
@@ -241,6 +245,257 @@ class XTest:
             if events
             else 0.0,
         }
+
+
+
+class CGPoint(ctypes.Structure):
+    _fields_ = [("x", ctypes.c_double), ("y", ctypes.c_double)]
+
+
+class MacInput:
+    """CoreGraphics input injection with the same small interface as XTest."""
+
+    PATTERN = "realistic-cgevent"
+
+    KEYCODES = {
+        "Escape": 53,
+        "Return": 36,
+        "Left": 123,
+        "Right": 124,
+        "Down": 125,
+        "Up": 126,
+    }
+
+    def __init__(self):
+        self.coregraphics = ctypes.CDLL("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")
+        self.corefoundation = ctypes.CDLL(
+            "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation"
+        )
+        self.coregraphics.CGEventCreateMouseEvent.argtypes = [
+            ctypes.c_void_p,
+            ctypes.c_uint32,
+            CGPoint,
+            ctypes.c_uint32,
+        ]
+        self.coregraphics.CGEventCreateMouseEvent.restype = ctypes.c_void_p
+        self.coregraphics.CGEventCreateKeyboardEvent.argtypes = [
+            ctypes.c_void_p,
+            ctypes.c_uint16,
+            ctypes.c_bool,
+        ]
+        self.coregraphics.CGEventCreateKeyboardEvent.restype = ctypes.c_void_p
+        self.coregraphics.CGEventCreateScrollWheelEvent2.argtypes = [
+            ctypes.c_void_p,
+            ctypes.c_uint32,
+            ctypes.c_uint32,
+            ctypes.c_int32,
+            ctypes.c_int32,
+            ctypes.c_int32,
+        ]
+        self.coregraphics.CGEventCreateScrollWheelEvent2.restype = ctypes.c_void_p
+        self.coregraphics.CGEventPost.argtypes = [ctypes.c_uint32, ctypes.c_void_p]
+        self.coregraphics.CGEventPost.restype = None
+        self.corefoundation.CFRelease.argtypes = [ctypes.c_void_p]
+        self.corefoundation.CFRelease.restype = None
+
+        preflight = getattr(self.coregraphics, "CGPreflightPostEventAccess", None)
+        request = getattr(self.coregraphics, "CGRequestPostEventAccess", None)
+        if preflight is not None and request is not None:
+            preflight.argtypes = []
+            preflight.restype = ctypes.c_bool
+            request.argtypes = []
+            request.restype = ctypes.c_bool
+            if not preflight():
+                request()
+                deadline = time.monotonic() + 15.0
+                while time.monotonic() < deadline and not preflight():
+                    time.sleep(0.25)
+                if not preflight():
+                    raise RuntimeError(
+                        "macOS Input Monitoring/Accessibility permission is required for CGEvent input injection"
+                    )
+
+        self.x = INPUT_X
+        self.y = INPUT_Y
+
+    def close(self) -> None:
+        pass
+
+    def _post(self, event) -> None:
+        if not event:
+            raise RuntimeError("CoreGraphics event creation failed")
+        # kCGHIDEventTap is 0.
+        self.coregraphics.CGEventPost(0, event)
+        self.corefoundation.CFRelease(event)
+
+    def move(self, x: int, y: int) -> None:
+        self.x = x
+        self.y = y
+        # kCGEventMouseMoved is 5.
+        event = self.coregraphics.CGEventCreateMouseEvent(None, 5, CGPoint(x, y), 0)
+        self._post(event)
+
+    def _left_click(self) -> None:
+        point = CGPoint(self.x, self.y)
+        # kCGEventLeftMouseDown/Up are 1/2 and kCGMouseButtonLeft is 0.
+        for event_type in (1, 2):
+            event = self.coregraphics.CGEventCreateMouseEvent(None, event_type, point, 0)
+            self._post(event)
+
+    def _scroll(self, delta_y: int) -> None:
+        # kCGScrollEventUnitPixel is 0; wheel1 is vertical.
+        event = self.coregraphics.CGEventCreateScrollWheelEvent2(None, 0, 1, delta_y, 0, 0)
+        self._post(event)
+
+    def wheel_click(self, button: int) -> None:
+        """Map the Linux button convention used by the harness onto CoreGraphics."""
+        if button == 1:
+            self._left_click()
+        elif button == 4:
+            self._scroll(120)
+        elif button == 5:
+            self._scroll(-120)
+        else:
+            raise RuntimeError(f"unsupported macOS synthetic button {button}")
+
+    def key(self, name: str) -> None:
+        keycode = self.KEYCODES[name]
+        for pressed in (True, False):
+            event = self.coregraphics.CGEventCreateKeyboardEvent(None, keycode, pressed)
+            self._post(event)
+
+
+
+class ProcTaskInfo(ctypes.Structure):
+    _fields_ = [
+        ("pti_virtual_size", ctypes.c_uint64),
+        ("pti_resident_size", ctypes.c_uint64),
+        ("pti_total_user", ctypes.c_uint64),
+        ("pti_total_system", ctypes.c_uint64),
+        ("pti_threads_user", ctypes.c_uint64),
+        ("pti_threads_system", ctypes.c_uint64),
+        ("pti_policy", ctypes.c_int32),
+        ("pti_faults", ctypes.c_int32),
+        ("pti_pageins", ctypes.c_int32),
+        ("pti_cow_faults", ctypes.c_int32),
+        ("pti_messages_sent", ctypes.c_int32),
+        ("pti_messages_received", ctypes.c_int32),
+        ("pti_syscalls_mach", ctypes.c_int32),
+        ("pti_syscalls_unix", ctypes.c_int32),
+        ("pti_csw", ctypes.c_int32),
+        ("pti_threadnum", ctypes.c_int32),
+        ("pti_numrunning", ctypes.c_int32),
+        ("pti_priority", ctypes.c_int32),
+    ]
+
+
+class MachTimebaseInfo(ctypes.Structure):
+    _fields_ = [("numer", ctypes.c_uint32), ("denom", ctypes.c_uint32)]
+
+
+class RusageInfoV4(ctypes.Structure):
+    _fields_ = [("ri_uuid", ctypes.c_uint8 * 16)] + [
+        (name, ctypes.c_uint64)
+        for name in [
+            "ri_user_time",
+            "ri_system_time",
+            "ri_pkg_idle_wkups",
+            "ri_interrupt_wkups",
+            "ri_pageins",
+            "ri_wired_size",
+            "ri_resident_size",
+            "ri_phys_footprint",
+            "ri_proc_start_abstime",
+            "ri_proc_exit_abstime",
+            "ri_child_user_time",
+            "ri_child_system_time",
+            "ri_child_pkg_idle_wkups",
+            "ri_child_interrupt_wkups",
+            "ri_child_pageins",
+            "ri_child_elapsed_abstime",
+            "ri_diskio_bytesread",
+            "ri_diskio_byteswritten",
+            "ri_cpu_time_qos_default",
+            "ri_cpu_time_qos_maintenance",
+            "ri_cpu_time_qos_background",
+            "ri_cpu_time_qos_utility",
+            "ri_cpu_time_qos_legacy",
+            "ri_cpu_time_qos_user_initiated",
+            "ri_cpu_time_qos_user_interactive",
+            "ri_billed_system_time",
+            "ri_serviced_system_time",
+            "ri_logical_writes",
+            "ri_lifetime_max_phys_footprint",
+            "ri_instructions",
+            "ri_cycles",
+            "ri_billed_energy",
+            "ri_serviced_energy",
+            "ri_interval_max_phys_footprint",
+            "ri_runnable_time",
+        ]
+    ]
+
+
+_MAC_PROC_INTERFACE = None
+
+
+def mac_proc_interface():
+    global _MAC_PROC_INTERFACE
+    if _MAC_PROC_INTERFACE is not None:
+        return _MAC_PROC_INTERFACE
+
+    libproc = ctypes.CDLL("/usr/lib/libproc.dylib")
+    libsystem = ctypes.CDLL("/usr/lib/libSystem.B.dylib")
+    libproc.proc_pidinfo.argtypes = [
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_uint64,
+        ctypes.c_void_p,
+        ctypes.c_int,
+    ]
+    libproc.proc_pidinfo.restype = ctypes.c_int
+    libsystem.proc_pid_rusage.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_void_p]
+    libsystem.proc_pid_rusage.restype = ctypes.c_int
+    libsystem.mach_timebase_info.argtypes = [ctypes.POINTER(MachTimebaseInfo)]
+    libsystem.mach_timebase_info.restype = ctypes.c_int
+    timebase = MachTimebaseInfo()
+    if libsystem.mach_timebase_info(ctypes.byref(timebase)) != 0 or timebase.denom == 0:
+        raise RuntimeError("mach_timebase_info failed")
+    _MAC_PROC_INTERFACE = (libproc, libsystem, timebase.numer / timebase.denom)
+    return _MAC_PROC_INTERFACE
+
+
+def read_mac_process_sample(pid: int) -> dict | None:
+    try:
+        libproc, libsystem, timebase_scale = mac_proc_interface()
+        info = ProcTaskInfo()
+        written = libproc.proc_pidinfo(
+            pid,
+            4,  # PROC_PIDTASKINFO
+            0,
+            ctypes.byref(info),
+            ctypes.sizeof(info),
+        )
+    except (OSError, AttributeError):
+        return None
+    if written != ctypes.sizeof(info):
+        return None
+
+    rusage = RusageInfoV4()
+    if libsystem.proc_pid_rusage(pid, 4, ctypes.byref(rusage)) != 0:
+        return None
+
+    cpu_ns = (info.pti_total_user + info.pti_total_system) * timebase_scale
+    return {
+        "time": time.monotonic(),
+        "epochMs": time.time() * 1000.0,
+        # Keep the internal sample key stable, but on macOS this is physical footprint
+        # so it is comparable with the Electron benchmark's macOS memory metric.
+        "rssMB": rusage.ri_phys_footprint / (1024.0 * 1024.0),
+        "residentMB": info.pti_resident_size / (1024.0 * 1024.0),
+        "memoryKind": "physicalFootprint",
+        "cpuSeconds": cpu_ns / 1_000_000_000.0,
+    }
 
 
 def read_threads(pid: int) -> dict[int, dict]:
@@ -283,6 +538,9 @@ class ProcessSampler:
         self.thread = threading.Thread(target=self._run, daemon=True)
 
     def read(self) -> dict | None:
+        if sys.platform == "darwin":
+            return read_mac_process_sample(self.pid)
+
         try:
             stat = Path(f"/proc/{self.pid}/stat").read_text()
             status = Path(f"/proc/{self.pid}/status").read_text()
@@ -303,7 +561,7 @@ class ProcessSampler:
             "time": time.monotonic(),
             "epochMs": time.time() * 1000.0,
             "rssMB": rss_kib / 1024.0,
-            "cpuJiffies": utime + stime,
+            "cpuSeconds": (utime + stime) / self.clock_ticks,
         }
 
     def sample_now(self, label: str) -> None:
@@ -336,7 +594,7 @@ class ProcessSampler:
         first = self.samples[0]
         last = self.samples[-1]
         elapsed = max(1e-9, last["time"] - first["time"])
-        cpu = (last["cpuJiffies"] - first["cpuJiffies"]) / self.clock_ticks / elapsed * 100.0
+        cpu = (last["cpuSeconds"] - first["cpuSeconds"]) / elapsed * 100.0
         threads = []
         for tid, end_thread in getattr(self, "thread_end", {}).items():
             start_thread = getattr(self, "thread_start", {}).get(tid)
@@ -453,6 +711,127 @@ def resize_window_and_wait(
     }
 
 
+
+def osascript(script: str) -> str:
+    result = subprocess.run(
+        ["osascript", "-e", script],
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    if result.returncode != 0:
+        raise RuntimeError(result.stderr.strip() or "osascript failed")
+    return result.stdout.strip()
+
+
+def mac_window_frame(pid: int) -> dict | None:
+    script = f'''
+tell application "System Events"
+    if not exists (first process whose unix id is {pid}) then
+        error "process not found"
+    end if
+    tell (first process whose unix id is {pid})
+        if (count of windows) is 0 then
+            error "window not found"
+        end if
+        tell window 1
+            set p to position
+            set s to size
+        end tell
+        return (item 1 of p as text) & "," & (item 2 of p as text) & "," & (item 1 of s as text) & "," & (item 2 of s as text)
+    end tell
+end tell
+'''
+    try:
+        output = osascript(script)
+    except RuntimeError:
+        return None
+    try:
+        values = [int(float(part.strip())) for part in output.split(",")]
+    except ValueError:
+        return None
+    if len(values) != 4:
+        return None
+    return {"x": values[0], "y": values[1], "width": values[2], "height": values[3]}
+
+
+def mac_configure_window(pid: int, width: int | None = None, height: int | None = None) -> None:
+    size_lines = ""
+    if width is not None and height is not None:
+        size_lines = f"\n        set size of window 1 to {{{width}, {height}}}"
+    script = f'''
+tell application "System Events"
+    tell (first process whose unix id is {pid})
+        set frontmost to true
+        set position of window 1 to {{0, 0}}{size_lines}
+    end tell
+end tell
+'''
+    osascript(script)
+
+
+def wait_for_window_mac(pid: int, timeout: float = 8.0) -> int:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if mac_window_frame(pid) is not None:
+            return pid
+        time.sleep(0.05)
+    raise TimeoutError(f"macOS window for pid {pid} did not appear")
+
+
+def prepare_window_mac(pid: int) -> dict:
+    time.sleep(0.5)
+    mac_configure_window(pid, WINDOW_WIDTH, WINDOW_HEIGHT)
+    deadline = time.monotonic() + 2.0
+    frame = mac_window_frame(pid) or {"x": 0, "y": 0, "width": 0, "height": 0}
+    while time.monotonic() < deadline and (frame["width"], frame["height"]) != (WINDOW_WIDTH, WINDOW_HEIGHT):
+        time.sleep(0.06)
+        frame = mac_window_frame(pid) or frame
+    return {
+        "windowId": pid,
+        "initialState": "macos-system-events",
+        "x": frame["x"],
+        "y": frame["y"],
+        "width": frame["width"],
+        "height": frame["height"],
+        "sizeMatches": (frame["width"], frame["height"]) == (WINDOW_WIDTH, WINDOW_HEIGHT),
+    }
+
+
+def resize_window_and_wait_mac(pid: int, width: int, height: int, timeout: float = 1.2) -> dict:
+    mac_configure_window(pid, width, height)
+    deadline = time.monotonic() + timeout
+    frame = mac_window_frame(pid) or {"width": 0, "height": 0}
+    while time.monotonic() < deadline and (frame["width"], frame["height"]) != (width, height):
+        time.sleep(0.06)
+        frame = mac_window_frame(pid) or frame
+    return {
+        "width": width,
+        "height": height,
+        "actualWidth": frame["width"],
+        "actualHeight": frame["height"],
+        "settled": (frame["width"], frame["height"]) == (width, height),
+    }
+
+
+def wait_for_window_platform(pid: int, display: str) -> int:
+    if sys.platform == "darwin":
+        return wait_for_window_mac(pid)
+    return wait_for_window(pid, display)
+
+
+def prepare_window_platform(window_id: int, display: str) -> dict:
+    if sys.platform == "darwin":
+        return prepare_window_mac(window_id)
+    return prepare_window(window_id, display)
+
+
+def resize_window_and_wait_platform(window_id: int, display: str, width: int, height: int) -> dict:
+    if sys.platform == "darwin":
+        return resize_window_and_wait_mac(window_id, width, height)
+    return resize_window_and_wait(window_id, display, width, height)
+
+
 def resize_schedule_worker(window_id: int, display: str, queue) -> None:
     events: list[dict] = []
     started = time.monotonic()
@@ -462,7 +841,7 @@ def resize_schedule_worker(window_id: int, display: str, queue) -> None:
         remaining = deadline - time.monotonic()
         if remaining > 0:
             time.sleep(remaining)
-        result = resize_window_and_wait(window_id, display, width, height)
+        result = resize_window_and_wait_platform(window_id, display, width, height)
         result["scheduledOffsetMs"] = offset_ms
         result["timeMs"] = time.time() * 1000.0
         events.append(result)
@@ -556,8 +935,8 @@ def validity_report(raw: dict, process: dict, input_report: dict, window: dict) 
     if not window.get("sizeMatches"):
         warnings.append("benchmark window did not settle at 1440x1000")
     if "interactivePrelude" in input_report:
-        # Resize stress intentionally perturbs the X server and process scheduler. Judge
-        # interactive dose integrity by its distribution rather than one transient outlier.
+        # Resize stress intentionally perturbs the window server and process scheduler.
+        # Judge interactive dose integrity by its distribution rather than one transient outlier.
         if input_report.get("meanLatenessMs", 0.0) > 5.0 or input_report.get("p95LatenessMs", 0.0) > 10.0:
             warnings.append("interactive input injection timing distribution was too loose")
     elif input_report.get("maxLatenessMs", 0.0) > 10.0:
@@ -686,7 +1065,8 @@ def run_once(args, run_index: int) -> dict:
 
     binary = Path(args.binary).resolve()
     env = dict(os.environ)
-    env["DISPLAY"] = args.display
+    if sys.platform != "darwin":
+        env["DISPLAY"] = args.display
     env.setdefault("ICED_PRESENT_MODE", "fifo")
     with log_path.open("wb") as log:
         process = subprocess.Popen(
@@ -706,21 +1086,21 @@ def run_once(args, run_index: int) -> dict:
         )
 
     try:
-        window_id = wait_for_window(process.pid, args.display)
-        window = prepare_window(window_id, args.display)
+        window_id = wait_for_window_platform(process.pid, args.display)
+        window = prepare_window_platform(window_id, args.display)
         time.sleep(args.settle_ms / 1000.0)
 
         sampler = ProcessSampler(process.pid, args.sample_ms)
         sampler.start()
-        xtest = XTest(args.display)
+        input_driver = MacInput() if sys.platform == "darwin" else XTest(args.display)
         resize_process = None
         resize_queue = None
         try:
             if args.interactive:
-                interactive_prelude = xtest.drive_interactive_prelude()
+                interactive_prelude = input_driver.drive_interactive_prelude()
                 resize_process, resize_queue = drive_resize_schedule(window_id, args.display)
                 resize_process.start()
-            input_report = xtest.drive_realistic(args.duration_ms, include_interactive_keys=args.interactive)
+            input_report = input_driver.drive_realistic(args.duration_ms, include_interactive_keys=args.interactive)
             if resize_process is not None:
                 resize_process.join(timeout=3.0)
                 if resize_process.is_alive():
@@ -733,7 +1113,7 @@ def run_once(args, run_index: int) -> dict:
                 input_report["interactivePrelude"] = interactive_prelude
                 input_report["resizeEvents"] = resize_events
         finally:
-            xtest.close()
+            input_driver.close()
         sampler.stop()
 
         try:
@@ -783,14 +1163,31 @@ def main() -> None:
         runs.append(run_once(args, index))
 
     aggregate = median_aggregate(runs)
+    is_macos = sys.platform == "darwin"
     output = {
-        "schemaVersion": 2,
+        "schemaVersion": 3,
         "implementation": "iced-0.14 interactive native waterfall grid slice",
+        "platform": sys.platform,
+        "arch": platform_module.machine(),
+        "host": {
+            "system": platform_module.system(),
+            "release": platform_module.release(),
+            "machine": platform_module.machine(),
+        },
         "method": {
             "window": {"width": WINDOW_WIDTH, "height": WINDOW_HEIGHT},
-            "input": "120px logical wheel steps every 32ms in 1.2s bursts with 0.9s pauses; every third burst reverses upward; interactive mode adds click selection, keyboard navigation, details open/close, keyboard input during scrolling, and timed viewport resizes; keyboard ensure-visible behavior can add programmatic scroll movement beyond the wheel dose",
-            "frameClock": "16.666667ms application timer driving repaints, used as a conservative 60Hz rAF analogue on Xvnc; redraw intervals are additionally sampled from custom grid draw invocation timestamps without inducing repaints",
-            "process": "single Rust process RSS and aggregate thread CPU from /proc",
+            "input": (
+                "120px logical wheel steps every 32ms in 1.2s bursts with 0.9s pauses; every third burst reverses upward; "
+                "interactive mode adds click selection, keyboard navigation, details open/close, keyboard input during scrolling, "
+                "and timed viewport resizes; keyboard ensure-visible behavior can add programmatic scroll movement beyond the wheel dose; "
+                + ("input injection uses CoreGraphics CGEvents" if is_macos else "input injection uses X11 XTest")
+            ),
+            "frameClock": "16.666667ms application timer driving repaints, used as a conservative 60Hz rAF analogue; redraw intervals are additionally sampled from custom grid draw invocation timestamps without inducing repaints",
+            "process": (
+                "single Rust process physical footprint from proc_pid_rusage and CPU from proc_pidinfo"
+                if is_macos
+                else "single Rust process RSS and aggregate thread CPU from /proc"
+            ),
         },
         "aggregate": aggregate,
         "runPaths": [f"run{index}.json" for index in range(1, args.runs + 1)],

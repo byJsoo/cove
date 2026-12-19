@@ -1302,6 +1302,11 @@ async function measure(ctx, win) {
     "window.__pondBenchInput.settleGridScroll()",
     5000,
   );
+  const thumbnailDecodeSettle = await evalIn(
+    win,
+    "window.__pondBenchInput.settleCardThumbnails()",
+    20_000,
+  );
   const interactionProbe = interactiveMode
     ? await evalIn(
         win,
@@ -1318,6 +1323,7 @@ async function measure(ctx, win) {
     cpuPercent: browsing.cpuPercent,
     ...(browsing.detail ?? {}),
     scrollSettle,
+    thumbnailDecodeSettle,
     paginationWarmup: browsingWarmup,
     geometry: browsingGeometry,
   };

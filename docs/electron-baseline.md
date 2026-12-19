@@ -269,7 +269,7 @@ pnpm --filter @pond/desktop bench:libraries -- \
   --json="$PWD/docs/baselines/electron-linux-x64-2026-12-18-realistic-parkfix-trusted-run1.json"
 ```
 
-The default input mode remains the legacy trusted-input baseline. For an input-controlled comparison, run the same command with `--input=untrusted`. Both modes execute the shared `apps/desktop/scripts/bench-input.js` implementation. Electron result JSON records the input implementation, first-card observation, input dose/trust split, scroll geometry/movement, frame-interval statistics, thumbnail completeness, previews, and input-validity warnings. In realistic mode, untrusted input also reports active-burst frame timing.
+The default input mode remains the legacy trusted-input baseline. For an input-controlled comparison, run the same command with `--input=untrusted`. Both modes execute the shared `apps/desktop/scripts/bench-input.js` implementation. Electron result JSON records the input implementation, first-card observation, input dose/trust split, scroll geometry/movement, frame-interval statistics, hard-cutoff thumbnail completeness, post-input decode-settled visible primary-media quality, previews, and input-validity warnings. In realistic mode, untrusted input also reports active-burst frame timing.
 
 For the interactive slice, add `--interactive` to a trusted realistic browsing run:
 
@@ -311,6 +311,10 @@ After the warm-up and input-start hardening, a warning-free 5,000-Save Linux XTe
 
 A separate 5,000-Save XTest run with contamination validation was also warning-free. It materialized 5,000/5,000 results, preserved the exact signed wheel dose while Chromium coalesced 276 posts into 267 renderer wheel events, matched all 13 latency inputs, observed exactly seven trusted keydown/keyup pairs in the expected order, and observed no unexpected mouse button input. Enter reached the grid collection while details were closed; navigation and Escape keydowns reached the details surface while open; focus returned to the collection by each closing keyup. [Raw validation output](baselines/electron-linux-x64-2026-12-19-input-focus-xtest-5000.json)
 
+Thumbnail quality telemetry has two time bounds. `thumbnails` is the immediate hard-cutoff report. `thumbnailDecodeSettle` starts after scrolling settles, waits for geometrically visible primary card media to stop changing with no decode-pending images, and then explicitly verifies `HTMLImageElement.decode()` for those images. It reports visible missing-media, incomplete, zero-natural-width, decode-pending, paint-hidden, and undersampled counts. Its `displayScale` is rendered device pixels per source image pixel, so values over 1.02 count as undersampled; lower values indicate source-pixel headroom. Missing settle telemetry or zero geometrically visible-card coverage invalidates the run; nonzero decode-pending or undersampled counts remain measured quality outcomes rather than automatic harness-validity failures. This is decode-readiness and resolution/undersampling telemetry for geometrically visible primary card media under the benchmark's default balanced thumbnail-quality preference, not perceptual image-content comparison or compositor-verified visibility. The probe intentionally runs after the timed browsing window, so settle verification does not inflate browsing CPU or memory.
+
+A 5,000-Save XTest interactive run with decode-settled thumbnail measurement was warning-free. It materialized 5,000/5,000 results, preserved the exact signed wheel dose, and matched all 13 latency inputs. Visible primary card media reached passive stability in 543.4 ms, including the intentional 500 ms no-change window, and explicit decode verification covered 40/40 visible images in 3.8 ms. The final geometrically visible set contained 40 cards/images with zero missing media, incomplete or zero-natural-width images, decode-pending images, visible paint-hidden cards, or undersampled images. Display scale was 0.511 minimum/mean/maximum at devicePixelRatio 1, or roughly 2× source-pixel headroom. [Raw validation output](baselines/electron-linux-x64-2026-12-19-thumbnail-settle-xtest-5000.json)
+
 For the macOS isolated-display measurement, run from `apps/desktop` after building and use the direct Agent Screen backend:
 
 ```bash
@@ -334,7 +338,6 @@ Before production renderer optimization can be called evidence-backed, this base
 - controlled macOS CPU/power attribution under defined system load, building on the cold/warm repeatability probe;
 - externally driven OS-level interactive input for the macOS Agent Screen comparison; the interactive slice is currently validated with trusted Electron `webContents.sendInputEvent` input and Linux XTest input, but not with macOS Agent Screen keyboard/mouse input;
 - display-verified present/input-to-photon latency; the current Linux latency report is a renderer mutation plus nested-rAF proxy, not hardware present timing;
-- image-decode-settled thumbnail completeness after externally driven scrolling;
 - query/filter/search latency at the required sizes;
 - cold and warm start to first usable card, including cold pagination/hydration rather than only the pre-warmed browsing grid;
 - thumbnail cache cold/warm behavior;

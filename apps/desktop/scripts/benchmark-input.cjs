@@ -959,6 +959,14 @@ function browsingInputWarnings(detail = {}, options = {}) {
   if ((detail.thumbnails?.cards ?? 0) === 0) {
     warnings.push("thumbnail telemetry observed no rendered Library cards");
   }
+  const decodeSettledVisible = detail.thumbnailDecodeSettle?.end?.visible;
+  if (!decodeSettledVisible) {
+    warnings.push("decode-settled thumbnail telemetry is missing");
+  } else if ((decodeSettledVisible.cards ?? 0) === 0) {
+    warnings.push(
+      "decode-settled thumbnail telemetry observed no geometrically visible Library cards",
+    );
+  }
   warnings.push(
     ...measuredInputContaminationWarnings(detail, Boolean(options.interactive)),
   );

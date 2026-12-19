@@ -479,8 +479,148 @@
     };
   }
 
-  function thumbnailReport() {
+  function emptyThumbnailImageCounts() {
+    return {
+      images: 0,
+      cardsWithoutImages: 0,
+      incomplete: 0,
+      naturalWidthZero: 0,
+      decodePending: 0,
+      undersampled: 0,
+      blankOrIncomplete: 0,
+    };
+  }
+
+  function rectsIntersect(left, right) {
+    return (
+      left.bottom > right.top &&
+      left.top < right.bottom &&
+      left.right > right.left &&
+      left.left < right.right
+    );
+  }
+
+  function thumbnailViewport(scroller) {
+    if (scroller?.getBoundingClientRect)
+      return scroller.getBoundingClientRect();
+    return {
+      top: 0,
+      left: 0,
+      right: window.innerWidth,
+      bottom: window.innerHeight,
+    };
+  }
+
+  function cardMediaImages(card) {
+    return [...card.querySelectorAll("img[data-loaded]")];
+  }
+
+  function imageRequestedWidth(image) {
+    try {
+      const url = new URL(
+        image.currentSrc || image.src,
+        window.location?.href ?? "http://localhost/",
+      );
+      const width = Number(
+        url.searchParams.get("tw") ??
+          url.searchParams.get("w") ??
+          url.searchParams.get("preview"),
+      );
+      return Number.isFinite(width) && width > 0 ? width : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function imageDisplayScale(image) {
+    const naturalWidth = image.naturalWidth;
+    const naturalHeight = image.naturalHeight;
+    const bounds = image.getBoundingClientRect();
+    if (
+      !(naturalWidth > 0) ||
+      !(naturalHeight > 0) ||
+      !(bounds.width > 0) ||
+      !(bounds.height > 0)
+    ) {
+      return null;
+    }
+    const widthScale = bounds.width / naturalWidth;
+    const heightScale = bounds.height / naturalHeight;
+    const objectFit = window.getComputedStyle(image).objectFit || "fill";
+    const scale =
+      objectFit === "contain"
+        ? Math.min(widthScale, heightScale)
+        : Math.max(widthScale, heightScale);
+    return scale * (window.devicePixelRatio || 1);
+  }
+
+  function roundRatio(value) {
+    return Number.isFinite(value) ? Math.round(value * 1000) / 1000 : null;
+  }
+
+  function thumbnailImageDetail(image, card, visible) {
+    const bounds = image.getBoundingClientRect();
+    const dataLoaded = image.getAttribute("data-loaded");
+    const complete = image.complete;
+    const zeroWidth = image.naturalWidth === 0;
+    const displayScale = imageDisplayScale(image);
+    const decoded =
+      dataLoaded === null ? complete && !zeroWidth : dataLoaded === "true";
+    const decodePending =
+      !complete || (dataLoaded === "false" && image.naturalWidth > 0);
+    const undersampled =
+      decoded && Number.isFinite(displayScale) && displayScale > 1.02;
+    const position = Number(
+      card.querySelector("[aria-posinset]")?.getAttribute("aria-posinset"),
+    );
+    return {
+      saveId: card.dataset.saveId ?? null,
+      resultPosition: Number.isFinite(position) ? position : null,
+      visible,
+      complete,
+      naturalWidth: image.naturalWidth,
+      naturalHeight: image.naturalHeight,
+      dataLoaded,
+      decoded,
+      decodePending,
+      requestedWidth: imageRequestedWidth(image),
+      cssWidth: roundRatio(bounds.width),
+      cssHeight: roundRatio(bounds.height),
+      displayScale: roundRatio(displayScale),
+      undersampled,
+    };
+  }
+
+  function addThumbnailDefect(defects, detail, reasons) {
+    if (reasons.length === 0 || defects.length >= 20) return;
+    defects.push({
+      saveId: detail.saveId,
+      resultPosition: detail.resultPosition,
+      visible: detail.visible,
+      reasons,
+      naturalWidth: detail.naturalWidth,
+      requestedWidth: detail.requestedWidth,
+      cssWidth: detail.cssWidth,
+      cssHeight: detail.cssHeight,
+      displayScale: detail.displayScale,
+      dataLoaded: detail.dataLoaded,
+    });
+  }
+
+  function addThumbnailImageCounts(target, detail) {
+    target.images += 1;
+    if (!detail.complete) target.incomplete += 1;
+    if (detail.naturalWidth === 0) target.naturalWidthZero += 1;
+    if (detail.decodePending) target.decodePending += 1;
+    if (detail.undersampled) target.undersampled += 1;
+    if (!detail.complete || detail.naturalWidth === 0) {
+      target.blankOrIncomplete += 1;
+    }
+  }
+
+  function thumbnailReport(options = {}) {
     const cards = [...document.querySelectorAll("[data-library-card]")];
+    const viewport = thumbnailViewport(options.scroller ?? findGridScroller());
     const report = {
       cards: cards.length,
       images: 0,
@@ -488,8 +628,29 @@
       incomplete: 0,
       naturalWidthZero: 0,
       blankOrIncomplete: 0,
+      media: emptyThumbnailImageCounts(),
+      visible: {
+        ...emptyThumbnailImageCounts(),
+        cards: 0,
+        paintHiddenCards: 0,
+        minDisplayScale: null,
+        meanDisplayScale: null,
+        maxDisplayScale: null,
+      },
+      devicePixelRatio: window.devicePixelRatio || 1,
+      defects: [],
     };
+    const visibleScales = [];
     for (const card of cards) {
+      const cardVisible = rectsIntersect(
+        card.getBoundingClientRect(),
+        viewport,
+      );
+      const paintHidden = card.hasAttribute("data-paint-hidden");
+      if (cardVisible) {
+        report.visible.cards += 1;
+        if (paintHidden) report.visible.paintHiddenCards += 1;
+      }
       const images = [...card.querySelectorAll("img")];
       if (images.length === 0) report.cardsWithoutImages += 1;
       for (const image of images) {
@@ -500,8 +661,168 @@
         if (zeroWidth) report.naturalWidthZero += 1;
         if (incomplete || zeroWidth) report.blankOrIncomplete += 1;
       }
+
+      const mediaImages = cardMediaImages(card);
+      if (mediaImages.length === 0) {
+        report.media.cardsWithoutImages += 1;
+        if (cardVisible) report.visible.cardsWithoutImages += 1;
+        if (cardVisible) {
+          addThumbnailDefect(
+            report.defects,
+            {
+              saveId: card.dataset.saveId ?? null,
+              resultPosition: null,
+              visible: cardVisible,
+              naturalWidth: null,
+              requestedWidth: null,
+              cssWidth: null,
+              cssHeight: null,
+              displayScale: null,
+              dataLoaded: null,
+            },
+            ["missing-media-image"],
+          );
+        }
+      }
+      for (const image of mediaImages) {
+        const detail = thumbnailImageDetail(image, card, cardVisible);
+        addThumbnailImageCounts(report.media, detail);
+        if (cardVisible) {
+          addThumbnailImageCounts(report.visible, detail);
+          if (Number.isFinite(detail.displayScale)) {
+            visibleScales.push(detail.displayScale);
+          }
+          const reasons = [];
+          if (!detail.complete) reasons.push("incomplete");
+          if (detail.naturalWidth === 0) reasons.push("natural-width-zero");
+          if (detail.decodePending) reasons.push("decode-pending");
+          if (detail.undersampled) reasons.push("undersampled");
+          if (paintHidden) reasons.push("paint-hidden-visible");
+          addThumbnailDefect(report.defects, detail, reasons);
+        }
+      }
+    }
+    if (visibleScales.length > 0) {
+      report.visible.minDisplayScale = Math.min(...visibleScales);
+      report.visible.meanDisplayScale = roundRatio(
+        visibleScales.reduce((sum, value) => sum + value, 0) /
+          visibleScales.length,
+      );
+      report.visible.maxDisplayScale = Math.max(...visibleScales);
     }
     return report;
+  }
+
+  function visibleMediaImageEntries(scroller) {
+    const viewport = thumbnailViewport(scroller);
+    const entries = [];
+    for (const card of document.querySelectorAll("[data-library-card]")) {
+      if (!rectsIntersect(card.getBoundingClientRect(), viewport)) continue;
+      for (const image of cardMediaImages(card)) entries.push({ card, image });
+    }
+    return entries;
+  }
+
+  function visibleMediaSignature(scroller) {
+    return visibleMediaImageEntries(scroller)
+      .map(({ card, image }) =>
+        [
+          card.dataset.saveId ?? "",
+          image.currentSrc || image.src,
+          image.complete ? "complete" : "loading",
+          image.naturalWidth,
+          image.getAttribute("data-loaded") ?? "untracked",
+        ].join(":"),
+      )
+      .join("|");
+  }
+
+  async function decodeThumbnailForMeasurement({ card, image }) {
+    try {
+      await image.decode();
+      return { ok: true, saveId: card.dataset.saveId ?? null };
+    } catch (error) {
+      return {
+        ok: false,
+        saveId: card.dataset.saveId ?? null,
+        error: error?.message ?? String(error),
+      };
+    }
+  }
+
+  async function decodeThumbnailsForMeasurement(entries, timeoutMs) {
+    const started = performance.now();
+    const decodeOne = decodeThumbnailForMeasurement;
+    const outcome = await Promise.race([
+      Promise.all(entries.map(decodeOne)).then((results) => ({
+        timedOut: false,
+        results,
+      })),
+      sleep(timeoutMs).then(() => ({ timedOut: true, results: null })),
+    ]);
+    const results = outcome.results ?? [];
+    const failures = results.filter((result) => !result.ok);
+    return {
+      attempted: entries.length,
+      succeeded:
+        outcome.results === null ? null : results.length - failures.length,
+      failed: outcome.results === null ? null : failures.length,
+      timedOut: outcome.timedOut,
+      elapsedMs: roundMs(performance.now() - started),
+      errors: failures.slice(0, 5),
+    };
+  }
+
+  async function settleCardThumbnails(options = {}) {
+    const scroller = options.scroller ?? findGridScroller();
+    const stableMs = options.stableMs ?? 500;
+    const timeoutMs = options.timeoutMs ?? 10_000;
+    const sampleMs = options.sampleMs ?? 50;
+    const decodeTimeoutMs = options.decodeTimeoutMs ?? 5000;
+    const started = performance.now();
+    const start = thumbnailReport({ scroller });
+    let lastSignature = null;
+    let stableSince = started;
+    let samples = 0;
+    let passiveSettled = false;
+    while (performance.now() - started < timeoutMs) {
+      const latest = thumbnailReport({ scroller });
+      samples += 1;
+      const signature = visibleMediaSignature(scroller);
+      const now = performance.now();
+      if (signature !== lastSignature) {
+        lastSignature = signature;
+        stableSince = now;
+      } else if (
+        latest.visible.decodePending === 0 &&
+        now - stableSince >= stableMs
+      ) {
+        passiveSettled = true;
+        break;
+      }
+      await sleep(sampleMs);
+    }
+    const entries = visibleMediaImageEntries(scroller);
+    const decode = await decodeThumbnailsForMeasurement(
+      entries,
+      decodeTimeoutMs,
+    );
+    await Promise.race([animationFrames(2), sleep(100)]);
+    const end = thumbnailReport({ scroller });
+    return {
+      measurement:
+        "post-cutoff geometrically visible primary card media; passive DOM decode stability followed by explicit HTMLImageElement.decode verification outside the timed browsing CPU/memory window; displayScale is rendered device pixels per source image pixel and values over 1.02 count as undersampled",
+      settled: end.visible.decodePending === 0 && !decode.timedOut,
+      passiveSettled,
+      passiveTimedOut: !passiveSettled,
+      timedOut: !passiveSettled || decode.timedOut,
+      elapsedMs: roundMs(performance.now() - started),
+      stableMs,
+      samples,
+      start,
+      end,
+      decode,
+    };
   }
 
   function gridGeometryReport(scroller) {
@@ -1349,6 +1670,7 @@
       startFrameStats,
       startInteractionProbe,
       thumbnailReport,
+      settleCardThumbnails,
       settleGridGeometry,
       settleGridScroll,
       warmGridPagination,

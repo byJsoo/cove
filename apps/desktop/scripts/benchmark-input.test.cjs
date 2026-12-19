@@ -171,6 +171,17 @@ void test("inputMetadata discloses the input implementation", () => {
   );
 });
 
+function validThumbnailDecodeSettle() {
+  return {
+    end: {
+      visible: {
+        cards: 1,
+        images: 1,
+      },
+    },
+  };
+}
+
 function browsingDetail({ trustedWheel = 0, untrustedWheel = 188 } = {}) {
   return {
     steps: 188,
@@ -186,6 +197,7 @@ function browsingDetail({ trustedWheel = 0, untrustedWheel = 188 } = {}) {
     },
     frameStats: { count: 20 },
     thumbnails: { cards: 10 },
+    thumbnailDecodeSettle: validThumbnailDecodeSettle(),
   };
 }
 
@@ -397,6 +409,7 @@ void test("browsingInputWarnings reports broken dose, trust, frame, scroll, and 
     /fewer than two frame intervals/,
     /no commanded scroll movement/,
     /no rendered Library cards/,
+    /decode-settled thumbnail telemetry is missing/,
   ]) {
     assert.ok(
       warnings.some((warning) => pattern.test(warning)),
@@ -457,6 +470,7 @@ function interactiveDetail() {
     },
     frameStats: { count: 20 },
     thumbnails: { cards: 10 },
+    thumbnailDecodeSettle: validThumbnailDecodeSettle(),
     interactivePrelude: {
       selectionClicks: 2,
       keyboardNavigationEvents: 2,
@@ -800,6 +814,19 @@ void test("browsingInputWarnings requires pagination loaded-result proof", () =>
   );
 });
 
+void test("browsingInputWarnings reports empty decode-settled visible coverage", () => {
+  const detail = browsingDetail();
+  detail.thumbnailDecodeSettle.end.visible.cards = 0;
+  assert.ok(
+    browsingInputWarnings(detail, {
+      windowMs: 3000,
+      expectedTrusted: false,
+    }).some((warning) =>
+      /no geometrically visible Library cards/.test(warning),
+    ),
+  );
+});
+
 void test("browsingInputWarnings reports unstable geometry and commanded-position drift", () => {
   const detail = {
     ...browsingDetail(),
@@ -826,6 +853,225 @@ void test("browsingInputWarnings reports unstable geometry and commanded-positio
   }
 });
 
+function fakeBenchRect({ top = 0, left = 0, width = 100, height = 100 } = {}) {
+  return {
+    top,
+    left,
+    width,
+    height,
+    right: left + width,
+    bottom: top + height,
+  };
+}
+
+function fakeBenchImage({
+  complete = true,
+  naturalWidth = 256,
+  naturalHeight = 256,
+  width = 128,
+  height = 128,
+  dataLoaded = "true",
+  requestedWidth = 256,
+  decode,
+} = {}) {
+  const src = `pond://save-1/file.png?tw=${requestedWidth}&tv=1`;
+  return {
+    complete,
+    naturalWidth,
+    naturalHeight,
+    src,
+    currentSrc: src,
+    decode,
+    getAttribute(name) {
+      return name === "data-loaded" ? dataLoaded : null;
+    },
+    getBoundingClientRect() {
+      return fakeBenchRect({ width, height });
+    },
+  };
+}
+
+function fakeBenchCard({
+  id,
+  top = 0,
+  height = 200,
+  images = [],
+  paintHidden = false,
+  position = 1,
+}) {
+  const attributes = {
+    "data-library-card": "",
+    "data-save-id": id,
+  };
+  if (paintHidden) attributes["data-paint-hidden"] = "";
+  const option = {
+    getAttribute(name) {
+      if (name === "aria-posinset") return String(position);
+      return null;
+    },
+  };
+  return {
+    dataset: { saveId: id },
+    hasAttribute(name) {
+      return Object.hasOwn(attributes, name);
+    },
+    getAttribute(name) {
+      return attributes[name] ?? null;
+    },
+    querySelector(selector) {
+      return selector === "[aria-posinset]" ? option : null;
+    },
+    querySelectorAll(selector) {
+      if (selector === "img") return images;
+      if (selector === "img[data-loaded]") {
+        return images.filter(
+          (image) => image.getAttribute("data-loaded") !== null,
+        );
+      }
+      return [];
+    },
+    getBoundingClientRect() {
+      return fakeBenchRect({ top, height, width: 180 });
+    },
+  };
+}
+
+function fakeThumbnailDom(cards) {
+  const scroller = {
+    getBoundingClientRect() {
+      return fakeBenchRect({ width: 1000, height: 1000 });
+    },
+  };
+  const document = {
+    querySelectorAll(selector) {
+      return selector === "[data-library-card]" ? cards : [];
+    },
+  };
+  const window = {
+    innerWidth: 1000,
+    innerHeight: 1000,
+    devicePixelRatio: 2,
+    location: { href: "http://localhost/" },
+    getComputedStyle() {
+      return { objectFit: "contain", overflowY: "auto" };
+    },
+  };
+  return { document, window, scroller };
+}
+
+function evaluateBenchInput(document, window) {
+  const script = new vm.Script(benchInputSource(), {
+    filename: "bench-input.js",
+  });
+  const context = vm.createContext({
+    document,
+    window,
+    performance,
+    setTimeout,
+    clearTimeout,
+    URL,
+    requestAnimationFrame(callback) {
+      return setTimeout(() => callback(performance.now()), 0);
+    },
+  });
+  script.runInContext(context);
+  return context.window.__pondBenchInput;
+}
+
+void test("thumbnailReport separates visible primary-media quality from mounted images", () => {
+  const visibleImage = fakeBenchImage({
+    naturalWidth: 256,
+    naturalHeight: 256,
+    width: 256,
+    height: 256,
+  });
+  const offscreenImage = fakeBenchImage({
+    complete: false,
+    naturalWidth: 0,
+    naturalHeight: 0,
+    dataLoaded: "false",
+  });
+  const cards = [
+    fakeBenchCard({ id: "visible", images: [visibleImage], paintHidden: true }),
+    fakeBenchCard({ id: "offscreen", top: 1200, images: [offscreenImage] }),
+  ];
+  const { document, window, scroller } = fakeThumbnailDom(cards);
+  const api = evaluateBenchInput(document, window);
+  const report = api.thumbnailReport({ scroller });
+
+  assert.equal(report.cards, 2);
+  assert.equal(report.images, 2);
+  assert.equal(report.incomplete, 1);
+  assert.equal(report.media.images, 2);
+  assert.equal(report.media.decodePending, 1);
+  assert.equal(report.media.undersampled, 1);
+  assert.equal(report.visible.cards, 1);
+  assert.equal(report.visible.paintHiddenCards, 1);
+  assert.equal(report.visible.images, 1);
+  assert.equal(report.visible.decodePending, 0);
+  assert.equal(report.visible.undersampled, 1);
+  assert.equal(report.visible.minDisplayScale, 2);
+  assert.equal(report.visible.meanDisplayScale, 2);
+  assert.deepEqual(Array.from(report.defects[0].reasons), [
+    "undersampled",
+    "paint-hidden-visible",
+  ]);
+});
+
+void test("settleCardThumbnails waits for stable visible media and verifies decode", async () => {
+  let decodeCalls = 0;
+  const image = fakeBenchImage({
+    decode() {
+      decodeCalls += 1;
+      return Promise.resolve();
+    },
+  });
+  const cards = [fakeBenchCard({ id: "visible", images: [image] })];
+  const { document, window, scroller } = fakeThumbnailDom(cards);
+  const api = evaluateBenchInput(document, window);
+  const result = await api.settleCardThumbnails({
+    scroller,
+    stableMs: 1,
+    timeoutMs: 100,
+    sampleMs: 1,
+    decodeTimeoutMs: 20,
+  });
+
+  assert.equal(result.passiveSettled, true);
+  assert.equal(result.settled, true);
+  assert.equal(result.decode.attempted, 1);
+  assert.equal(result.decode.failed, 0);
+  assert.equal(decodeCalls, 1);
+  assert.equal(result.end.visible.cards, 1);
+  assert.equal(result.end.visible.decodePending, 0);
+});
+
+void test("settleCardThumbnails reports persistent decode-pending media", async () => {
+  const image = fakeBenchImage({
+    dataLoaded: "false",
+    decode() {
+      return Promise.resolve();
+    },
+  });
+  const cards = [fakeBenchCard({ id: "visible", images: [image] })];
+  const { document, window, scroller } = fakeThumbnailDom(cards);
+  const api = evaluateBenchInput(document, window);
+  const result = await api.settleCardThumbnails({
+    scroller,
+    stableMs: 1,
+    timeoutMs: 25,
+    sampleMs: 1,
+    decodeTimeoutMs: 20,
+  });
+
+  assert.equal(result.passiveSettled, false);
+  assert.equal(result.passiveTimedOut, true);
+  assert.equal(result.timedOut, true);
+  assert.equal(result.settled, false);
+  assert.equal(result.decode.failed, 0);
+  assert.equal(result.end.visible.decodePending, 1);
+});
+
 void test("the shared renderer input script parses and exposes its marker API", () => {
   const source = benchInputSource();
   const script = new vm.Script(source, { filename: "bench-input.js" });
@@ -849,6 +1095,7 @@ void test("the shared renderer input script parses and exposes its marker API", 
     "startFrameStats",
     "startInteractionProbe",
     "thumbnailReport",
+    "settleCardThumbnails",
     "settleGridGeometry",
     "warmGridPagination",
     "findGridScroller",

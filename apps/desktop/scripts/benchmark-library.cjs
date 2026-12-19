@@ -610,10 +610,18 @@ function directInputHelper() {
   return executable;
 }
 
-function agentInputPoint(metadata) {
+function agentLocalInputPoint() {
   return {
-    x: (metadata?.x ?? 0) + Number(process.env.POND_BENCH_AGENT_INPUT_X ?? 500),
-    y: (metadata?.y ?? 0) + Number(process.env.POND_BENCH_AGENT_INPUT_Y ?? 500),
+    x: Number(process.env.POND_BENCH_AGENT_INPUT_X ?? 500),
+    y: Number(process.env.POND_BENCH_AGENT_INPUT_Y ?? 500),
+  };
+}
+
+function agentDirectInputPoint(metadata) {
+  const local = agentLocalInputPoint();
+  return {
+    x: (metadata?.x ?? 0) + local.x,
+    y: (metadata?.y ?? 0) + local.y,
   };
 }
 
@@ -624,7 +632,9 @@ async function runAgentScreenInput() {
   );
   const direct = process.env.POND_BENCH_AGENT_INPUT_BACKEND === "direct";
   const metadata = await agentWindowMetadata();
-  const inputAt = agentInputPoint(metadata);
+  const inputAt = direct
+    ? agentDirectInputPoint(metadata)
+    : agentLocalInputPoint();
   const helper = direct ? directInputHelper() : null;
   const script = direct
     ? null
@@ -669,11 +679,11 @@ async function runAgentScreenInput() {
   return JSON.parse(readFileSync(inputOutput, "utf8"));
 }
 
-async function wakeAgentScreenWindow(win, metadata) {
+async function wakeAgentScreenWindow(win) {
   const control = new AgentScreenControl(process.env.POND_BENCH_AGENT_SOCKET);
   await control.connect();
   const scale = Number(process.env.POND_BENCH_AGENT_SCALE ?? 1);
-  const logicalAt = agentInputPoint(metadata);
+  const logicalAt = agentLocalInputPoint();
   const at = {
     x: logicalAt.x * scale,
     y: logicalAt.y * scale,
@@ -715,7 +725,7 @@ async function browseAgentScreen(win) {
     browse.pauseMs,
     browse.eventIntervalMs,
   );
-  const controlWake = await wakeAgentScreenWindow(win, await windowMetadata);
+  const controlWake = await wakeAgentScreenWindow(win);
   const browsing = evalIn(
     win,
     `window.__pondBenchInput.browseGridExternal(${WINDOW_MS}, { steps: ${expectedSteps}, graceMs: 5000, pattern: ${JSON.stringify(browsePattern)}, burstMs: ${browse.burstMs}, pauseMs: ${browse.pauseMs} })`,

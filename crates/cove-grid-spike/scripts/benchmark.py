@@ -810,13 +810,13 @@ class AgentScreenInput(InputDriver):
 
     PATTERN = "realistic-agent-screen"
 
-    def __init__(self, control: AgentScreenControl, window: dict, scroll_sign: int = 1):
+    def __init__(self, control: AgentScreenControl, scroll_sign: int = 1):
         self.control = control
-        self.window = window
         self.scroll_sign = scroll_sign
         self.scroll_mode = "agent-screen-line"
         self.scroll_wheel_count = MAC_WHEEL_LINES_PER_STEP
-        self.x, self.y = agent_window_point(window, INPUT_X, INPUT_Y, control.scale)
+        self.x = INPUT_X * control.scale
+        self.y = INPUT_Y * control.scale
         self.last_left_click_mono = None
         self.pending_scrolls = []
 
@@ -833,7 +833,8 @@ class AgentScreenInput(InputDriver):
         return latencies
 
     def move(self, x: int, y: int) -> None:
-        self.x, self.y = agent_window_point(self.window, x, y, self.control.scale)
+        self.x = x * self.control.scale
+        self.y = y * self.control.scale
         self.control.call(
             "move",
             {
@@ -1878,9 +1879,7 @@ def run_once(args, run_index: int) -> dict:
                     args.mac_scroll_sign,
                 )
             else:
-                input_driver = AgentScreenInput(
-                    args.agent_screen_control, window, args.mac_scroll_sign
-                )
+                input_driver = AgentScreenInput(args.agent_screen_control, args.mac_scroll_sign)
         elif sys.platform == "darwin":
             input_driver = MacInput(
                 args.mac_scroll_sign,

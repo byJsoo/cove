@@ -5,16 +5,21 @@ from __future__ import annotations
 
 import argparse
 import ctypes
+import hashlib
 import json
 import multiprocessing
 import os
 import platform as platform_module
 import sys
 import queue as queue_module
+import shutil
+import signal
+import socket
 import statistics
 import subprocess
 import threading
 import time
+import uuid
 from pathlib import Path
 
 WINDOW_WIDTH = 1440
@@ -456,9 +461,9 @@ class MacInput(InputDriver):
         if button == 1:
             self._left_click()
         elif button == 4:
-            self._scroll(-MAC_WHEEL_LINES_PER_STEP * self.scroll_sign)
-        elif button == 5:
             self._scroll(MAC_WHEEL_LINES_PER_STEP * self.scroll_sign)
+        elif button == 5:
+            self._scroll(-MAC_WHEEL_LINES_PER_STEP * self.scroll_sign)
         else:
             raise RuntimeError(f"unsupported macOS synthetic button {button}")
 
@@ -468,6 +473,415 @@ class MacInput(InputDriver):
             event = self.coregraphics.CGEventCreateKeyboardEvent(None, keycode, pressed)
             self._post(event)
 
+
+
+class AgentScreenError(RuntimeError):
+    pass
+
+
+class AgentScreenControl:
+    """Minimal newline-JSON client for the local Agent Screen control socket."""
+
+    def __init__(self, title: str, width: int, height: int):
+        self.socket = None
+        self.reader = None
+        self.next_id = 1
+        self.display_id = None
+        self.scale = 1.0
+        self.width = width
+        self.height = height
+        self.preview_url = None
+        self.session_key = f"cove-grid-benchmark:{os.getpid()}:{uuid.uuid4().hex[:12]}"
+        self._connect()
+        reply = self.call(
+            "createDisplay",
+            {
+                "sessionKey": self.session_key,
+                "client": "Devin",
+                "title": title,
+                "width": width,
+                "height": height,
+                "new": False,
+            },
+        )
+        display_id = reply.get("displayId")
+        if not isinstance(display_id, int):
+            raise AgentScreenError(f"Agent Screen did not create a display: {reply}")
+        self.display_id = display_id
+        self.scale = float(reply.get("scale") or 1.0)
+        self.width = int(reply.get("width") or width)
+        self.height = int(reply.get("height") or height)
+        self.preview_url = reply.get("preview_url") or reply.get("previewUrl")
+
+    def _connect(self) -> None:
+        socket_path = (
+            Path.home()
+            / "Library"
+            / "Application Support"
+            / "Agent Screen"
+            / "control.sock"
+        )
+        first_error = None
+        for attempt in range(40):
+            try:
+                control_socket = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                control_socket.settimeout(10.0)
+                control_socket.connect(str(socket_path))
+                self.socket = control_socket
+                self.reader = control_socket.makefile("rb")
+                break
+            except OSError as error:
+                first_error = error
+                try:
+                    control_socket.close()
+                except (UnboundLocalError, OSError):
+                    pass
+                if attempt == 0:
+                    started = subprocess.run(
+                        ["open", "-a", "Agent Screen"],
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.PIPE,
+                        text=True,
+                    )
+                    if started.returncode != 0:
+                        raise AgentScreenError(
+                            "Agent Screen is not running and could not be opened: "
+                            + (started.stderr.strip() or str(error))
+                        ) from error
+                time.sleep(0.25)
+        if self.socket is None or self.reader is None:
+            raise AgentScreenError(f"could not connect to Agent Screen control socket: {first_error}")
+
+        hello = {
+            "id": 0,
+            "method": "pipe",
+            "params": {
+                "version": 2,
+                "pid": os.getpid(),
+                "connection": f"{os.getpid()}-{uuid.uuid4().hex}",
+                "cwd": os.getcwd(),
+                "env": {},
+                "parentPid": os.getppid(),
+                "resumed": False,
+            },
+        }
+        self._write(hello)
+        reply = self._read()
+        if reply.get("error"):
+            error = reply["error"]
+            raise AgentScreenError(
+                f"Agent Screen control handshake failed: {error.get('code')}: {error.get('message')}"
+            )
+
+    def _write(self, payload: dict) -> None:
+        assert self.socket is not None
+        self.socket.sendall(json.dumps(payload, separators=(",", ":")).encode() + b"\n")
+
+    def _read(self) -> dict:
+        assert self.reader is not None
+        line = self.reader.readline()
+        if not line:
+            raise AgentScreenError("Agent Screen control connection closed")
+        return json.loads(line)
+
+    def call(self, method: str, params: dict, timeout: float = 10.0) -> dict:
+        assert self.socket is not None
+        request_id = self.next_id
+        self.next_id += 1
+        old_timeout = self.socket.gettimeout()
+        self.socket.settimeout(timeout)
+        try:
+            self._write({"id": request_id, "method": method, "params": params})
+            while True:
+                reply = self._read()
+                if reply.get("id") != request_id:
+                    continue
+                if reply.get("error"):
+                    error = reply["error"]
+                    raise AgentScreenError(
+                        f"Agent Screen {method} failed: {error.get('code')}: {error.get('message')}"
+                    )
+                result = reply.get("result")
+                return result if isinstance(result, dict) else {}
+        finally:
+            self.socket.settimeout(old_timeout)
+
+    def launch_app(self, app_path: Path, arguments: list[str], environment: dict[str, str]) -> dict:
+        assert self.display_id is not None
+        return self.call(
+            "launchApp",
+            {
+                "displayId": self.display_id,
+                "app": str(app_path),
+                "arguments": arguments,
+                "environment": environment,
+            },
+            timeout=20.0,
+        )
+
+    def list_windows(self) -> list[dict]:
+        assert self.display_id is not None
+        reply = self.call("listWindows", {"displayId": self.display_id, "strays": False})
+        return reply.get("windows", []) if isinstance(reply.get("windows"), list) else []
+
+    def place_window(
+        self,
+        window_id: int,
+        x: float,
+        y: float,
+        width: float,
+        height: float,
+    ) -> dict:
+        assert self.display_id is not None
+        return self.call(
+            "placeWindow",
+            {
+                "displayId": self.display_id,
+                "windowId": window_id,
+                "x": x,
+                "y": y,
+                "width": width,
+                "height": height,
+                "timeoutSeconds": 5.0,
+            },
+            timeout=8.0,
+        )
+
+    def close(self) -> None:
+        try:
+            if self.display_id is not None:
+                self.call("endDisplay", {"displayId": self.display_id}, timeout=5.0)
+        except Exception:
+            pass
+        self.display_id = None
+        try:
+            if self.reader is not None:
+                self.reader.close()
+        finally:
+            self.reader = None
+            if self.socket is not None:
+                self.socket.close()
+                self.socket = None
+
+
+class AgentScreenInput(InputDriver):
+    """Precisely scheduled input delivered through Agent Screen's isolated display."""
+
+    PATTERN = "realistic-agent-screen"
+
+    def __init__(self, control: AgentScreenControl, scroll_sign: int = 1):
+        self.control = control
+        self.scroll_sign = scroll_sign
+        self.scroll_mode = "agent-screen-line"
+        self.scroll_wheel_count = MAC_WHEEL_LINES_PER_STEP
+        self.x = INPUT_X * control.scale
+        self.y = INPUT_Y * control.scale
+        self.last_left_click_mono = None
+
+    def close(self) -> None:
+        pass
+
+    def move(self, x: int, y: int) -> None:
+        self.x = x * self.control.scale
+        self.y = y * self.control.scale
+        self.control.call(
+            "move",
+            {
+                "displayId": self.control.display_id,
+                "x": self.x,
+                "y": self.y,
+                "modifiers": [],
+            },
+            timeout=3.0,
+        )
+
+    def _left_click(self) -> None:
+        now = time.monotonic()
+        click_state = (
+            2
+            if self.last_left_click_mono is not None and now - self.last_left_click_mono <= 0.5
+            else 1
+        )
+        self.last_left_click_mono = now
+        self.control.call(
+            "click",
+            {
+                "displayId": self.control.display_id,
+                "x": self.x,
+                "y": self.y,
+                "button": "left",
+                "count": click_state,
+                "modifiers": [],
+                "realInput": False,
+            },
+            timeout=3.0,
+        )
+
+    def wheel_click(self, button: int) -> None:
+        if button == 1:
+            self._left_click()
+            return
+        if button not in (4, 5):
+            raise RuntimeError(f"unsupported Agent Screen synthetic button {button}")
+        direction = 1 if button == 5 else -1
+        delta_y = -direction * MAC_WHEEL_LINES_PER_STEP * self.scroll_sign
+        self.control.call(
+            "scroll",
+            {
+                "displayId": self.control.display_id,
+                "x": self.x,
+                "y": self.y,
+                "deltaX": 0.0,
+                "deltaY": float(delta_y),
+                "modifiers": [],
+            },
+            timeout=3.0,
+        )
+
+    def key(self, name: str) -> None:
+        self.control.call(
+            "key",
+            {
+                "displayId": self.control.display_id,
+                "keys": name,
+                "viaInputMethod": False,
+            },
+            timeout=3.0,
+        )
+
+
+class ExternalPidProcess:
+    """Process-like wrapper for a benchmark app launched by Agent Screen."""
+
+    def __init__(self, pid: int):
+        self.pid = pid
+
+    def poll(self):
+        try:
+            os.kill(self.pid, 0)
+        except ProcessLookupError:
+            return 0
+        except PermissionError:
+            return None
+        return None
+
+    def wait(self, timeout: float | None = None):
+        deadline = None if timeout is None else time.monotonic() + timeout
+        while True:
+            result = self.poll()
+            if result is not None:
+                return result
+            if deadline is not None and time.monotonic() >= deadline:
+                raise subprocess.TimeoutExpired(f"pid {self.pid}", timeout or 0)
+            time.sleep(0.05)
+
+    def terminate(self) -> None:
+        if self.poll() is None:
+            os.kill(self.pid, signal.SIGTERM)
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as file:
+        for chunk in iter(lambda: file.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def ensure_agent_screen_benchmark_app(binary: Path) -> Path:
+    """Package the raw spike executable as the tiny .app launch_app expects."""
+    app_path = (
+        Path.home()
+        / ".cache"
+        / "cove-grid-spike-agent-screen"
+        / "Cove Grid Spike Benchmark.app"
+    )
+    contents = app_path / "Contents"
+    macos = contents / "MacOS"
+    macos.mkdir(parents=True, exist_ok=True)
+    target = macos / "cove-grid-spike"
+    if not target.exists() or sha256_file(target) != sha256_file(binary):
+        shutil.copy2(binary, target)
+    target.chmod(0o755)
+
+    plist = """<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key><string>en</string>
+    <key>CFBundleDisplayName</key><string>Cove Grid Spike Benchmark</string>
+    <key>CFBundleExecutable</key><string>cove-grid-spike</string>
+    <key>CFBundleIdentifier</key><string>dev.cove.grid-spike-benchmark</string>
+    <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+    <key>CFBundleName</key><string>Cove Grid Spike Benchmark</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleShortVersionString</key><string>1.0</string>
+    <key>CFBundleVersion</key><string>1</string>
+    <key>NSHighResolutionCapable</key><true/>
+</dict>
+</plist>
+"""
+    plist_path = contents / "Info.plist"
+    if not plist_path.exists() or plist_path.read_text() != plist:
+        plist_path.write_text(plist)
+    return app_path
+
+
+def wait_for_agent_screen_window(control: AgentScreenControl, launch_reply: dict, timeout: float = 10.0) -> int:
+    window = launch_reply.get("window")
+    if isinstance(window, dict) and isinstance(window.get("windowId"), int):
+        return window["windowId"]
+
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        windows = control.list_windows()
+        if windows:
+            named = next(
+                (
+                    candidate
+                    for candidate in windows
+                    if "cove" in str(candidate.get("app", "")).lower()
+                    or "cove" in str(candidate.get("title", "")).lower()
+                ),
+                None,
+            )
+            candidate = named or windows[0]
+            if isinstance(candidate.get("windowId"), int):
+                return candidate["windowId"]
+        time.sleep(0.1)
+    reason = launch_reply.get("reason", "unknown")
+    note = launch_reply.get("note", "")
+    raise TimeoutError(f"benchmark window did not appear on the Agent Display ({reason}); {note}")
+
+
+def prepare_window_agent_screen(control: AgentScreenControl, window_id: int) -> dict:
+    time.sleep(0.5)
+    scale = control.scale
+    expected_width = WINDOW_WIDTH * scale
+    expected_height = (WINDOW_HEIGHT + MAC_TITLEBAR_HEIGHT) * scale
+    reply = control.place_window(window_id, 0.0, 0.0, expected_width, expected_height)
+    frame = reply.get("window", {}) if isinstance(reply.get("window"), dict) else {}
+    width = float(frame.get("width", 0.0))
+    height = float(frame.get("height", 0.0))
+    tolerance = max(2.0, scale)
+    return {
+        "windowId": window_id,
+        "initialState": "agent-screen-display",
+        "targetWidth": WINDOW_WIDTH,
+        "targetHeight": WINDOW_HEIGHT,
+        "x": frame.get("x"),
+        "y": frame.get("y"),
+        "width": width / scale,
+        "height": height / scale,
+        "screenshotWidth": width,
+        "screenshotHeight": height,
+        "screenScale": scale,
+        "displayId": control.display_id,
+        "displayWidth": control.width,
+        "displayHeight": control.height,
+        "sizeMatches": abs(width - expected_width) <= tolerance
+        and abs(height - expected_height) <= tolerance,
+    }
 
 
 class ProcTaskInfo(ctypes.Structure):
@@ -1231,42 +1645,72 @@ def run_once(args, run_index: int) -> dict:
         path.unlink(missing_ok=True)
 
     binary = Path(args.binary).resolve()
-    env = dict(os.environ)
-    if sys.platform != "darwin":
-        env["DISPLAY"] = args.display
-    env.setdefault("ICED_PRESENT_MODE", "fifo")
-    with log_path.open("wb") as log:
-        process = subprocess.Popen(
-            [
-                str(binary),
-                "--library",
-                str(Path(args.library).resolve()),
-                "--benchmark-output",
-                str(raw_path),
-                "--benchmark-duration-ms",
-                str(args.duration_ms + 1_000),
-                "--benchmark-arm-file",
-                str(arm_path),
-                "--window-width",
-                str(args.window_width),
-                "--window-height",
-                str(args.window_height),
-                *(["--frame-clock"] if args.frame_clock else []),
-            ],
-            stdout=log,
-            stderr=log,
-            env=env,
+    use_agent_screen = sys.platform == "darwin" and getattr(args, "mac_agent_screen", False)
+    benchmark_arguments = [
+        "--library",
+        str(Path(args.library).resolve()),
+        "--benchmark-output",
+        str(raw_path),
+        "--benchmark-duration-ms",
+        str(args.duration_ms + 1_000),
+        "--benchmark-arm-file",
+        str(arm_path),
+        "--window-width",
+        str(args.window_width),
+        "--window-height",
+        str(args.window_height),
+        *(["--frame-clock"] if args.frame_clock else []),
+    ]
+    launch_window_id = None
+    if use_agent_screen:
+        control = args.agent_screen_control
+        app_path = ensure_agent_screen_benchmark_app(binary)
+        launch_reply = control.launch_app(
+            app_path,
+            benchmark_arguments,
+            {
+                "ICED_PRESENT_MODE": os.environ.get("ICED_PRESENT_MODE", "fifo"),
+                "RUST_BACKTRACE": os.environ.get("RUST_BACKTRACE", "1"),
+            },
         )
+        log_path.write_text(json.dumps(launch_reply, indent=2))
+        pid = launch_reply.get("pid")
+        if not isinstance(pid, int):
+            raise RuntimeError(f"Agent Screen launch returned no benchmark pid: {launch_reply}")
+        process = ExternalPidProcess(pid)
+        try:
+            launch_window_id = wait_for_agent_screen_window(control, launch_reply)
+        except Exception:
+            process.terminate()
+            raise
+    else:
+        env = dict(os.environ)
+        if sys.platform != "darwin":
+            env["DISPLAY"] = args.display
+        env.setdefault("ICED_PRESENT_MODE", "fifo")
+        with log_path.open("wb") as log:
+            process = subprocess.Popen(
+                [str(binary), *benchmark_arguments],
+                stdout=log,
+                stderr=log,
+                env=env,
+            )
 
     try:
-        window_id = wait_for_window_platform(process.pid, args.display)
-        window = prepare_window_platform(window_id, args.display)
+        if use_agent_screen:
+            window_id = launch_window_id
+            window = prepare_window_agent_screen(args.agent_screen_control, window_id)
+        else:
+            window_id = wait_for_window_platform(process.pid, args.display)
+            window = prepare_window_platform(window_id, args.display)
         time.sleep(args.settle_ms / 1000.0)
 
         sampler = ProcessSampler(process.pid, args.sample_ms)
         sampler.start()
-        input_driver = (
-            MacInput(
+        if use_agent_screen:
+            input_driver = AgentScreenInput(args.agent_screen_control, args.mac_scroll_sign)
+        elif sys.platform == "darwin":
+            input_driver = MacInput(
                 args.mac_scroll_sign,
                 scroll_mode=args.mac_scroll_mode,
                 scroll_wheel_count=args.mac_scroll_wheel_count,
@@ -1275,9 +1719,8 @@ def run_once(args, run_index: int) -> dict:
                 scroll_tap=args.mac_scroll_tap,
                 scroll_user_data=args.mac_scroll_user_data,
             )
-            if sys.platform == "darwin"
-            else XTest(args.display)
-        )
+        else:
+            input_driver = XTest(args.display)
         resize_process = None
         resize_queue = None
         try:
@@ -1289,6 +1732,12 @@ def run_once(args, run_index: int) -> dict:
                     interactive_resize_schedule(args.window_width, args.window_height),
                 )
                 resize_process.start()
+            if use_agent_screen:
+                input_driver.move(60, INPUT_Y)
+                input_driver.wheel_click(5)
+                time.sleep(0.05)
+                input_driver.wheel_click(4)
+                time.sleep(0.05)
             benchmark_armed_at_ms = time.time() * 1000.0
             arm_path.touch()
             time.sleep(0.1)
@@ -1359,6 +1808,7 @@ def main() -> None:
     parser.add_argument("--display", default=":1")
     parser.add_argument("--frame-clock", action="store_true")
     parser.add_argument("--interactive", action="store_true")
+    parser.add_argument("--mac-agent-screen", action="store_true")
     parser.add_argument("--mac-scroll-sign", type=int, choices=(-1, 1), default=1)
     parser.add_argument("--mac-scroll-mode", choices=("line", "pixel", "continuous"), default="line")
     parser.add_argument("--mac-scroll-wheel-count", type=int, choices=(1, 2, 3), default=2)
@@ -1371,13 +1821,34 @@ def main() -> None:
     args = parser.parse_args()
     if args.window_width < 400 or args.window_height < 400:
         parser.error("benchmark window dimensions must be at least 400x400")
+    if args.mac_agent_screen and sys.platform != "darwin":
+        parser.error("--mac-agent-screen is only available on macOS")
+    if args.mac_agent_screen and args.interactive:
+        parser.error("--mac-agent-screen currently supports the primary noninteractive benchmark only")
     WINDOW_WIDTH = args.window_width
     WINDOW_HEIGHT = args.window_height
 
+    agent_screen_control = None
+    if args.mac_agent_screen:
+        display_width = min(2560, args.window_width + 40)
+        display_height = min(1600, args.window_height + MAC_TITLEBAR_HEIGHT + 40)
+        agent_screen_control = AgentScreenControl(
+            "Cove grid benchmark",
+            display_width,
+            display_height,
+        )
+        args.agent_screen_control = agent_screen_control
+        if agent_screen_control.preview_url:
+            print(f"Agent Display preview: {agent_screen_control.preview_url}", flush=True)
+
     runs = []
-    for index in range(1, args.runs + 1):
-        print(f"native grid benchmark run {index}/{args.runs}", flush=True)
-        runs.append(run_once(args, index))
+    try:
+        for index in range(1, args.runs + 1):
+            print(f"native grid benchmark run {index}/{args.runs}", flush=True)
+            runs.append(run_once(args, index))
+    finally:
+        if agent_screen_control is not None:
+            agent_screen_control.close()
 
     aggregate = median_aggregate(runs)
     is_macos = sys.platform == "darwin"
@@ -1397,7 +1868,13 @@ def main() -> None:
                 "120px logical wheel steps every 32ms in 1.2s bursts with 0.9s pauses; every third burst reverses upward; "
                 "interactive mode adds click selection, keyboard navigation, details open/close, keyboard input during scrolling, "
                 "and timed viewport resizes; keyboard ensure-visible behavior can add programmatic scroll movement beyond the wheel dose; "
-                + ("input injection uses CoreGraphics CGEvents" if is_macos else "input injection uses X11 XTest")
+                + (
+                    "input injection uses Agent Screen process-targeted input on an isolated virtual display"
+                    if args.mac_agent_screen
+                    else "input injection uses CoreGraphics CGEvents"
+                    if is_macos
+                    else "input injection uses X11 XTest"
+                )
             ),
             "frameClock": "16.666667ms application timer driving repaints, used as a conservative 60Hz rAF analogue; redraw intervals are additionally sampled from custom grid draw invocation timestamps without inducing repaints",
             "process": (
@@ -1409,6 +1886,12 @@ def main() -> None:
         "aggregate": aggregate,
         "runPaths": [f"run{index}.json" for index in range(1, args.runs + 1)],
     }
+    if agent_screen_control is not None:
+        output["agentScreen"] = {
+            "displayWidth": agent_screen_control.width,
+            "displayHeight": agent_screen_control.height,
+            "scale": agent_screen_control.scale,
+        }
     aggregate_path = Path(args.output_dir) / "aggregate.json"
     aggregate_path.write_text(json.dumps(output, indent=2))
     print(json.dumps(aggregate, indent=2))

@@ -1,8 +1,8 @@
 # Native Rust grid spike
 
 **Status date:** 2026-12-19<br>
-**Evidence scope:** Linux x64 instabox, iced 0.14/wgpu prototype, 5,000-Save synthetic image Library. The prototype progressed from a read-only scrolling grid to an interactive slice with selection, keyboard navigation, resize handling, and details preview.<br>
-**Decision scope:** whether a pure native Rust UI deserves a hardware-backed product-evidence slice. This is not production parity evidence and not a macOS/Windows or hardware-GPU measurement.
+**Evidence scope:** Linux x64 instabox interactive evidence plus a matched macOS arm64 browsing measurement on a MacBook Air M2, using the iced 0.14/wgpu prototype and a 5,000-Save synthetic image Library. The prototype progressed from a read-only scrolling grid to an interactive slice with selection, keyboard navigation, resize handling, and details preview, but the Mac measurement exercised browsing only.<br>
+**Decision scope:** whether a pure native Rust UI deserves a larger product-evidence slice. This is not production parity evidence, not a Windows measurement, and not yet a complete hardware interaction/input-to-present measurement.
 
 ## Question
 
@@ -26,7 +26,7 @@ The implementation lives in [`crates/cove-grid-spike`](../crates/cove-grid-spike
 - programmatic ensure-visible scrolling for keyboard selection;
 - a details side panel that decodes a larger preview representation;
 - resize relayout with quantized thumbnail decode widths, decode generations, and old-generation thumbnails retained as placeholders while replacements decode;
-- OS-level XTest mouse, wheel, and keyboard input, so input injection is not coupled to the application's renderer event loop.
+- OS-level XTest mouse, wheel, and keyboard input on Linux, and process/window-targeted SkyLight input in the macOS harness, so input injection is not coupled to the application's renderer event loop.
 
 The grid still has no context menus, drag and drop, editing, search, folders, settings, accessibility implementation, mixed-media representations, video/audio/document previews, synchronization, or write path. Keyboard handling is application-level evidence, not a complete focus/accessibility model.
 
@@ -52,9 +52,17 @@ The December 19 interactive measurement keeps that scrolling dose but adds produ
 
 Keyboard ensure-visible behavior intentionally adds programmatic scroll movement beyond the 276-step wheel dose. Consequently, interactive scroll end position and total movement are workload evidence, not dose-exact comparisons with the earlier read-only or Electron scrolling rows.
 
-Memory is the resident set of the single native process. CPU is total process CPU time divided by elapsed wall time and expressed as a share of one core; 100% means one fully occupied core. The native numbers do not include helper-process cost, while the Electron comparison is the whole Electron process tree.
+### Mac GPU browsing measurement
 
-Frame intervals require care. The `frames` rows use a 16.6667 ms application repaint clock while input is active and for 200 ms after the last movement. They measure native event-loop/repaint cadence under the software-rendered harness, not display-verified present timestamps. The `redraws` rows are intervals between actual custom-grid draw invocations. Because iced is damage-driven, long redraw gaps can simply mean that nothing needed repainting during an input pause; redraw maximums must not be interpreted as dropped frames. Neither metric is a true hardware present-time measurement.
+The December 19 macOS measurement is deliberately narrower than the interactive Linux slice: it measures warm-grid browsing only, with no selection, keyboard navigation, details preview, or resize events in either implementation. Both implementations used a 1200×850 content window, the same 5,000-Save synthetic image corpus shape, and the same realistic input dose: 276 externally posted 120 px logical wheel steps over about 15 seconds, arranged in 1.2-second bursts with 0.9-second pauses and an upward reversal every third burst.
+
+The windows ran on an isolated Agent Screen virtual display so the user could continue using the machine. That display ran at scale factor 1, so the measurement does not cover Retina/high-DPI rendering cost. Agent Screen supplied window placement only; input came from a trusted outer harness posting process/window-targeted SkyLight wheel events directly to each measured process. This avoided both foreground-input contamination and the latency of Agent Screen's synchronous control-socket scroll path. The measured applications still received trusted OS input rather than renderer-synthesized DOM events.
+
+The optimized Electron grid client measured 519×753 inside the 1200×850 window. The native prototype intentionally reproduces Pond's shell-chrome constants, producing a 518×752 grid viewport; their resulting scroll content heights were 322,876 px for Electron and 322,317.7 px for the native prototype (maximum scroll positions 322,123 px and 321,565.7 px). This is a matched grid workload, not a pixel-for-pixel DOM reproduction.
+
+Native memory is the peak sampled resident set of the single process on Linux and its peak sampled physical footprint on macOS. The Electron macOS number is the sum of per-process physical footprints across the process tree; shared-page attribution can complicate exact process-tree addition, so treat the ratios as workload measurements rather than exact system-memory accounting. CPU is total process CPU time divided by elapsed wall time and expressed as a share of one core; 100% means one fully occupied core. The native numbers do not include helper-process cost, while the Electron comparison is the whole Electron process tree. That is the product-replacement comparison, but it is not a pure UI-layer comparison: Electron's main-process services, indexing/sync machinery, and other helpers are included even though the native prototype does not implement them. On macOS, native CPU is measured over the actual input window, while Electron CPU is measured over the slightly wider browsing scenario window.
+
+Frame intervals require care. The native `frames` rows use a 16.6667 ms application repaint clock while input is active and for 200 ms after the last movement. On Linux that is a conservative software-rendered rAF analogue; on macOS it runs in the hardware-backed wgpu process but is still not display-verified present timing. The `redraws` rows are intervals between actual custom-grid draw invocations. Because iced is damage-driven, long redraw gaps can simply mean that nothing needed repainting during an input pause; redraw maximums must not be interpreted as dropped frames. Neither native metric is a true hardware present-time measurement, and neither is exactly the same measurement as Chromium's renderer rAF intervals.
 
 ## Read-only result, 2026-12-18
 
@@ -94,7 +102,7 @@ Three interactive release-mode runs were all valid, with no benchmark warnings. 
 | Decode operations cancelled | — | 3 |
 | Decoded-thumbnail cache high water | — | 120 |
 
-The native memory result became slightly better rather than worse in this run, despite the added selection/details/resize work: about **8.8× lower** than the optimized Electron process tree. Run-to-run memory differences of a few megabytes are not meaningful; the important point is that the large memory advantage survived interaction and resize stress.
+The native memory result became slightly better rather than worse in this run, despite the added selection/details/resize work: Electron used about **8.8× as much memory** as the native process. Run-to-run memory differences of a few megabytes are not meaningful; the important point is that the large memory advantage survived interaction and resize stress.
 
 The interactive workload was intentionally heavier than the original wheel-only dose: it caused 1,019 decode starts rather than 759 in the read-only measurement, repeatedly relaid out the waterfall, decoded replacement widths, opened previews, and added programmatic scrolling. Frame comparisons therefore remain directional rather than dose-exact.
 
@@ -152,57 +160,110 @@ As before, this has two opposed implications:
 
 The second point is not proof that production native rendering would cost only 16.5% CPU. Hardware systems still need direct measurement of wgpu/iced presentation, texture upload, driver, compositor, GPU-memory, power, and high-DPI behavior.
 
+## Mac GPU browsing result, 2026-12-19
+
+The first hardware-backed matched comparison of this iced/wgpu prototype ran on a MacBook Air `Mac14,2`: Apple M2 with 4 performance and 4 efficiency CPU cores, 16 GB RAM, and the integrated 8-core M2 GPU. Both sides were built from `906514d10a228e7b60073170b5e885ff8961367c` and measured on the same isolated Agent Screen display architecture. The Electron production build carried a toolchain caveat: the Mac used Node v26.15.0 while the repository requested Node 24.x, although the measured runtime was Electron 44.4.0. The implementations match corpus shape, viewport geometry, scroll dose, and thumbnail generation settings, but the native card chrome/text/image scaling is an implementation approximation rather than production-pixel parity. Each implementation completed three valid browsing runs with exact input dose, correct scrolling direction, stable geometry, correct post-cutoff settled scroll position, and no validity warnings. The dose reaches a maximum scroll position of 14,880 px, only about 4.6% of the 322,123 px full scroll extent, so this is realistic near-top browsing rather than a full-library traversal.
+
+The direct-input path was valid on both sides. Across the three native runs, the median per-run mean/p95/maximum dispatch-lateness values were 0.65 / 2.98 / 8.15 ms; for Electron they were 0.21 / 0.38 / 9.77 ms. These are harness injection-timing measurements, not user input-to-visual latency. One Electron run coalesced 276 OS posts into 271 renderer wheel events while preserving the exact trusted `deltaY` dose; the harness treats that as valid engine coalescing because the input dose is wall-clock controlled.
+
+The table below is the initial matched three-run series; rows without per-run readings are medians. The repeat probe after it qualifies Electron cold/warm behavior.
+
+| Measurement | Optimized Electron | Native browsing spike |
+| --- | ---: | ---: |
+| Memory, median | 1,483.2 MB | **93.6 MB** |
+| Memory readings | 1,172.4 / 1,485.9 / 1,483.2 MB | 95.4 / 93.3 / 93.6 MB |
+| CPU, median | 96.1% | **19.9%** |
+| CPU readings | 263.0 / 31.9 / 96.1% | 19.9 / 20.1 / 19.7% |
+| Frame/active mean | 16.7 ms | 16.65 ms |
+| Frame/active p95 | 17.7 ms | 18.70 ms |
+| Frame/active p99 | 17.7 ms | 20.06 ms |
+| Frame/active maximum | 33.3 ms | **21.29 ms** |
+| Median intervals over 32 / 50 ms | 1 / 0 | **0 / 0** |
+| Net / absolute scroll dose | 14,880 / 33,120 px | 14,880 / 33,120 px |
+| Decode errors | — | **0** |
+| Cutoff/sampled thumbnail incompleteness | 7 in runs 1/3 at the hard cutoff | **0 sampled missing** |
+
+A five-run Electron repeat probe clarified the cold/warm behavior behind that table. “Cold” means the first measure in a fresh application sandbox/profile; “warm” means later measures reusing the prepared Library/profile state. Its first measure was again cold and expensive at **167.1% CPU**. Its second measure had an internally constant but reduced scroll maximum of **98,383 px** rather than the full **322,123 px**, so its 62.8% CPU is not workload-comparable; that pass exposed a harness gap because stable geometry alone did not prove all 5,000 results had materialized. The repeat probe's full-extent warm runs 3–5 used **42.8 / 42.8 / 36.9% CPU** (mean **40.8%**) and **1,628.2 / 1,580.6 / 1,588.7 MB memory**. Every repeat run delivered the exact input dose, settled correctly, had stable geometry, and produced no validity warnings. One repeat run also observed a single trusted `keyup` unrelated to the wheel dose; it did not affect scrolling, but future interactive keyboard measurements need explicit focus-contamination checks.
+
+The process-memory result is decisive within this workload: the native process memory was **1/15.8** of the initial Electron median and **1/17.0** of the warm repeat-plateau median; even the lowest initial Electron reading was **12.5×** the native median. Native memory was also consistent across runs, while Electron physical footprint varied by hundreds of megabytes before plateauing. Part of the native advantage is an explicit small bounded thumbnail cache—its high-water mark was 63 decoded thumbnails in each Mac run—but the CPU measurements include the resulting eviction/re-decode cost. GPU, kernel, and WindowServer memory outside the measured processes remain unmeasured, so this is not yet total system-memory proof.
+
+CPU also favors native, but the exact ratio depends on cold/warm state and system load. The initial table's 4.8× median ratio is noisy; the better warm full-extent repeat evidence is mean **40.8%** Electron CPU versus native median **19.9%**, or about **2.1×**. Cold first Electron measures were much more expensive (**167.1–263.0%**). Native stayed in a narrow 19.7–20.1% band. There is no full-extent measurement in which native CPU was worse, but these runs occurred while the Mac was otherwise in use, so the ratio should be treated as directional rather than a controlled power/performance measurement.
+
+Frame behavior is directionally good for both implementations rather than a decisive native win. In the initial Electron series, active-frame gaps over 32 ms were 0, 1, and 7 across the three runs; all were below 50 ms. In the repeat probe, every active run stayed at or below 17.7 ms with zero over-32 ms gaps, although a few post-input overall intervals reached about 33 ms. Native had zero frame-clock intervals over 32 ms, with a worst per-run maximum of 31.47 ms. The metrics are not identical—Chromium renderer rAF intervals versus the native application repaint clock—so this supports “native is not obviously worse on GPU hardware,” not a display-verified smoothness claim.
+
+One additional decode signal favors native but still needs a settled-quality measurement. Native recorded zero geometrically visible missing thumbnails in hundreds of samples during every run. Electron's immediate hard-cutoff image report had seven incomplete or zero-natural-width images in initial runs 1 and 3 and in the cold repeat run, but zero in the warm full-extent repeat runs. That Electron report is taken before image decode has been explicitly settled, so it is evidence of intermittent decode lag at the cutoff, not proof of a persistent product-quality defect.
+
+This macOS measurement is browsing-only. It does not test selection, keyboard navigation, details preview, resize relayout, context menus, accessibility, mixed media, input-to-present latency, GPU power, or product parity.
+
+### Prior GPUI hardware evidence
+
+The repository already contains a separate [GPUI grid spike report](../apps/desktop/scripts/spikes/gpui-grid/README.md) from an M4 Max using 10,000- and 50,000-Save benchmark Libraries. That prototype was meaningfully lighter than Electron—roughly 445–718 MB while scrolling versus about 1.0–1.8 GB for Electron's renderer plus GPU processes, with substantially lower CPU and almost no dropped frames. Nevertheless, the report recommended against a native rewrite because the grid is only the easiest small fraction of the product: the published GPUI crate lacked a shippable accessibility path, the editor/canvas/PDF/EPUB/video/chat/focus surfaces had no GPUI implementation path, and the crate was far behind Zed's internal development.
+
+That report is orthogonal rather than a duplicate of this measurement: it used a different Rust framework, a uniform rather than waterfall grid, programmatic per-frame scrolling rather than externally posted OS wheel input, a much faster M4 Max/120 Hz machine, and larger Libraries. Its importance here is product-scope evidence. It also attributed most of Electron's memory gap to Chromium GPU-process tile/image memory, which may be fixable in place. Even if iced continues to pass the grid-performance gate, accessibility, GPU-memory attribution, and the non-grid product surface remain major blockers rather than details to solve after committing to a rewrite.
+
 ## Correctness evidence
 
 The prototype reproduces the packed-grid geometry closely:
 
-- 5 waterfall columns at the benchmark window size;
-- 130.8 px column width;
-- total scrollable layout height around 177,400 px before interaction-driven relayout;
+- 5 waterfall columns at the original 1440×1000 Linux benchmark window size, and 3 columns in the matched 1200×850 Mac geometry;
+- 130.8 px column width at the original Linux size;
+- total scroll content/layout height around 177,400 px at the Linux size before interaction-driven relayout, and 322,317.7 px in the narrower Mac browsing geometry;
 - 5,000 image Saves scanned with zero skipped folders;
-- zero decode errors in both measurement rounds;
+- zero decode errors in all native measurement rounds;
 - mouse hit-testing, selection highlighting, keyboard spatial navigation, ensure-visible scrolling, details open/close, and larger-preview decoding all observed in valid benchmark runs;
 - resize relayout and decode-generation behavior observed across repeated width/column-count changes.
 
 ## Interpretation
 
-The interactive slice strengthens the narrow case for native UI investigation, but still does not justify a rewrite commitment.
+The interactive Linux slice and the matched Mac browsing measurement strengthen the narrow case for native UI investigation, but still do not justify a rewrite commitment.
 
 ### Supported
 
-A pure native Rust media grid can implement product-like selection, keyboard navigation, details preview, and resize relayout while preserving the very large memory advantage over optimized Electron. In this software-rendered harness, the application continued to hit the conservative repaint clock with zero intervals over 32 ms, decoded all requested previews, and processed interactions without losing or corrupting state.
+A pure native Rust media grid can implement product-like selection, keyboard navigation, details preview, and resize relayout while preserving a very large memory advantage over optimized Electron. On GPU-backed macOS, the browsing-only native prototype retained that advantage at much larger scale than required by the continuation gate: Electron used about **16–17× as much memory** in the warm measurements and, in the steadier warm full-extent evidence, about **2.1× as much CPU**. Native CPU was much more consistent across runs, and its application repaint clock did not miss the conservative 32 ms threshold in any valid Mac run.
+
+Just as importantly, the Mac run removes the earlier input-methodology blocker. Both implementations can now receive the same trusted, externally timed OS wheel dose on an isolated display while the user continues using the machine. That makes future matched interaction measurements much more credible than either renderer-synthesized input or foreground input automation.
 
 ### Not yet supported
 
 The evidence still does **not** justify abandoning the Electron product path or committing to a full native rewrite:
 
-- CPU and true frame cost remain unresolved because llvmpipe dominates this host;
-- there is still no display-verified present timing;
-- interaction latency is only message-processing latency, not input-to-photon or input-to-present latency;
-- resize produces transient visible thumbnail placeholders after large column-count changes;
-- mixed media, notes/editor surfaces, video/audio/document representations, context menus, drag/drop, accessibility, search/filter UI, animations, platform integration, and Pond query/write/sync integration remain unproven;
-- framework maturity and long-term maintenance cost across iced/egui/Slint/GPUI-style alternatives remain unevaluated;
-- there is no matching interactive Electron measurement on the same host yet, so the interactive native numbers should not be treated as a direct head-to-head interaction benchmark.
+- there is still no display-verified present timing or input-to-photon/input-to-present latency measurement;
+- native repaint-clock intervals and Chromium rAF intervals are analogues, not identical measurements;
+- Electron CPU still depends on cold/warm state and ordinary system load, so the exact CPU ratio remains directional even though native was lower in every full-extent reading;
+- GPU power, texture memory, WindowServer/compositor cost, high-DPI scaling, and driver behavior remain unmeasured;
+- the Mac comparison was browsing-only and only traversed the near-top portion of the full scroll extent, so interaction correctness, keyboard navigation, details preview, resize behavior, and deep-scroll/full-library memory behavior have not been hardware-matched;
+- the native prototype does not implement Pond's main-process services, synchronization, indexing/write paths, or non-grid UI, so whole-process Electron comparisons overstate what a pure native UI-layer replacement alone would save;
+- resize still produced transient visible thumbnail placeholders in the Linux interactive slice, and the Mac Electron cutoff image reports need an image-decode-settled follow-up before any thumbnail-quality conclusion;
+- exact production card chrome, text layout, image-filtering quality, mixed media, notes/editor surfaces, video/audio/document representations, context menus, drag/drop, accessibility, search/filter UI, animations, platform integration, and Pond query/write/sync integration remain unproven;
+- product/framework maturity remains a major blocker: the prior GPUI spike already found no shippable accessibility path and no practical path for the editor/canvas/media/chat surfaces, while iced/egui/Slint maturity and long-term maintenance cost remain unevaluated;
+- there is still no matching interactive Electron measurement on the same host, so the interactive native numbers should not be treated as a direct head-to-head interaction benchmark.
 
 ## Recommendation
 
-**The next decision-critical step is hardware-backed comparison, not more feature expansion on this software-rendered instabox.**
+**Do not commit to a native rewrite yet. The next decision-critical step is a matched interactive Mac comparison, building on the now-validated isolated direct-input harness.**
 
-Run the optimized Electron implementation and this native interactive slice on the same GPU-capable machine—ideally the target macOS machine first—with the same corpus and interaction script. Measure memory, CPU/GPU power where available, actual present/frame pacing, input-to-present latency, resize behavior, high-DPI scaling, and texture/memory behavior.
+The browsing portion of the hardware gate now looks like this:
 
-A reasonable gate for continuing the native rewrite investigation is:
+| Gate | Current status |
+| --- | --- |
+| Native memory at least **3× lower** | **Process-memory pass:** Electron/native ratio about 16–17× warm, and 12.5× even using the lowest initial Electron reading; total system memory still needs GPU/kernel/WindowServer accounting |
+| Native frame pacing no worse | **Directional pass, not definitive:** native had zero over-32 ms repaint-clock intervals; Electron was usually frame-paced, with isolated over-32 ms rAF gaps in the initial series but none in active repeat runs |
+| Native input latency no worse | **Unproven:** injection timing was valid, but product input-to-present latency was not measured |
+| Interaction correctness under scroll/resize/details | **Unproven on hardware:** the Mac comparison was browsing-only |
+| Visible-thumbnail behavior | **Incomplete:** native browsing was clean; resize behavior and image-settled Electron behavior still need measurement |
+| CPU/GPU/driver/compositor/power path | **Directional CPU pass, otherwise unproven:** native CPU was lower in every full-extent run, but power and compositor cost were not measured |
 
-- native memory remains at least **3× lower** than optimized Electron;
-- native frame pacing and input latency are no worse than Electron on the same machine;
-- interaction correctness remains intact under scrolling, resize, and details preview;
-- visible-thumbnail behavior is at least explainable and preferably transient-free after resize;
-- CPU/GPU cost is not merely moved into a worse driver/compositor/power path.
-
-If that gate passes, the next native milestone can be a narrow product vertical slice. If it fails, the native rewrite hypothesis can be closed with much stronger evidence and the optimized Electron path should remain the product direction.
+The next measurement should run the optimized Electron implementation and the native interactive slice on the same Mac with the same corpus and interaction script: selection, keyboard navigation, details open/close, scrolling, resize, high-DPI behavior, image-decode settling, present/frame pacing, input-to-present latency, and CPU/GPU power where available, plus per-process-type Electron memory attribution. If that interactive gate passes, the next native milestone can be a narrow product vertical slice. If it fails, the native rewrite hypothesis can be closed with much stronger evidence and the optimized Electron path should remain the product direction.
 
 ## Artifacts
 
-Interactive slice, 2026-12-19:
+Mac GPU browsing comparison, 2026-12-19. The JSON was transferred from the Mac and formatting-normalized before archiving; the aggregate files are curated evidence metadata rather than byte-for-byte harness output:
+
+- Native [run 1](baselines/native-grid-browsing-mac-arm64-2026-12-19-run1.json), [run 2](baselines/native-grid-browsing-mac-arm64-2026-12-19-run2.json), [run 3](baselines/native-grid-browsing-mac-arm64-2026-12-19-run3.json), and [aggregate](baselines/native-grid-browsing-mac-arm64-2026-12-19-aggregate.json)
+- Electron initial series [run 1](baselines/electron-mac-arm64-2026-12-19-agentscreen-run1.json), [run 2](baselines/electron-mac-arm64-2026-12-19-agentscreen-run2.json), [run 3](baselines/electron-mac-arm64-2026-12-19-agentscreen-run3.json), [aggregate](baselines/electron-mac-arm64-2026-12-19-agentscreen-5000-aggregate.json), and [console output](baselines/electron-mac-arm64-2026-12-19-agentscreen-console.txt)
+- Electron repeatability probe [run 1](baselines/electron-mac-arm64-2026-12-19-agentscreen-repeat-run1.json), [run 2](baselines/electron-mac-arm64-2026-12-19-agentscreen-repeat-run2.json), [run 3](baselines/electron-mac-arm64-2026-12-19-agentscreen-repeat-run3.json), [run 4](baselines/electron-mac-arm64-2026-12-19-agentscreen-repeat-run4.json), [run 5](baselines/electron-mac-arm64-2026-12-19-agentscreen-repeat-run5.json), [aggregate](baselines/electron-mac-arm64-2026-12-19-agentscreen-repeat-5000-aggregate.json), and [console output](baselines/electron-mac-arm64-2026-12-19-agentscreen-repeat-console.txt)
+
+Interactive Linux slice, 2026-12-19:
 
 - [Run 1 raw output](baselines/native-grid-interactive-linux-x64-2026-12-19-run1.json)
 - [Run 2 raw output](baselines/native-grid-interactive-linux-x64-2026-12-19-run2.json)
@@ -236,4 +297,34 @@ python3 scripts/benchmark.py \
   --frame-clock
 ```
 
-Do not point the prototype at a personal Library. The benchmark corpus is synthetic and disposable.
+For the matched macOS Agent Screen browsing measurement, generate or reuse the same 5,000-item synthetic corpus, build the release binary, and run the native half from `crates/cove-grid-spike`:
+
+```bash
+python3 scripts/benchmark.py \
+  --library=/tmp/native-grid-corpus.pond \
+  --binary=target/release/cove-grid-spike \
+  --output-dir=/tmp/native-grid-mac-agentscreen \
+  --runs=3 \
+  --frame-clock \
+  --mac-agent-screen \
+  --mac-agent-input=direct \
+  --window-width=1200 \
+  --window-height=850
+```
+
+The Electron half is run from `apps/desktop` after `pnpm --filter @pond/desktop build`:
+
+```bash
+POND_BENCH_WINDOW_WIDTH=1200 \
+POND_BENCH_WINDOW_HEIGHT=850 \
+POND_BENCH_BROWSING_ONLY=1 \
+POND_BENCH_AGENT_INPUT_BACKEND=direct \
+node scripts/benchmark-libraries.mjs \
+  --sizes=5000 \
+  --measure-runs=3 \
+  --input=agent-screen \
+  --browse-pattern=realistic \
+  --json=/tmp/electron-mac-agentscreen-result.json
+```
+
+Do not point the prototype or benchmark at a personal Library. The benchmark corpus is synthetic and disposable. On macOS, use the isolated Agent Screen path rather than foreground automation while the machine is in use.

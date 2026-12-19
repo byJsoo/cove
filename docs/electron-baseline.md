@@ -1,14 +1,15 @@
 # Upstream Electron baseline
 
-**Status date:** 2026-12-18<br>
-**Evidence scope:** Linux x64 instabox, Pond 2.11.0, Electron 44.4.0, synthetic image benchmark Libraries at 100 and 5,000 Saves.<br>
-**Verdict scope:** production Electron baseline evidence only. This is not full-app parity evidence and not a macOS/Windows measurement.
+**Status date:** 2026-12-19<br>
+**Evidence scope:** Linux x64 instabox measurements plus a macOS arm64 warm-grid browsing measurement on a MacBook Air M2, using Pond 2.11.0, Electron 44.4.0, and synthetic image benchmark Libraries at 100 and 5,000 Saves.<br>
+**Verdict scope:** production Electron baseline evidence only. This is not full-app parity evidence, not a Windows measurement, and not yet a full macOS scenario suite.
 
-This file separates three measurements:
+This file separates four measurements:
 
 1. the historical sustained high-velocity stress baseline, retained for scale/memory context but no longer valid as clean CPU evidence;
-2. the corrected 2026-12-18 realistic warm-grid browsing baseline, which is the baseline production renderer optimization should improve; and
-3. the first renderer optimization result against that corrected baseline.
+2. the corrected 2026-12-18 realistic warm-grid browsing baseline, which is the baseline production renderer optimization should improve;
+3. the first renderer optimization results against that corrected baseline; and
+4. the 2026-12-19 macOS warm-grid browsing measurement of the optimized implementation.
 
 The shell-replacement comparison is closed; these numbers now exist to measure and improve the upstream Electron product path.
 
@@ -178,6 +179,48 @@ Paint-window artifacts:
 - [Untrusted diagnostic raw output](baselines/electron-linux-x64-2026-12-18-paint-window-untrusted-run1.json)
 - [Paint-window aggregate](baselines/electron-linux-x64-2026-12-18-paint-window-5000-aggregate.json)
 
+## macOS GPU warm-grid browsing, 2026-12-19
+
+The optimized paint-window implementation was also measured on a MacBook Air `Mac14,2`: Apple M2 with 4 performance and 4 efficiency CPU cores, 16 GB RAM, and the integrated 8-core M2 GPU. The benchmark used Pond 2.11.0 / Electron 44.4.0 at `906514d10a228e7b60073170b5e885ff8961367c`, a 5,000-Save synthetic image Library, and a 1200×850 content window. Build-environment caveat: the Mac build used Node v26.15.0 even though the repository requested Node 24.x; the measured runtime was still Electron 44.4.0. This window was chosen for the matched native-grid comparison and produces a 519×753 grid client, so these numbers must not be compared row-for-row with the 1440×1000 Linux baseline.
+
+macOS memory below is the peak sampled during the browsing scenario and is the sum of per-process physical footprints across the Electron process tree; shared-page attribution can complicate exact process-tree addition, so treat absolute values as workload measurements rather than exact system-memory accounting.
+
+The browser window ran on an isolated Agent Screen virtual display at scale factor 1, so the measurement does not cover Retina/high-DPI rendering cost. Input was externally posted as trusted process/window-targeted SkyLight wheel events rather than renderer-synthesized DOM events. All three measure runs delivered 276/276 direct posts with zero posting errors, zero untrusted renderer wheel events, exact net 14,880 px and absolute 33,120 px `deltaY`, stable scroll geometry, and correct post-cutoff settling to 14,880 px. One run coalesced the OS posts into 271 renderer wheel events while preserving exact total `deltaY`; this is valid engine-level coalescing for externally driven input. There were no validity warnings. The dose reaches only about 4.6% of the 322,123 px full scroll extent, so this is realistic near-top browsing rather than a full-library traversal.
+
+| Measurement | Run 1 | Run 2 | Run 3 | Median |
+| --- | ---: | ---: | ---: | ---: |
+| Browsing memory | 1,172.4 MB | 1,485.9 MB | 1,483.2 MB | 1,483.2 MB |
+| Browsing CPU | 263.0% | 31.9% | 96.1% | 96.1% |
+| First card | 528.9 ms | 497.2 ms | 433.2 ms | 497.2 ms |
+| Active-frame mean | 16.7 ms | 16.7 ms | 16.9 ms | 16.7 ms |
+| Active-frame p95 | 17.7 ms | 17.7 ms | 17.7 ms | 17.7 ms |
+| Active-frame p99 | 17.7 ms | 17.7 ms | 32.3 ms | 17.7 ms |
+| Active-frame maximum | 17.8 ms | 33.3 ms | 34.4 ms | 33.3 ms |
+| Active frames over 32 / 50 ms | 0 / 0 | 1 / 0 | 7 / 0 | 1 / 0 |
+
+The initial macOS frame results are usually frame-paced, but not uniformly so: two runs had isolated just-over-two-frame gaps while the first had none. Memory was consistently above 1 GB in the initial series, but Linux working set and macOS physical footprint are not numerically interchangeable; more importantly, the initial three-run series does not separate cold start from steady-state behavior.
+
+A five-run repeat probe clarified that behavior. It used the same commit, corpus shape, window size, direct-input backend, and exact input dose. “Cold” means the first measure in a fresh application sandbox/profile; “warm” means later measures reusing the prepared Library/profile state. One repeat run observed a single trusted `keyup` unrelated to the wheel dose; it did not affect scrolling, but future interactive keyboard measurements need explicit focus-contamination checks. Before the probe the machine was already in ordinary use: load average 4.55/5.43/9.39, 72.5% CPU idle, and only about 1.47 GB memory unused.
+
+| Repeat measure | Memory | CPU | First card | Scroll extent | Active-frame maximum / gaps over 32 ms | Incomplete images at cutoff |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1, cold | 1,071.2 MB | 167.1% | 414.5 ms | 322,123 px | 17.7 ms / 0 | 7 |
+| 2, reduced extent | 1,268.6 MB | 62.8% | 325.9 ms | 98,383 px | 17.8 ms / 0 | 0 |
+| 3, warm full extent | 1,628.2 MB | 42.8% | 423.4 ms | 322,123 px | 17.7 ms / 0 | 0 |
+| 4, warm full extent | 1,580.6 MB | 42.8% | 404.7 ms | 322,123 px | 17.7 ms / 0 | 0 |
+| 5, warm full extent | 1,588.7 MB | 36.9% | 307.0 ms | 322,123 px | 17.7 ms / 0 | 0 |
+
+Run 2 passed the harness validity checks but warmed and retained only a 98,383 px scroll maximum rather than the full 322,123 px extent, so its CPU and memory are not workload-comparable. That pass exposes a harness gap: stable geometry alone does not prove that pagination materialized all 5,000 results. Excluding that anomaly, the repeat shows a substantial cold first-measure CPU cost (**167.1%** in the probe and **263.0%** in the initial series), followed by comparatively stable warm full-extent CPU of **36.9–42.8%** (mean **40.8%**) in runs 3–5. The initial series still demonstrates that warm measurements can spike higher in ordinary-use conditions—run 3 there was 96.1%—so exact CPU remains environment-sensitive. Memory grows across the repeated measures and then plateaus around **1.58–1.63 GB** in the warm full-extent repeat runs, consistent with cache/decoded-image state accumulating.
+
+Frame behavior in the repeat was strong: every active-input run stayed at or below 17.8 ms with zero gaps over 32 ms. A few post-input overall intervals reached about 33 ms; they are outside the active scrolling measurement but still show that isolated two-frame gaps can occur. Together with the initial series, the evidence is that the optimized Electron grid is usually frame-paced in this workload but can produce isolated over-two-frame gaps in ordinary-use conditions.
+
+The immediate hard-cutoff image report had seven incomplete or zero-natural-width images in the cold repeat run and in initial runs 1 and 3, but zero in the warm full-extent repeat runs. That report is captured before an explicit image-decode settle, so it indicates intermittent decode lag at the cutoff rather than proving a persistent visible-thumbnail defect.
+
+macOS artifacts. The JSON was transferred from the Mac and formatting-normalized before archiving; the aggregate files are curated evidence metadata rather than byte-for-byte harness output:
+
+- Initial series: [run 1](baselines/electron-mac-arm64-2026-12-19-agentscreen-run1.json), [run 2](baselines/electron-mac-arm64-2026-12-19-agentscreen-run2.json), [run 3](baselines/electron-mac-arm64-2026-12-19-agentscreen-run3.json), [aggregate](baselines/electron-mac-arm64-2026-12-19-agentscreen-5000-aggregate.json), and [console output](baselines/electron-mac-arm64-2026-12-19-agentscreen-console.txt)
+- Repeatability probe: [run 1](baselines/electron-mac-arm64-2026-12-19-agentscreen-repeat-run1.json), [run 2](baselines/electron-mac-arm64-2026-12-19-agentscreen-repeat-run2.json), [run 3](baselines/electron-mac-arm64-2026-12-19-agentscreen-repeat-run3.json), [run 4](baselines/electron-mac-arm64-2026-12-19-agentscreen-repeat-run4.json), [run 5](baselines/electron-mac-arm64-2026-12-19-agentscreen-repeat-run5.json), [aggregate](baselines/electron-mac-arm64-2026-12-19-agentscreen-repeat-5000-aggregate.json), and [console output](baselines/electron-mac-arm64-2026-12-19-agentscreen-repeat-console.txt)
+
 ## Corpus and method
 
 The harness is upstream [`apps/desktop/scripts/benchmark-libraries.mjs`](../apps/desktop/scripts/benchmark-libraries.mjs), which delegates each size to [`apps/desktop/scripts/benchmark-library.cjs`](../apps/desktop/scripts/benchmark-library.cjs).
@@ -193,9 +236,9 @@ For every full prepare-and-measure run and every size, the harness:
 
 The corrected realistic measurements reused a prepared 5,000-Save corpus and ran the measure phase directly. The benchmark scripts are loaded at runtime from the measured checkout, while the application production build is built separately before benchmarking.
 
-Benchmark window size is 1440×1000. Sustained stress browsing sends one 120-pixel mouse-wheel step about every 16 ms for 15 seconds, reversing direction every 200 steps. Realistic browsing sends one 120-pixel step about every 32 ms during 1.2-second bursts separated by 0.9-second pauses, reversing upward every third burst. Previews are opened one after another and held for 800 ms after the details pane appears.
+The Linux benchmark window size is 1440×1000; the matched macOS comparison uses 1200×850. Sustained stress browsing sends one 120-pixel mouse-wheel step about every 16 ms for 15 seconds, reversing direction every 200 steps. Realistic browsing sends one 120-pixel step about every 32 ms during 1.2-second bursts separated by 0.9-second pauses, reversing upward every third burst. Previews are opened one after another and held for 800 ms after the details pane appears.
 
-Host environment:
+Linux host environment:
 
 - machine: `instabox-cove`;
 - OS: Debian GNU/Linux 13 (trixie);
@@ -228,14 +271,32 @@ pnpm --filter @pond/desktop bench:libraries -- \
 
 The default input mode remains the legacy trusted-input baseline. For an input-controlled comparison, run the same command with `--input=untrusted`. Both modes execute the shared `apps/desktop/scripts/bench-input.js` implementation. Electron result JSON records the input implementation, first-card observation, input dose/trust split, scroll geometry/movement, frame-interval statistics, thumbnail completeness, previews, and input-validity warnings. In realistic mode, untrusted input also reports active-burst frame timing.
 
+For the macOS isolated-display measurement, run from `apps/desktop` after building and use the direct Agent Screen backend:
+
+```bash
+POND_BENCH_WINDOW_WIDTH=1200 \
+POND_BENCH_WINDOW_HEIGHT=850 \
+POND_BENCH_BROWSING_ONLY=1 \
+POND_BENCH_AGENT_INPUT_BACKEND=direct \
+node scripts/benchmark-libraries.mjs \
+  --sizes=5000 \
+  --measure-runs=3 \
+  --input=agent-screen \
+  --browse-pattern=realistic \
+  --json="/tmp/electron-mac-agentscreen-result.json"
+```
+
 ## Required next baseline work
 
 Before production renderer optimization can be called evidence-backed, this baseline still needs:
 
-- deeper function-level renderer CPU attribution after the deferred-grid optimization, especially React commit, style/layout, paint, image decoding, ResizeObserver, and compositing costs;
+- deeper function-level renderer CPU attribution after the paint-window optimization, especially React commit, style/layout, paint, image decoding, ResizeObserver, and compositing costs;
+- controlled macOS CPU/power attribution under defined system load, building on the cold/warm repeatability probe;
+- pagination warm-up validation that proves the loaded-result count, not merely a stable scroll extent;
+- image-decode-settled thumbnail completeness after externally driven scrolling;
 - query/filter/search latency at the required sizes;
 - cold and warm start to first usable card, including cold pagination/hydration rather than only the pre-warmed browsing grid;
 - thumbnail cache cold/warm behavior;
 - installer/update artifact measurements;
 - a 50,000-Save run on a machine with enough memory;
-- macOS and Windows baselines before any cross-platform performance claim.
+- a full macOS scenario suite and Windows baselines before any cross-platform performance claim.

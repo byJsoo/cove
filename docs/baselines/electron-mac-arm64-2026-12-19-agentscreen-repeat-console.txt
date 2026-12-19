@@ -1,0 +1,15 @@
+Agent Display preview: http://127.0.0.1:52555/d/[redacted-ended-display]
+bench:libraries: building 5,000 Saves
+bench:libraries: measuring 5,000 Saves, run 1/5 (built in 32 s)
+bench:libraries: measuring 5,000 Saves, run 2/5 (built in 57 s)
+bench:libraries: measuring 5,000 Saves, run 3/5 (built in 78 s)
+bench:libraries: measuring 5,000 Saves, run 4/5 (built in 102 s)
+bench:libraries: measuring 5,000 Saves, run 5/5 (built in 125 s)
+Pond 2.11.0 · darwin arm64 · Electron 44.4.0 · input is agent-screen · browse is realistic · memory is footprint, CPU is a share of one core
+
+| Scenario            | 5,000 Saves · run 1 | 5,000 Saves · run 2 | 5,000 Saves · run 3 | 5,000 Saves · run 4 | 5,000 Saves · run 5 |
+| ------------------- | ------------------- | ------------------- | ------------------- | ------------------- | ------------------- |
+| Idle, window closed | –                   | –                   | –                   | –                   | –                   |
+| Idle, window open   | –                   | –                   | –                   | –                   | –                   |
+| Browsing            | 1071 MB · 167.1%    | 1269 MB · 62.8%     | 1628 MB · 42.8%     | 1581 MB · 42.8%     | 1589 MB · 36.9%     |
+| Media previews      | –                   | –                   | –                   | –                   | –                   |

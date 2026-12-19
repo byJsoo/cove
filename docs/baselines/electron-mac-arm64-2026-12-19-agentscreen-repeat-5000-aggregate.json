@@ -1,0 +1,301 @@
+{
+  "schemaVersion": 2,
+  "capturedOn": "2026-12-19",
+  "sourceCommit": "906514d10a228e7b60073170b5e885ff8961367c",
+  "aggregation": "five repeated measure processes against one prepared 5,000-Save Library; run-level readings are retained because the first measure is cold and measure run 2 warmed only a reduced scroll extent",
+  "platform": "darwin",
+  "arch": "arm64",
+  "electron": "44.4.0",
+  "pond": "2.11.0",
+  "memory": "sum of per-process physical footprint values across the Electron process tree by /usr/bin/footprint; shared-page attribution can complicate exact process-tree addition",
+  "cpu": "share of one core across the Electron process tree over the browsing scenario; values above 100 mean more than one core worth of CPU time",
+  "runs": [
+    "docs/baselines/electron-mac-arm64-2026-12-19-agentscreen-repeat-run1.json",
+    "docs/baselines/electron-mac-arm64-2026-12-19-agentscreen-repeat-run2.json",
+    "docs/baselines/electron-mac-arm64-2026-12-19-agentscreen-repeat-run3.json",
+    "docs/baselines/electron-mac-arm64-2026-12-19-agentscreen-repeat-run4.json",
+    "docs/baselines/electron-mac-arm64-2026-12-19-agentscreen-repeat-run5.json"
+  ],
+  "consoleLog": "docs/baselines/electron-mac-arm64-2026-12-19-agentscreen-repeat-console.txt",
+  "host": {
+    "machine": "MacBook Air Mac14,2 (MC7V4LL/A)",
+    "cpu": "Apple M2, 8 cores (4 performance + 4 efficiency)",
+    "memoryGiB": 16,
+    "gpu": "integrated Apple M2 GPU, 8 cores, Metal 4",
+    "display": "Agent Screen isolated virtual display 42, 1240x922 at scale 1; benchmark windows did not use the user's foreground display",
+    "preRunLoad": "564 processes; load average 4.55/5.43/9.39; CPU 14.70% user, 13.23% sys, 72.5% idle; 14 GB memory used and 1.47 GB unused",
+    "buildEnvironment": "production build created on the Mac with Node v26.15.0 while the repository requested Node 24.x; measured runtime Electron 44.4.0"
+  },
+  "corpus": {
+    "shape": "5,000 copied synthetic image Saves derived from 24 deterministic PNG templates; payload bytes hard-linked; no folders, tags, notes, videos, documents, or mixed-media distribution",
+    "window": {
+      "width": 1200,
+      "height": 850
+    },
+    "gridClient": {
+      "width": 519,
+      "height": 753
+    },
+    "hydration": "the harness attempts to warm pagination and stabilize geometry before browsing; repeat evidence shows stable geometry alone does not prove all 5,000 Saves materialized"
+  },
+  "browsePattern": {
+    "pattern": "realistic-agent-screen-direct",
+    "description": "burst-skimming control: 120 logical px wheel steps every 32 ms during 1.2-second bursts separated by 0.9-second pauses, reversing upward every third burst; 276 posts over about 15 seconds",
+    "burstMs": 1200,
+    "pauseMs": 900,
+    "eventIntervalMs": 32,
+    "logicalPixelsPerStep": 120
+  },
+  "inputMethod": {
+    "backend": "Agent Screen direct process-targeted SkyLight wheel input",
+    "postingRoute": "skylight",
+    "displayId": 42,
+    "controlWake": null,
+    "validation": "276/276 posts in every run; zero posting errors; all 276 renderer wheel events trusted in every run with no coalescing; exact net 14,880 px and absolute 33,120 px deltaY dose. One trusted keyup unrelated to the wheel dose was observed in run 2."
+  },
+  "measurement": {
+    "memoryMB": "peak summed physical footprint sampled about once per second during the browsing scenario",
+    "cpuPercent": "cumulative Electron process-tree CPU divided by browsing scenario wall time, including a short pre-input wait; not display/compositor/WindowServer cost",
+    "frameStats": "requestAnimationFrame intervals inside the renderer during the fixed 15-second external-input window; active intervals use the input burst plus 200 ms tail",
+    "scrollValidation": "post-cutoff settled scroll position, scroll-extent stability, and window geometry stability are validity evidence because instantaneous externally driven scrollTop can lag the final injected wheel steps"
+  },
+  "analysis": {
+    "coldFirstMeasure": "measure run 1 used 167.1% CPU and 1,071.2 MB memory despite valid exact input; this demonstrates substantial first-measure cold cost",
+    "reducedExtentRun": "measure run 2 warmed and retained a 98,383 px scroll maximum rather than the full 322,123 px maximum, so its 62.8% CPU and 1,268.6 MB memory are not workload-comparable even though the run passed harness validity checks",
+    "warmFullExtentRuns": [3, 4, 5],
+    "warmFullExtentCPU": {
+      "values": [42.8, 42.8, 36.9],
+      "mean": 40.833333333333336,
+      "median": 42.8
+    },
+    "warmFullExtentMemoryMB": {
+      "values": [1628.2, 1580.6, 1588.7],
+      "mean": 1599.1666666666667,
+      "median": 1588.7
+    },
+    "warmFullExtentActiveFrameMaximumMs": 17.700000000000728,
+    "warmFullExtentActiveFramesOver32Ms": 0,
+    "thumbnailCutoff": "the cold first measure had 7 incomplete/zero-natural-width images at the hard cutoff; warm full-extent runs 3-5 had zero"
+  },
+  "results": {
+    "validRuns": 5,
+    "runs": 5,
+    "median": {
+      "firstCardMs": 404.7,
+      "memoryMB": 1580.6,
+      "cpuPercent": 42.8,
+      "rendererWheelEvents": 276,
+      "frameStats": {
+        "overall": {
+          "count": 921,
+          "meanMs": 16.7,
+          "p50Ms": 16.69999999999891,
+          "p95Ms": 17.399999999999636,
+          "p99Ms": 17.600000000000364,
+          "maxMs": 33.26999999999953,
+          "gapsOver32Ms": 1,
+          "gapsOver50Ms": 0
+        },
+        "active": {
+          "count": 612,
+          "meanMs": 16.7,
+          "p50Ms": 16.69999999999891,
+          "p95Ms": 17.399999999999636,
+          "p99Ms": 17.600000000000364,
+          "maxMs": 17.700000000000728,
+          "gapsOver32Ms": 0,
+          "gapsOver50Ms": 0
+        }
+      }
+    },
+    "perRun": [
+      {
+        "run": 1,
+        "memoryMB": 1071.2,
+        "cpuPercent": 167.1,
+        "firstCardMs": 414.5,
+        "rendererWheelEvents": 276,
+        "trustedWheelEvents": 276,
+        "untrustedWheelEvents": 0,
+        "netDeltaY": 14880,
+        "absoluteDeltaY": 33120,
+        "cutoffEndTop": 14741.5,
+        "settledEndTop": 14880,
+        "initialMaximum": 322123,
+        "finalMaximum": 322123,
+        "activeFrames": {
+          "count": 611,
+          "meanMs": 16.7,
+          "p50Ms": 16.69999999999891,
+          "p95Ms": 17.399999999999636,
+          "p99Ms": 17.600000000000364,
+          "maxMs": 17.699999999999818,
+          "gapsOver32Ms": 0,
+          "gapsOver50Ms": 0
+        },
+        "overallFrames": {
+          "count": 921,
+          "meanMs": 16.7,
+          "p50Ms": 16.69999999999891,
+          "p95Ms": 17.399999999999636,
+          "p99Ms": 17.600000000000364,
+          "maxMs": 33.37199999999939,
+          "gapsOver32Ms": 1,
+          "gapsOver50Ms": 0
+        },
+        "incompleteImagesAtCutoff": 7,
+        "validityWarnings": []
+      },
+      {
+        "run": 2,
+        "memoryMB": 1268.6,
+        "cpuPercent": 62.8,
+        "firstCardMs": 325.9,
+        "rendererWheelEvents": 276,
+        "trustedWheelEvents": 276,
+        "untrustedWheelEvents": 0,
+        "netDeltaY": 14880,
+        "absoluteDeltaY": 33120,
+        "cutoffEndTop": 14748.5,
+        "settledEndTop": 14880,
+        "initialMaximum": 98383,
+        "finalMaximum": 98383,
+        "activeFrames": {
+          "count": 608,
+          "meanMs": 16.7,
+          "p50Ms": 16.69999999999891,
+          "p95Ms": 17.199999999999818,
+          "p99Ms": 17.600000000000364,
+          "maxMs": 17.799999999999272,
+          "gapsOver32Ms": 0,
+          "gapsOver50Ms": 0
+        },
+        "overallFrames": {
+          "count": 921,
+          "meanMs": 16.7,
+          "p50Ms": 16.69999999999891,
+          "p95Ms": 17.199999999999818,
+          "p99Ms": 17.599999999998545,
+          "maxMs": 17.799999999999272,
+          "gapsOver32Ms": 0,
+          "gapsOver50Ms": 0
+        },
+        "incompleteImagesAtCutoff": 0,
+        "validityWarnings": []
+      },
+      {
+        "run": 3,
+        "memoryMB": 1628.2,
+        "cpuPercent": 42.8,
+        "firstCardMs": 423.4,
+        "rendererWheelEvents": 276,
+        "trustedWheelEvents": 276,
+        "untrustedWheelEvents": 0,
+        "netDeltaY": 14880,
+        "absoluteDeltaY": 33120,
+        "cutoffEndTop": 14739,
+        "settledEndTop": 14880,
+        "initialMaximum": 322123,
+        "finalMaximum": 322123,
+        "activeFrames": {
+          "count": 613,
+          "meanMs": 16.7,
+          "p50Ms": 16.69999999999891,
+          "p95Ms": 17.5,
+          "p99Ms": 17.600000000002183,
+          "maxMs": 17.700000000000728,
+          "gapsOver32Ms": 0,
+          "gapsOver50Ms": 0
+        },
+        "overallFrames": {
+          "count": 915,
+          "meanMs": 16.7,
+          "p50Ms": 16.69999999999891,
+          "p95Ms": 17.5,
+          "p99Ms": 17.600000000000364,
+          "maxMs": 33.399999999999636,
+          "gapsOver32Ms": 1,
+          "gapsOver50Ms": 0
+        },
+        "incompleteImagesAtCutoff": 0,
+        "validityWarnings": []
+      },
+      {
+        "run": 4,
+        "memoryMB": 1580.6,
+        "cpuPercent": 42.8,
+        "firstCardMs": 404.7,
+        "rendererWheelEvents": 276,
+        "trustedWheelEvents": 276,
+        "untrustedWheelEvents": 0,
+        "netDeltaY": 14880,
+        "absoluteDeltaY": 33120,
+        "cutoffEndTop": 14762,
+        "settledEndTop": 14880,
+        "initialMaximum": 322123,
+        "finalMaximum": 322123,
+        "activeFrames": {
+          "count": 612,
+          "meanMs": 16.7,
+          "p50Ms": 16.69999999999891,
+          "p95Ms": 17.299999999999272,
+          "p99Ms": 17.600000000000364,
+          "maxMs": 17.700000000000728,
+          "gapsOver32Ms": 0,
+          "gapsOver50Ms": 0
+        },
+        "overallFrames": {
+          "count": 922,
+          "meanMs": 16.7,
+          "p50Ms": 16.69999999999891,
+          "p95Ms": 17.299999999999272,
+          "p99Ms": 17.600000000000364,
+          "maxMs": 33.26999999999953,
+          "gapsOver32Ms": 1,
+          "gapsOver50Ms": 0
+        },
+        "incompleteImagesAtCutoff": 0,
+        "validityWarnings": []
+      },
+      {
+        "run": 5,
+        "memoryMB": 1588.7,
+        "cpuPercent": 36.9,
+        "firstCardMs": 307,
+        "rendererWheelEvents": 276,
+        "trustedWheelEvents": 276,
+        "untrustedWheelEvents": 0,
+        "netDeltaY": 14880,
+        "absoluteDeltaY": 33120,
+        "cutoffEndTop": 14765.5,
+        "settledEndTop": 14880,
+        "initialMaximum": 322123,
+        "finalMaximum": 322123,
+        "activeFrames": {
+          "count": 613,
+          "meanMs": 16.7,
+          "p50Ms": 16.69999999999891,
+          "p95Ms": 17.5,
+          "p99Ms": 17.600000000000364,
+          "maxMs": 17.700000000000728,
+          "gapsOver32Ms": 0,
+          "gapsOver50Ms": 0
+        },
+        "overallFrames": {
+          "count": 914,
+          "meanMs": 16.7,
+          "p50Ms": 16.69999999999891,
+          "p95Ms": 17.5,
+          "p99Ms": 17.600000000000364,
+          "maxMs": 17.700000000000728,
+          "gapsOver32Ms": 0,
+          "gapsOver50Ms": 0
+        },
+        "incompleteImagesAtCutoff": 0,
+        "validityWarnings": []
+      }
+    ]
+  },
+  "comparisonScope": "browsing-only near-top repeatability evidence (the dose reaches about 4.6% of full scroll extent); not input-to-present latency, interaction correctness, full-library traversal, per-process memory attribution, power, or product parity evidence",
+  "provenance": "measured on the MacBook at the recorded commit; the multi-run result JSON was transferred to the Linux workspace in a 50,285-byte tar.gz with SHA-256 c5a0129b14ade25c4c45ca416b3e36258a063b4881d5097af0608ad3736445fa, split into run files, formatting-normalized, and aggregated/annotated locally; not byte-for-byte harness output"
+}

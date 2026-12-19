@@ -1,0 +1,1278 @@
+{
+  "schemaVersion": 3,
+  "implementation": "iced-0.14 interactive native waterfall grid slice",
+  "benchmarkArmed": true,
+  "window": {
+    "width": 1200.0,
+    "height": 850.0,
+    "gridViewportWidth": 518.0,
+    "gridViewportHeight": 752.0,
+    "gridContentWidth": 478.0
+  },
+  "corpus": {
+    "scanMs": 811.915334,
+    "foldersSeen": 5000,
+    "imagesUsed": 5000,
+    "skipped": 0
+  },
+  "layout": {
+    "columns": 3,
+    "columnWidth": 148.66667,
+    "totalHeight": 322317.7,
+    "chromeHeight": 44.0,
+    "decodeOverscanPx": 180.0,
+    "prefetchLeadingPx": 300.0,
+    "prefetchTrailingPx": 60.0,
+    "allocationCacheOverscanPx": 1800.0,
+    "thumbnailScaleFactor": 1.0,
+    "thumbnailWidthQuantumPx": 16.0
+  },
+  "scroll": {
+    "events": 276,
+    "movementPx": 33120.0,
+    "endTop": 14880.0,
+    "maxTop": 14880.0,
+    "prearmEvents": 4,
+    "prearmMovementPx": 0.0,
+    "prearmEndTop": 0.0,
+    "prearmMaxTop": 0.0,
+    "maximum": 321565.7,
+    "minVisibleCards": 18,
+    "maxVisibleCards": 27
+  },
+  "frames": {
+    "count": 615,
+    "meanMs": 16.654650471544716,
+    "p50Ms": 16.573999999999998,
+    "p95Ms": 18.703042,
+    "p99Ms": 19.827208,
+    "maxMs": 21.287042,
+    "gapsOver32Ms": 0,
+    "gapsOver50Ms": 0
+  },
+  "redraws": {
+    "count": 655,
+    "meanMs": 23.4526653312977,
+    "p50Ms": 16.65525,
+    "p95Ms": 18.811958999999998,
+    "p99Ms": 97.910542,
+    "maxMs": 686.593875,
+    "gapsOver32Ms": 8,
+    "gapsOver50Ms": 8
+  },
+  "images": {
+    "firstImageMs": 960.30625,
+    "decodeStarted": 541,
+    "decodeCompleted": 541,
+    "decodeErrors": 0,
+    "thumbnailsDecoded": 541,
+    "decodeCancelled": 0,
+    "thumbnailCacheHighWater": 63,
+    "thumbnailsAtEnd": 43,
+    "pendingAtEnd": 0,
+    "visibleMissingSamples": 628,
+    "visibleFramesWithMissing": 0,
+    "meanVisibleMissing": 0.0,
+    "maxVisibleMissing": 0
+  },
+  "interaction": {
+    "selectionEvents": 0,
+    "keyboardSelectionEvents": 0,
+    "detailsOpened": 0,
+    "detailsClosed": 0,
+    "selectedIndexAtEnd": null,
+    "detailsOpenAtEnd": false,
+    "log": []
+  },
+  "resize": {
+    "events": 0,
+    "relayouts": 0,
+    "thumbnailDecodeInvalidations": 0
+  },
+  "preview": {
+    "decodeStarted": 0,
+    "decodeCompleted": 0,
+    "decodeErrors": 0,
+    "decodeCancelled": 0,
+    "readyAtEnd": false
+  },
+  "scrollLog": [
+    {
+      "systemTimeMs": 1797664697870,
+      "top": 120.0
+    },
+    {
+      "systemTimeMs": 1797664697907,
+      "top": 240.0
+    },
+    {
+      "systemTimeMs": 1797664697940,
+      "top": 360.0
+    },
+    {
+      "systemTimeMs": 1797664697976,
+      "top": 480.0
+    },
+    {
+      "systemTimeMs": 1797664698007,
+      "top": 600.0
+    },
+    {
+      "systemTimeMs": 1797664698042,
+      "top": 720.0
+    },
+    {
+      "systemTimeMs": 1797664698058,
+      "top": 840.0
+    },
+    {
+      "systemTimeMs": 1797664698091,
+      "top": 960.0
+    },
+    {
+      "systemTimeMs": 1797664698124,
+      "top": 1080.0
+    },
+    {
+      "systemTimeMs": 1797664698173,
+      "top": 1200.0
+    },
+    {
+      "systemTimeMs": 1797664698207,
+      "top": 1320.0
+    },
+    {
+      "systemTimeMs": 1797664698240,
+      "top": 1440.0
+    },
+    {
+      "systemTimeMs": 1797664698273,
+      "top": 1560.0
+    },
+    {
+      "systemTimeMs": 1797664698307,
+      "top": 1680.0
+    },
+    {
+      "systemTimeMs": 1797664698343,
+      "top": 1800.0
+    },
+    {
+      "systemTimeMs": 1797664698373,
+      "top": 1920.0
+    },
+    {
+      "systemTimeMs": 1797664698409,
+      "top": 2040.0
+    },
+    {
+      "systemTimeMs": 1797664698440,
+      "top": 2160.0
+    },
+    {
+      "systemTimeMs": 1797664698458,
+      "top": 2280.0
+    },
+    {
+      "systemTimeMs": 1797664698491,
+      "top": 2400.0
+    },
+    {
+      "systemTimeMs": 1797664698524,
+      "top": 2520.0
+    },
+    {
+      "systemTimeMs": 1797664698560,
+      "top": 2640.0
+    },
+    {
+      "systemTimeMs": 1797664698593,
+      "top": 2760.0
+    },
+    {
+      "systemTimeMs": 1797664698626,
+      "top": 2880.0
+    },
+    {
+      "systemTimeMs": 1797664698658,
+      "top": 3000.0
+    },
+    {
+      "systemTimeMs": 1797664698692,
+      "top": 3120.0
+    },
+    {
+      "systemTimeMs": 1797664698725,
+      "top": 3240.0
+    },
+    {
+      "systemTimeMs": 1797664698759,
+      "top": 3360.0
+    },
+    {
+      "systemTimeMs": 1797664698793,
+      "top": 3480.0
+    },
+    {
+      "systemTimeMs": 1797664698826,
+      "top": 3600.0
+    },
+    {
+      "systemTimeMs": 1797664698843,
+      "top": 3720.0
+    },
+    {
+      "systemTimeMs": 1797664698875,
+      "top": 3840.0
+    },
+    {
+      "systemTimeMs": 1797664698909,
+      "top": 3960.0
+    },
+    {
+      "systemTimeMs": 1797664698942,
+      "top": 4080.0
+    },
+    {
+      "systemTimeMs": 1797664698975,
+      "top": 4200.0
+    },
+    {
+      "systemTimeMs": 1797664699009,
+      "top": 4320.0
+    },
+    {
+      "systemTimeMs": 1797664699041,
+      "top": 4440.0
+    },
+    {
+      "systemTimeMs": 1797664699074,
+      "top": 4560.0
+    },
+    {
+      "systemTimeMs": 1797664699960,
+      "top": 4680.0
+    },
+    {
+      "systemTimeMs": 1797664700003,
+      "top": 4800.0
+    },
+    {
+      "systemTimeMs": 1797664700057,
+      "top": 4920.0
+    },
+    {
+      "systemTimeMs": 1797664700091,
+      "top": 5040.0
+    },
+    {
+      "systemTimeMs": 1797664700123,
+      "top": 5160.0
+    },
+    {
+      "systemTimeMs": 1797664700141,
+      "top": 5280.0
+    },
+    {
+      "systemTimeMs": 1797664700174,
+      "top": 5400.0
+    },
+    {
+      "systemTimeMs": 1797664700207,
+      "top": 5520.0
+    },
+    {
+      "systemTimeMs": 1797664700240,
+      "top": 5640.0
+    },
+    {
+      "systemTimeMs": 1797664700273,
+      "top": 5760.0
+    },
+    {
+      "systemTimeMs": 1797664700307,
+      "top": 5880.0
+    },
+    {
+      "systemTimeMs": 1797664700340,
+      "top": 6000.0
+    },
+    {
+      "systemTimeMs": 1797664700374,
+      "top": 6120.0
+    },
+    {
+      "systemTimeMs": 1797664700408,
+      "top": 6240.0
+    },
+    {
+      "systemTimeMs": 1797664700441,
+      "top": 6360.0
+    },
+    {
+      "systemTimeMs": 1797664700473,
+      "top": 6480.0
+    },
+    {
+      "systemTimeMs": 1797664700507,
+      "top": 6600.0
+    },
+    {
+      "systemTimeMs": 1797664700543,
+      "top": 6720.0
+    },
+    {
+      "systemTimeMs": 1797664700557,
+      "top": 6840.0
+    },
+    {
+      "systemTimeMs": 1797664700590,
+      "top": 6960.0
+    },
+    {
+      "systemTimeMs": 1797664700623,
+      "top": 7080.0
+    },
+    {
+      "systemTimeMs": 1797664700657,
+      "top": 7200.0
+    },
+    {
+      "systemTimeMs": 1797664700690,
+      "top": 7320.0
+    },
+    {
+      "systemTimeMs": 1797664700724,
+      "top": 7440.0
+    },
+    {
+      "systemTimeMs": 1797664700756,
+      "top": 7560.0
+    },
+    {
+      "systemTimeMs": 1797664700790,
+      "top": 7680.0
+    },
+    {
+      "systemTimeMs": 1797664700823,
+      "top": 7800.0
+    },
+    {
+      "systemTimeMs": 1797664700856,
+      "top": 7920.0
+    },
+    {
+      "systemTimeMs": 1797664700890,
+      "top": 8040.0
+    },
+    {
+      "systemTimeMs": 1797664700925,
+      "top": 8160.0
+    },
+    {
+      "systemTimeMs": 1797664700941,
+      "top": 8280.0
+    },
+    {
+      "systemTimeMs": 1797664700973,
+      "top": 8400.0
+    },
+    {
+      "systemTimeMs": 1797664701008,
+      "top": 8520.0
+    },
+    {
+      "systemTimeMs": 1797664701042,
+      "top": 8640.0
+    },
+    {
+      "systemTimeMs": 1797664701074,
+      "top": 8760.0
+    },
+    {
+      "systemTimeMs": 1797664701107,
+      "top": 8880.0
+    },
+    {
+      "systemTimeMs": 1797664701140,
+      "top": 9000.0
+    },
+    {
+      "systemTimeMs": 1797664701174,
+      "top": 9120.0
+    },
+    {
+      "systemTimeMs": 1797664702060,
+      "top": 9000.0
+    },
+    {
+      "systemTimeMs": 1797664702097,
+      "top": 8880.0
+    },
+    {
+      "systemTimeMs": 1797664702129,
+      "top": 8760.0
+    },
+    {
+      "systemTimeMs": 1797664702176,
+      "top": 8640.0
+    },
+    {
+      "systemTimeMs": 1797664702207,
+      "top": 8520.0
+    },
+    {
+      "systemTimeMs": 1797664702241,
+      "top": 8400.0
+    },
+    {
+      "systemTimeMs": 1797664702258,
+      "top": 8280.0
+    },
+    {
+      "systemTimeMs": 1797664702290,
+      "top": 8160.0
+    },
+    {
+      "systemTimeMs": 1797664702324,
+      "top": 8040.0
+    },
+    {
+      "systemTimeMs": 1797664702358,
+      "top": 7920.0
+    },
+    {
+      "systemTimeMs": 1797664702392,
+      "top": 7800.0
+    },
+    {
+      "systemTimeMs": 1797664702424,
+      "top": 7680.0
+    },
+    {
+      "systemTimeMs": 1797664702459,
+      "top": 7560.0
+    },
+    {
+      "systemTimeMs": 1797664702490,
+      "top": 7440.0
+    },
+    {
+      "systemTimeMs": 1797664702524,
+      "top": 7320.0
+    },
+    {
+      "systemTimeMs": 1797664702557,
+      "top": 7200.0
+    },
+    {
+      "systemTimeMs": 1797664702592,
+      "top": 7080.0
+    },
+    {
+      "systemTimeMs": 1797664702624,
+      "top": 6960.0
+    },
+    {
+      "systemTimeMs": 1797664702641,
+      "top": 6840.0
+    },
+    {
+      "systemTimeMs": 1797664702674,
+      "top": 6720.0
+    },
+    {
+      "systemTimeMs": 1797664702708,
+      "top": 6600.0
+    },
+    {
+      "systemTimeMs": 1797664702741,
+      "top": 6480.0
+    },
+    {
+      "systemTimeMs": 1797664702774,
+      "top": 6360.0
+    },
+    {
+      "systemTimeMs": 1797664702807,
+      "top": 6240.0
+    },
+    {
+      "systemTimeMs": 1797664702841,
+      "top": 6120.0
+    },
+    {
+      "systemTimeMs": 1797664702874,
+      "top": 6000.0
+    },
+    {
+      "systemTimeMs": 1797664702908,
+      "top": 5880.0
+    },
+    {
+      "systemTimeMs": 1797664702942,
+      "top": 5760.0
+    },
+    {
+      "systemTimeMs": 1797664702974,
+      "top": 5640.0
+    },
+    {
+      "systemTimeMs": 1797664703007,
+      "top": 5520.0
+    },
+    {
+      "systemTimeMs": 1797664703025,
+      "top": 5400.0
+    },
+    {
+      "systemTimeMs": 1797664703058,
+      "top": 5280.0
+    },
+    {
+      "systemTimeMs": 1797664703090,
+      "top": 5160.0
+    },
+    {
+      "systemTimeMs": 1797664703124,
+      "top": 5040.0
+    },
+    {
+      "systemTimeMs": 1797664703157,
+      "top": 4920.0
+    },
+    {
+      "systemTimeMs": 1797664703191,
+      "top": 4800.0
+    },
+    {
+      "systemTimeMs": 1797664703224,
+      "top": 4680.0
+    },
+    {
+      "systemTimeMs": 1797664703257,
+      "top": 4560.0
+    },
+    {
+      "systemTimeMs": 1797664704160,
+      "top": 4680.0
+    },
+    {
+      "systemTimeMs": 1797664704203,
+      "top": 4800.0
+    },
+    {
+      "systemTimeMs": 1797664704241,
+      "top": 4920.0
+    },
+    {
+      "systemTimeMs": 1797664704274,
+      "top": 5040.0
+    },
+    {
+      "systemTimeMs": 1797664704308,
+      "top": 5160.0
+    },
+    {
+      "systemTimeMs": 1797664704325,
+      "top": 5280.0
+    },
+    {
+      "systemTimeMs": 1797664704358,
+      "top": 5400.0
+    },
+    {
+      "systemTimeMs": 1797664704391,
+      "top": 5520.0
+    },
+    {
+      "systemTimeMs": 1797664704425,
+      "top": 5640.0
+    },
+    {
+      "systemTimeMs": 1797664704458,
+      "top": 5760.0
+    },
+    {
+      "systemTimeMs": 1797664704491,
+      "top": 5880.0
+    },
+    {
+      "systemTimeMs": 1797664704525,
+      "top": 6000.0
+    },
+    {
+      "systemTimeMs": 1797664704574,
+      "top": 6120.0
+    },
+    {
+      "systemTimeMs": 1797664704608,
+      "top": 6240.0
+    },
+    {
+      "systemTimeMs": 1797664704641,
+      "top": 6360.0
+    },
+    {
+      "systemTimeMs": 1797664704675,
+      "top": 6480.0
+    },
+    {
+      "systemTimeMs": 1797664704707,
+      "top": 6600.0
+    },
+    {
+      "systemTimeMs": 1797664704741,
+      "top": 6720.0
+    },
+    {
+      "systemTimeMs": 1797664704758,
+      "top": 6840.0
+    },
+    {
+      "systemTimeMs": 1797664704790,
+      "top": 6960.0
+    },
+    {
+      "systemTimeMs": 1797664704823,
+      "top": 7080.0
+    },
+    {
+      "systemTimeMs": 1797664704856,
+      "top": 7200.0
+    },
+    {
+      "systemTimeMs": 1797664704890,
+      "top": 7320.0
+    },
+    {
+      "systemTimeMs": 1797664704923,
+      "top": 7440.0
+    },
+    {
+      "systemTimeMs": 1797664704957,
+      "top": 7560.0
+    },
+    {
+      "systemTimeMs": 1797664704990,
+      "top": 7680.0
+    },
+    {
+      "systemTimeMs": 1797664705025,
+      "top": 7800.0
+    },
+    {
+      "systemTimeMs": 1797664705057,
+      "top": 7920.0
+    },
+    {
+      "systemTimeMs": 1797664705090,
+      "top": 8040.0
+    },
+    {
+      "systemTimeMs": 1797664705123,
+      "top": 8160.0
+    },
+    {
+      "systemTimeMs": 1797664705140,
+      "top": 8280.0
+    },
+    {
+      "systemTimeMs": 1797664705173,
+      "top": 8400.0
+    },
+    {
+      "systemTimeMs": 1797664705207,
+      "top": 8520.0
+    },
+    {
+      "systemTimeMs": 1797664705240,
+      "top": 8640.0
+    },
+    {
+      "systemTimeMs": 1797664705273,
+      "top": 8760.0
+    },
+    {
+      "systemTimeMs": 1797664705307,
+      "top": 8880.0
+    },
+    {
+      "systemTimeMs": 1797664705340,
+      "top": 9000.0
+    },
+    {
+      "systemTimeMs": 1797664705374,
+      "top": 9120.0
+    },
+    {
+      "systemTimeMs": 1797664706260,
+      "top": 9240.0
+    },
+    {
+      "systemTimeMs": 1797664706308,
+      "top": 9360.0
+    },
+    {
+      "systemTimeMs": 1797664706341,
+      "top": 9480.0
+    },
+    {
+      "systemTimeMs": 1797664706374,
+      "top": 9600.0
+    },
+    {
+      "systemTimeMs": 1797664706407,
+      "top": 9720.0
+    },
+    {
+      "systemTimeMs": 1797664706425,
+      "top": 9840.0
+    },
+    {
+      "systemTimeMs": 1797664706458,
+      "top": 9960.0
+    },
+    {
+      "systemTimeMs": 1797664706491,
+      "top": 10080.0
+    },
+    {
+      "systemTimeMs": 1797664706524,
+      "top": 10200.0
+    },
+    {
+      "systemTimeMs": 1797664706557,
+      "top": 10320.0
+    },
+    {
+      "systemTimeMs": 1797664706591,
+      "top": 10440.0
+    },
+    {
+      "systemTimeMs": 1797664706624,
+      "top": 10560.0
+    },
+    {
+      "systemTimeMs": 1797664706657,
+      "top": 10680.0
+    },
+    {
+      "systemTimeMs": 1797664706690,
+      "top": 10800.0
+    },
+    {
+      "systemTimeMs": 1797664706724,
+      "top": 10920.0
+    },
+    {
+      "systemTimeMs": 1797664706757,
+      "top": 11040.0
+    },
+    {
+      "systemTimeMs": 1797664706790,
+      "top": 11160.0
+    },
+    {
+      "systemTimeMs": 1797664706824,
+      "top": 11280.0
+    },
+    {
+      "systemTimeMs": 1797664706841,
+      "top": 11400.0
+    },
+    {
+      "systemTimeMs": 1797664706874,
+      "top": 11520.0
+    },
+    {
+      "systemTimeMs": 1797664706907,
+      "top": 11640.0
+    },
+    {
+      "systemTimeMs": 1797664706940,
+      "top": 11760.0
+    },
+    {
+      "systemTimeMs": 1797664706975,
+      "top": 11880.0
+    },
+    {
+      "systemTimeMs": 1797664707007,
+      "top": 12000.0
+    },
+    {
+      "systemTimeMs": 1797664707042,
+      "top": 12120.0
+    },
+    {
+      "systemTimeMs": 1797664707074,
+      "top": 12240.0
+    },
+    {
+      "systemTimeMs": 1797664707107,
+      "top": 12360.0
+    },
+    {
+      "systemTimeMs": 1797664707140,
+      "top": 12480.0
+    },
+    {
+      "systemTimeMs": 1797664707174,
+      "top": 12600.0
+    },
+    {
+      "systemTimeMs": 1797664707207,
+      "top": 12720.0
+    },
+    {
+      "systemTimeMs": 1797664707224,
+      "top": 12840.0
+    },
+    {
+      "systemTimeMs": 1797664707257,
+      "top": 12960.0
+    },
+    {
+      "systemTimeMs": 1797664707291,
+      "top": 13080.0
+    },
+    {
+      "systemTimeMs": 1797664707324,
+      "top": 13200.0
+    },
+    {
+      "systemTimeMs": 1797664707357,
+      "top": 13320.0
+    },
+    {
+      "systemTimeMs": 1797664707391,
+      "top": 13440.0
+    },
+    {
+      "systemTimeMs": 1797664707424,
+      "top": 13560.0
+    },
+    {
+      "systemTimeMs": 1797664707457,
+      "top": 13680.0
+    },
+    {
+      "systemTimeMs": 1797664708360,
+      "top": 13560.0
+    },
+    {
+      "systemTimeMs": 1797664708403,
+      "top": 13440.0
+    },
+    {
+      "systemTimeMs": 1797664708428,
+      "top": 13320.0
+    },
+    {
+      "systemTimeMs": 1797664708475,
+      "top": 13200.0
+    },
+    {
+      "systemTimeMs": 1797664708508,
+      "top": 13080.0
+    },
+    {
+      "systemTimeMs": 1797664708525,
+      "top": 12960.0
+    },
+    {
+      "systemTimeMs": 1797664708575,
+      "top": 12840.0
+    },
+    {
+      "systemTimeMs": 1797664708590,
+      "top": 12720.0
+    },
+    {
+      "systemTimeMs": 1797664708624,
+      "top": 12600.0
+    },
+    {
+      "systemTimeMs": 1797664708657,
+      "top": 12480.0
+    },
+    {
+      "systemTimeMs": 1797664708690,
+      "top": 12360.0
+    },
+    {
+      "systemTimeMs": 1797664708724,
+      "top": 12240.0
+    },
+    {
+      "systemTimeMs": 1797664708757,
+      "top": 12120.0
+    },
+    {
+      "systemTimeMs": 1797664708790,
+      "top": 12000.0
+    },
+    {
+      "systemTimeMs": 1797664708824,
+      "top": 11880.0
+    },
+    {
+      "systemTimeMs": 1797664708857,
+      "top": 11760.0
+    },
+    {
+      "systemTimeMs": 1797664708890,
+      "top": 11640.0
+    },
+    {
+      "systemTimeMs": 1797664708924,
+      "top": 11520.0
+    },
+    {
+      "systemTimeMs": 1797664708959,
+      "top": 11400.0
+    },
+    {
+      "systemTimeMs": 1797664708974,
+      "top": 11280.0
+    },
+    {
+      "systemTimeMs": 1797664709007,
+      "top": 11160.0
+    },
+    {
+      "systemTimeMs": 1797664709043,
+      "top": 11040.0
+    },
+    {
+      "systemTimeMs": 1797664709074,
+      "top": 10920.0
+    },
+    {
+      "systemTimeMs": 1797664709107,
+      "top": 10800.0
+    },
+    {
+      "systemTimeMs": 1797664709141,
+      "top": 10680.0
+    },
+    {
+      "systemTimeMs": 1797664709174,
+      "top": 10560.0
+    },
+    {
+      "systemTimeMs": 1797664709207,
+      "top": 10440.0
+    },
+    {
+      "systemTimeMs": 1797664709240,
+      "top": 10320.0
+    },
+    {
+      "systemTimeMs": 1797664709275,
+      "top": 10200.0
+    },
+    {
+      "systemTimeMs": 1797664709308,
+      "top": 10080.0
+    },
+    {
+      "systemTimeMs": 1797664709324,
+      "top": 9960.0
+    },
+    {
+      "systemTimeMs": 1797664709358,
+      "top": 9840.0
+    },
+    {
+      "systemTimeMs": 1797664709391,
+      "top": 9720.0
+    },
+    {
+      "systemTimeMs": 1797664709426,
+      "top": 9600.0
+    },
+    {
+      "systemTimeMs": 1797664709458,
+      "top": 9480.0
+    },
+    {
+      "systemTimeMs": 1797664709492,
+      "top": 9360.0
+    },
+    {
+      "systemTimeMs": 1797664709525,
+      "top": 9240.0
+    },
+    {
+      "systemTimeMs": 1797664709557,
+      "top": 9120.0
+    },
+    {
+      "systemTimeMs": 1797664710460,
+      "top": 9240.0
+    },
+    {
+      "systemTimeMs": 1797664710507,
+      "top": 9360.0
+    },
+    {
+      "systemTimeMs": 1797664710557,
+      "top": 9480.0
+    },
+    {
+      "systemTimeMs": 1797664710591,
+      "top": 9600.0
+    },
+    {
+      "systemTimeMs": 1797664710624,
+      "top": 9720.0
+    },
+    {
+      "systemTimeMs": 1797664710640,
+      "top": 9840.0
+    },
+    {
+      "systemTimeMs": 1797664710674,
+      "top": 9960.0
+    },
+    {
+      "systemTimeMs": 1797664710691,
+      "top": 10080.0
+    },
+    {
+      "systemTimeMs": 1797664710724,
+      "top": 10200.0
+    },
+    {
+      "systemTimeMs": 1797664710759,
+      "top": 10320.0
+    },
+    {
+      "systemTimeMs": 1797664710791,
+      "top": 10440.0
+    },
+    {
+      "systemTimeMs": 1797664710824,
+      "top": 10560.0
+    },
+    {
+      "systemTimeMs": 1797664710857,
+      "top": 10680.0
+    },
+    {
+      "systemTimeMs": 1797664710890,
+      "top": 10800.0
+    },
+    {
+      "systemTimeMs": 1797664710924,
+      "top": 10920.0
+    },
+    {
+      "systemTimeMs": 1797664710957,
+      "top": 11040.0
+    },
+    {
+      "systemTimeMs": 1797664710990,
+      "top": 11160.0
+    },
+    {
+      "systemTimeMs": 1797664711025,
+      "top": 11280.0
+    },
+    {
+      "systemTimeMs": 1797664711043,
+      "top": 11400.0
+    },
+    {
+      "systemTimeMs": 1797664711074,
+      "top": 11520.0
+    },
+    {
+      "systemTimeMs": 1797664711107,
+      "top": 11640.0
+    },
+    {
+      "systemTimeMs": 1797664711141,
+      "top": 11760.0
+    },
+    {
+      "systemTimeMs": 1797664711174,
+      "top": 11880.0
+    },
+    {
+      "systemTimeMs": 1797664711207,
+      "top": 12000.0
+    },
+    {
+      "systemTimeMs": 1797664711241,
+      "top": 12120.0
+    },
+    {
+      "systemTimeMs": 1797664711274,
+      "top": 12240.0
+    },
+    {
+      "systemTimeMs": 1797664711307,
+      "top": 12360.0
+    },
+    {
+      "systemTimeMs": 1797664711340,
+      "top": 12480.0
+    },
+    {
+      "systemTimeMs": 1797664711374,
+      "top": 12600.0
+    },
+    {
+      "systemTimeMs": 1797664711407,
+      "top": 12720.0
+    },
+    {
+      "systemTimeMs": 1797664711424,
+      "top": 12840.0
+    },
+    {
+      "systemTimeMs": 1797664711457,
+      "top": 12960.0
+    },
+    {
+      "systemTimeMs": 1797664711491,
+      "top": 13080.0
+    },
+    {
+      "systemTimeMs": 1797664711524,
+      "top": 13200.0
+    },
+    {
+      "systemTimeMs": 1797664711574,
+      "top": 13320.0
+    },
+    {
+      "systemTimeMs": 1797664711607,
+      "top": 13440.0
+    },
+    {
+      "systemTimeMs": 1797664711640,
+      "top": 13560.0
+    },
+    {
+      "systemTimeMs": 1797664711673,
+      "top": 13680.0
+    },
+    {
+      "systemTimeMs": 1797664712560,
+      "top": 13800.0
+    },
+    {
+      "systemTimeMs": 1797664712641,
+      "top": 13920.0
+    },
+    {
+      "systemTimeMs": 1797664712657,
+      "top": 14040.0
+    },
+    {
+      "systemTimeMs": 1797664712690,
+      "top": 14160.0
+    },
+    {
+      "systemTimeMs": 1797664712724,
+      "top": 14280.0
+    },
+    {
+      "systemTimeMs": 1797664712740,
+      "top": 14400.0
+    },
+    {
+      "systemTimeMs": 1797664712775,
+      "top": 14520.0
+    },
+    {
+      "systemTimeMs": 1797664712807,
+      "top": 14640.0
+    },
+    {
+      "systemTimeMs": 1797664712842,
+      "top": 14760.0
+    },
+    {
+      "systemTimeMs": 1797664712873,
+      "top": 14880.0
+    }
+  ],
+  "frameClockEnabled": true,
+  "process": {
+    "samples": 281,
+    "memoryMB": 93.32899475097656,
+    "endMemoryMB": 93.29774475097656,
+    "cpuPercent": 20.120864883518426,
+    "elapsedMs": 14909.279582992895,
+    "threads": [],
+    "fullRunCpuPercent": 20.007915512141988,
+    "fullRunMemoryMB": 93.32899475097656,
+    "measurementWindow": {
+      "startEpochMs": 1797664697859.5,
+      "endEpochMs": 1797664712847.8037,
+      "basis": "measured wheel-input window"
+    },
+    "cpuMeasurement": "inputWindow",
+    "samplesPath": "run2-process-samples.json"
+  },
+  "input": {
+    "pattern": "realistic-agent-screen-direct",
+    "postingRoute": "skylight",
+    "steps": 276,
+    "physicalClicks": 276,
+    "macScrollSign": 1,
+    "macScrollMode": "line",
+    "macScrollWheelCount": 2,
+    "macScrollSource": "hid",
+    "macScrollLocation": true,
+    "macScrollTap": "hid",
+    "macScrollUserData": 0,
+    "logicalPixelsPerStep": 120,
+    "startedEpochMs": 1797664697859.5,
+    "elapsedMs": 14988.303749996703,
+    "interactiveKeyEvents": [],
+    "maxLatenessMs": 7.974874998792075,
+    "p95LatenessMs": 1.8898749953368679,
+    "meanLatenessMs": 0.4706434533594723,
+    "maxAckLatenessMs": 2.67033300769981,
+    "p95AckLatenessMs": 0.42033300269395113,
+    "meanAckLatenessMs": 0.1695350258450017,
+    "benchmarkArm": {
+      "file": "/Users/jordanottar/.cache/cove-native-mac-agentscreen-final-5000-1/run2.arm",
+      "timeMs": 1797664697754.5679
+    },
+    "interactionMessageLatency": {
+      "count": 0,
+      "meanMs": null,
+      "maxMs": null,
+      "p95Ms": null,
+      "events": []
+    }
+  },
+  "windowPreparation": {
+    "windowId": 10823,
+    "initialState": "agent-screen-display",
+    "targetWidth": 1200,
+    "targetHeight": 850,
+    "x": 0,
+    "y": 30,
+    "width": 1200.0,
+    "height": 882.0,
+    "screenshotWidth": 1200.0,
+    "screenshotHeight": 882.0,
+    "screenScale": 1.0,
+    "displayId": 42,
+    "displayWidth": 1240,
+    "displayHeight": 922,
+    "sizeMatches": true
+  },
+  "validity": {
+    "warnings": [],
+    "valid": true
+  }
+}

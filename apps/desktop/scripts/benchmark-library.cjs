@@ -591,7 +591,7 @@ async function browseAgentScreen(win) {
   );
   const browsing = evalIn(
     win,
-    `window.__pondBenchInput.browseGridExternal(${WINDOW_MS}, { steps: ${expectedSteps}, graceMs: 5000 })`,
+    `window.__pondBenchInput.browseGridExternal(${WINDOW_MS}, { steps: ${expectedSteps}, graceMs: 5000, pattern: ${JSON.stringify(browsePattern)}, burstMs: ${browse.burstMs}, pauseMs: ${browse.pauseMs} })`,
     WINDOW_MS + 10_000,
   );
   const dose = await runAgentScreenInput();

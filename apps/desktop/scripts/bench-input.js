@@ -729,6 +729,11 @@
     const scroller = options.scroller ?? findGridScroller();
     const expectedSteps = options.steps ?? Math.ceil(ms / 16);
     const graceMs = options.graceMs ?? 2000;
+    const realistic = options.pattern === "realistic";
+    const burstMs = options.burstMs ?? 1200;
+    const pauseMs = options.pauseMs ?? 900;
+    const activeTailMs = options.activeTailMs ?? 200;
+    let inputStarted = null;
     const startTop = scroller.scrollTop;
     const initialMaximum = Math.max(
       0,
@@ -736,7 +741,17 @@
     );
     const initialScrollHeight = scroller.scrollHeight;
     const inputProbe = startInputProbe({ scroller });
-    const frameStats = startFrameStats();
+    const frameStats = startFrameStats(
+      realistic
+        ? {
+            active: () => {
+              if (inputStarted === null) return false;
+              const elapsed = performance.now() - inputStarted;
+              return elapsed % (burstMs + pauseMs) < burstMs + activeTailMs;
+            },
+          }
+        : {},
+    );
     const waitingStarted = performance.now();
     let started;
     try {
@@ -747,6 +762,7 @@
         await sleep(5);
       }
       started = performance.now();
+      inputStarted = started;
       const minimumEnd = started + ms;
       /**
        * Trusted wheel input may be coalesced by the engine, so the dose length is

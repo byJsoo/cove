@@ -134,8 +134,9 @@ async function runAgentScreen(phase, saves, sandbox, output) {
     );
   }
   const windowId = launch.window?.windowId;
+  let placedWindow = null;
   if (Number.isInteger(windowId)) {
-    await agentScreen.control.call(
+    const placed = await agentScreen.control.call(
       "placeWindow",
       {
         displayId: agentScreen.display.displayId,
@@ -145,6 +146,18 @@ async function runAgentScreen(phase, saves, sandbox, output) {
         timeoutSeconds: 5,
       },
       8000,
+    );
+    placedWindow = placed.window ?? null;
+  }
+  if (Number.isInteger(windowId)) {
+    writeFileSync(
+      path.join(sandbox, "agent-window.json"),
+      `${JSON.stringify({
+        pid,
+        windowId,
+        x: placedWindow?.x ?? 0,
+        y: placedWindow?.y ?? 0,
+      })}\n`,
     );
   }
 

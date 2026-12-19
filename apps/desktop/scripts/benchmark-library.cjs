@@ -7,6 +7,7 @@ const { app } = require("electron");
 const { spawn } = require("node:child_process");
 const { randomBytes } = require("node:crypto");
 const {
+  existsSync,
   linkSync,
   mkdirSync,
   readdirSync,
@@ -510,20 +511,51 @@ async function browseXtest(win) {
   };
 }
 
+async function agentWindowMetadata() {
+  const metadataPath = nodePath.join(sandbox, "agent-window.json");
+  const deadline = Date.now() + 5000;
+  while (Date.now() < deadline) {
+    if (existsSync(metadataPath)) {
+      const metadata = JSON.parse(readFileSync(metadataPath, "utf8"));
+      if (
+        Number.isInteger(metadata.pid) &&
+        Number.isInteger(metadata.windowId)
+      ) {
+        return metadata;
+      }
+    }
+    await sleep(50);
+  }
+  throw new Error("Agent Screen window metadata did not arrive");
+}
+
 async function runAgentScreenInput() {
   const inputOutput = nodePath.join(
     sandbox,
     `agent-screen-input-${process.pid}-${Date.now()}.json`,
   );
-  const script = nodePath.join(__dirname, "agent-screen-input.cjs");
+  const direct = process.env.POND_BENCH_AGENT_INPUT_BACKEND === "direct";
+  const metadata = direct ? await agentWindowMetadata() : null;
+  const script = nodePath.join(
+    __dirname,
+    direct ? "agent-screen-direct-input.py" : "agent-screen-input.cjs",
+  );
+  const command = direct ? "python3" : process.execPath;
+  const environment = {
+    ...process.env,
+    POND_BENCH_AGENT_INPUT_OUTPUT: inputOutput,
+    POND_BENCH_WINDOW_MS: String(WINDOW_MS),
+  };
+  if (!direct) environment.ELECTRON_RUN_AS_NODE = "1";
+  if (metadata) {
+    environment.POND_BENCH_AGENT_PID = String(metadata.pid);
+    environment.POND_BENCH_AGENT_WINDOW_ID = String(metadata.windowId);
+    environment.POND_BENCH_AGENT_WINDOW_X = String(metadata.x ?? 0);
+    environment.POND_BENCH_AGENT_WINDOW_Y = String(metadata.y ?? 0);
+  }
   await new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [script], {
-      env: {
-        ...process.env,
-        ELECTRON_RUN_AS_NODE: "1",
-        POND_BENCH_AGENT_INPUT_OUTPUT: inputOutput,
-        POND_BENCH_WINDOW_MS: String(WINDOW_MS),
-      },
+    const child = spawn(command, [script], {
+      env: environment,
       stdio: ["ignore", "ignore", "pipe"],
     });
     let stderr = "";
@@ -561,6 +593,10 @@ async function browseAgentScreen(win) {
   return {
     ...detail,
     agentScreen: {
+      backend:
+        process.env.POND_BENCH_AGENT_INPUT_BACKEND === "direct"
+          ? "direct"
+          : "control",
       displayId: Number(process.env.POND_BENCH_AGENT_DISPLAY_ID),
       scale: Number(process.env.POND_BENCH_AGENT_SCALE ?? 1),
       input: dose,

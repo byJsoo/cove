@@ -142,24 +142,31 @@ class XTest:
 def drive_prelude(driver, x, y):
     events = []
 
-    def record(action, **extra):
-        events.append({"action": action, "timeMs": epoch_ms(), **extra})
+    def record(action, injected_at, **extra):
+        events.append(
+            {"action": action, "timeMs": injected_at, "epochMs": injected_at, **extra}
+        )
 
     driver.move(x, y)
+    injected_at = epoch_ms()
     driver.button(1)
-    record("click", x=x, y=y)
+    record("click", injected_at, x=x, y=y)
     time.sleep(0.12)
+    injected_at = epoch_ms()
     driver.button(1)
-    record("doubleClick", x=x, y=y)
+    record("doubleClick", injected_at, x=x, y=y)
     time.sleep(0.75)
+    injected_at = epoch_ms()
     driver.key("ArrowRight")
-    record("key", key="ArrowRight")
+    record("key", injected_at, key="ArrowRight")
     time.sleep(0.12)
+    injected_at = epoch_ms()
     driver.key("ArrowRight")
-    record("key", key="ArrowRight")
+    record("key", injected_at, key="ArrowRight")
     time.sleep(0.35)
+    injected_at = epoch_ms()
     driver.key("Escape")
-    record("key", key="Escape")
+    record("key", injected_at, key="Escape")
     time.sleep(0.2)
     return {
         "implementation": "ctypes XTestFakeButtonEvent/XTestFakeKeyEvent",
@@ -222,6 +229,7 @@ def resize_worker(window_id, schedule, started_mono, events):
             {
                 "scheduledOffsetMs": offset_ms,
                 "timeMs": time_ms,
+                "epochMs": time_ms,
                 "width": width,
                 "height": height,
                 "actualWidth": actual[0],
@@ -285,6 +293,7 @@ def drive_realistic(
                     "direction": action["direction"],
                     "scheduledOffsetMs": offset_ms,
                     "timeMs": injected_at,
+                    "epochMs": injected_at,
                     "latenessMs": lateness,
                 }
             )
@@ -295,6 +304,7 @@ def drive_realistic(
                     "action": "key",
                     "key": action["key"],
                     "timeMs": injected_at,
+                    "epochMs": injected_at,
                     "scheduledOffsetMs": offset_ms,
                     "latenessMs": lateness,
                 }

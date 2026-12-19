@@ -32,6 +32,7 @@ const {
   browsePatternMetadata,
   browsingInputWarnings,
   inputMetadata,
+  interactionLatencyReport,
   interactionMetadata,
   interactiveResizeSchedule,
   parseBenchmarkInput,
@@ -431,11 +432,23 @@ async function driveInteractivePrelude(win) {
     events.push({ action, timeMs: Date.now() - started, ...extra });
   };
   const point = await firstCardPoint(win);
+  let inputEpochMs = Date.now();
   sendTrustedMouseClick(win, point.x, point.y, 1);
-  record("click", { x: point.x, y: point.y, saveId: point.id });
+  record("click", {
+    epochMs: inputEpochMs,
+    x: point.x,
+    y: point.y,
+    saveId: point.id,
+  });
   await sleep(120);
+  inputEpochMs = Date.now();
   sendTrustedMouseClick(win, point.x, point.y, 2);
-  record("doubleClick", { x: point.x, y: point.y, saveId: point.id });
+  record("doubleClick", {
+    epochMs: inputEpochMs,
+    x: point.x,
+    y: point.y,
+    saveId: point.id,
+  });
   await waitForRenderer(
     win,
     'Boolean(document.querySelector("[data-save-details]"))',
@@ -443,14 +456,17 @@ async function driveInteractivePrelude(win) {
     "interactive prelude details open",
   );
   await sleep(350);
+  inputEpochMs = Date.now();
   sendTrustedKey(win, "ArrowRight");
-  record("key", { key: "ArrowRight" });
+  record("key", { epochMs: inputEpochMs, key: "ArrowRight" });
   await sleep(120);
+  inputEpochMs = Date.now();
   sendTrustedKey(win, "ArrowRight");
-  record("key", { key: "ArrowRight" });
+  record("key", { epochMs: inputEpochMs, key: "ArrowRight" });
   await sleep(350);
+  inputEpochMs = Date.now();
   sendTrustedKey(win, "Escape");
-  record("key", { key: "Escape" });
+  record("key", { epochMs: inputEpochMs, key: "Escape" });
   await waitForRenderer(
     win,
     '!document.querySelector("[data-save-details]")',
@@ -476,6 +492,7 @@ async function driveInteractiveResize(win) {
   for (const step of schedule) {
     const waitMs = step.atMs - (Date.now() - started);
     if (waitMs > 0) await sleep(waitMs);
+    const inputEpochMs = Date.now();
     win.setContentSize(step.width, step.height);
     const timeMs = Date.now() - started;
     const deadline = Date.now() + 1500;
@@ -490,6 +507,7 @@ async function driveInteractiveResize(win) {
     events.push({
       scheduledOffsetMs: step.atMs,
       timeMs,
+      epochMs: inputEpochMs,
       width: step.width,
       height: step.height,
       actualWidth: actual[0],
@@ -516,6 +534,7 @@ async function browseTrustedRealistic(win) {
   let burstTurns = 0;
   let previousDirection = null;
   let burstCount = 0;
+  let firstInputEpochMs = null;
   const pendingKeys = interactiveMode
     ? interaction.measuredKeySchedule.map((step) => ({ ...step }))
     : [];
@@ -524,12 +543,14 @@ async function browseTrustedRealistic(win) {
     const elapsed = Math.min(WINDOW_MS, Date.now() - started);
     while (pendingKeys.length > 0 && elapsed >= pendingKeys[0].atMs) {
       const step = pendingKeys.shift();
+      const inputEpochMs = Date.now();
       sendTrustedKey(win, step.key);
       interactiveKeyEvents.push({
         action: "key",
         key: step.key,
         scheduledOffsetMs: step.atMs,
         timeMs: elapsed,
+        epochMs: inputEpochMs,
         latenessMs: elapsed - step.atMs,
       });
     }
@@ -548,6 +569,7 @@ async function browseTrustedRealistic(win) {
       previousDirection = direction;
       const dueTurns = Math.floor(burstElapsed / tickMs) + 1;
       while (burstTurns < dueTurns) {
+        firstInputEpochMs ??= Date.now();
         win.webContents.sendInputEvent({
           type: "mouseWheel",
           x,
@@ -573,6 +595,7 @@ async function browseTrustedRealistic(win) {
     burstMs,
     pauseMs,
     eventIntervalMs: tickMs,
+    firstInputEpochMs,
     interactiveKeyEvents,
   };
 }
@@ -1273,6 +1296,11 @@ async function measure(ctx, win) {
   if (interactivePrelude)
     scenarios.browsing.interactivePrelude = interactivePrelude;
   if (interactionProbe) scenarios.browsing.interaction = interactionProbe;
+  if (interactiveMode) {
+    scenarios.browsing.interactionLatency = interactionLatencyReport(
+      scenarios.browsing,
+    );
+  }
   if (!BROWSING_ONLY) {
     onStep("previews");
     await ctx.navigate("/");

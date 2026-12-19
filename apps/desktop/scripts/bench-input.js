@@ -16,6 +16,16 @@
     return Math.round(value * 10) / 10;
   }
 
+  function epochNow() {
+    return (performance.timeOrigin ?? 0) + performance.now();
+  }
+
+  function eventEpochMs(event) {
+    return (
+      (performance.timeOrigin ?? 0) + (event?.timeStamp ?? performance.now())
+    );
+  }
+
   function sleep(ms) {
     return new Promise((resolve) => {
       setTimeout(resolve, ms);
@@ -172,6 +182,8 @@
     };
     const wheelTiming = [];
     const probeStarted = performance.now();
+    const timeOrigin = performance.timeOrigin ?? 0;
+    let firstScrollMovement = null;
     const initial = scrollerSnapshot(scroller);
     const scroll = {
       events: 0,
@@ -206,16 +218,20 @@
       wheelTiming.push({
         atMs: performance.now() - probeStarted,
         timeStamp: event.timeStamp,
+        epochMs: eventEpochMs(event),
+        receivedEpochMs: epochNow(),
         trusted: event.isTrusted,
         deltaY: amount,
       });
     };
 
     const sampleScroll = () => {
-      if (!scroller) return;
+      if (!scroller) return 0;
       const top = scroller.scrollTop;
+      let movement = 0;
       if (lastTop !== null && top !== lastTop) {
-        scroll.movement += Math.abs(top - lastTop);
+        movement = top - lastTop;
+        scroll.movement += Math.abs(movement);
       }
       scroll.endTop = top;
       scroll.minTop =
@@ -223,12 +239,33 @@
       scroll.maxTop =
         scroll.maxTop === null ? top : Math.max(scroll.maxTop, top);
       lastTop = top;
+      return movement;
     };
 
-    const scrollListener = () => {
+    const scrollListener = (event) => {
       if (stopped) return;
       scroll.events += 1;
-      sampleScroll();
+      const movement = sampleScroll();
+      if (movement !== 0 && firstScrollMovement === null) {
+        firstScrollMovement = {
+          atMs: performance.now() - probeStarted,
+          timeStamp: event?.timeStamp ?? null,
+          epochMs: event ? eventEpochMs(event) : null,
+          receivedEpochMs: epochNow(),
+          top: scroller.scrollTop,
+          movement,
+        };
+        requestAnimationFrame((frameTime) => {
+          if (!firstScrollMovement) return;
+          firstScrollMovement.frameEpochMs = timeOrigin + frameTime;
+          firstScrollMovement.frameCallbackEpochMs = epochNow();
+          requestAnimationFrame((nextFrameTime) => {
+            if (!firstScrollMovement) return;
+            firstScrollMovement.nextFrameEpochMs = timeOrigin + nextFrameTime;
+            firstScrollMovement.nextFrameCallbackEpochMs = epochNow();
+          });
+        });
+      }
     };
 
     for (const type of INPUT_EVENT_TYPES) {
@@ -272,6 +309,8 @@
           deltaY,
           wheelTiming,
           scroll,
+          timeOrigin,
+          firstScrollMovement,
         };
         return finalReport;
       },
@@ -885,6 +924,7 @@
     let stopped = false;
     let finalReport = null;
     const pendingNavigationKeys = [];
+    const timeOrigin = performance.timeOrigin ?? 0;
     const report = {
       selectionEvents: 0,
       selectionChanges: 0,
@@ -893,15 +933,40 @@
       detailsOpened: 0,
       detailsClosed: 0,
       resizeEvents: 0,
+      inputEvents: [],
       log: [],
+    };
+
+    const recordInputEvent = (type, event, detail = {}) => {
+      if (report.inputEvents.length >= 200) return null;
+      const entry = {
+        type,
+        atMs: roundMs(performance.now() - started),
+        timeStamp: event?.timeStamp ?? null,
+        epochMs: event ? eventEpochMs(event) : null,
+        receivedEpochMs: epochNow(),
+        ...detail,
+      };
+      report.inputEvents.push(entry);
+      return entry;
     };
 
     const log = (action, detail = {}) => {
       if (report.log.length >= 200) return;
-      report.log.push({
+      const entry = {
         action,
         atMs: roundMs(performance.now() - started),
+        observedEpochMs: epochNow(),
         ...detail,
+      };
+      report.log.push(entry);
+      requestAnimationFrame((frameTime) => {
+        entry.frameEpochMs = timeOrigin + frameTime;
+        entry.frameCallbackEpochMs = epochNow();
+        requestAnimationFrame((nextFrameTime) => {
+          entry.nextFrameEpochMs = timeOrigin + nextFrameTime;
+          entry.nextFrameCallbackEpochMs = epochNow();
+        });
       });
     };
 
@@ -912,7 +977,7 @@
       );
       if (!pending) return null;
       pending.counted = true;
-      return pending.key;
+      return pending;
     };
 
     const scan = () => {
@@ -931,7 +996,7 @@
         report.cursorEvents += 1;
         keyboardEffect = consumePendingNavigationKey();
         if (keyboardEffect) {
-          log("keyboardSelection", { id: cursorId, key: keyboardEffect });
+          log("keyboardSelection", { id: cursorId, key: keyboardEffect.key });
         } else {
           log("cursor", { id: cursorId });
         }
@@ -944,7 +1009,7 @@
         keyboardEffect ??= consumePendingNavigationKey();
         log(keyboardEffect ? "keyboardDetailsNavigation" : "detailsTarget", {
           label: detailsLabel,
-          key: keyboardEffect,
+          key: keyboardEffect?.key,
         });
       }
 
@@ -959,11 +1024,17 @@
     };
 
     const keyListener = (event) => {
-      if (
-        !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)
-      ) {
+      const navigationKeys = [
+        "ArrowLeft",
+        "ArrowRight",
+        "ArrowUp",
+        "ArrowDown",
+      ];
+      if (![...navigationKeys, "Enter", "Escape"].includes(event.key)) {
         return;
       }
+      recordInputEvent("keydown", event, { key: event.key });
+      if (!navigationKeys.includes(event.key)) return;
       pendingNavigationKeys.push({
         key: event.key,
         atMs: performance.now() - started,
@@ -971,6 +1042,7 @@
       });
     };
     const clickListener = (event) => {
+      recordInputEvent("click", event, { clickCount: event.detail });
       const card = event.target?.closest?.(CARD_SELECTOR);
       if (!card) return;
       report.selectionEvents += 1;
@@ -979,13 +1051,29 @@
         clickCount: event.detail,
       });
     };
-    const resizeListener = () => {
+    const resizeListener = (event) => {
+      recordInputEvent("resize", event, {
+        width: window.innerWidth,
+        height: window.innerHeight,
+      });
       report.resizeEvents += 1;
       log("windowResize", {
         width: window.innerWidth,
         height: window.innerHeight,
       });
     };
+    const mutationObserver = new MutationObserver(scan);
+    mutationObserver.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: [
+        "aria-activedescendant",
+        "aria-label",
+        "data-cursor",
+        "data-selected",
+      ],
+    });
     const interval = setInterval(scan, 25);
     window.addEventListener("keydown", keyListener, {
       capture: true,
@@ -1003,6 +1091,7 @@
         scan();
         stopped = true;
         clearInterval(interval);
+        mutationObserver.disconnect();
         window.removeEventListener("keydown", keyListener, true);
         window.removeEventListener("resize", resizeListener);
         window.removeEventListener("click", clickListener, true);

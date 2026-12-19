@@ -215,6 +215,325 @@ function interactionMetadata(enabled, windowSize = {}) {
   };
 }
 
+function finiteMs(value) {
+  return Number.isFinite(value) ? value : null;
+}
+
+function roundLatencyMs(value) {
+  return Number.isFinite(value) ? Math.round(value * 100) / 100 : null;
+}
+
+function latencyDistribution(values) {
+  const finite = values.filter((value) => Number.isFinite(value));
+  if (finite.length === 0) {
+    return { count: 0, meanMs: null, p95Ms: null, maxMs: null, minMs: null };
+  }
+  const ordered = [...finite].sort((left, right) => left - right);
+  const rank = Math.min(
+    ordered.length - 1,
+    Math.max(0, Math.ceil((95 / 100) * ordered.length) - 1),
+  );
+  const mean = finite.reduce((sum, value) => sum + value, 0) / finite.length;
+  return {
+    count: finite.length,
+    meanMs: roundLatencyMs(mean),
+    p95Ms: roundLatencyMs(ordered[rank]),
+    maxMs: roundLatencyMs(ordered.at(-1)),
+    minMs: roundLatencyMs(ordered[0]),
+  };
+}
+
+function eventEpochMs(event) {
+  return finiteMs(event?.epochMs);
+}
+
+function injectedInteractiveInputs(detail) {
+  const resizeInputs = (detail.resizeEvents ?? []).map((event) => ({
+    ...event,
+    action: "resize",
+  }));
+  return [
+    ...(detail.interactivePrelude?.events ?? []),
+    ...(detail.interactiveKeyEvents ?? []),
+    ...resizeInputs,
+  ]
+    .flatMap((event, sequence) => {
+      const epochMs = eventEpochMs(event);
+      return Number.isFinite(epochMs) ? [{ ...event, sequence, epochMs }] : [];
+    })
+    .sort(
+      (left, right) =>
+        left.epochMs - right.epochMs || left.sequence - right.sequence,
+    );
+}
+
+function latencyEffectActions(input) {
+  if (input.action === "click") return ["selection"];
+  if (input.action === "doubleClick") return ["detailsOpen"];
+  if (input.action === "resize") return ["windowResize"];
+  if (input.action !== "key") return [];
+  if (input.key === "Enter") return ["detailsOpen"];
+  if (input.key === "Escape") return ["detailsClose"];
+  if (/^Arrow/.test(input.key ?? "")) {
+    return ["keyboardSelection", "keyboardDetailsNavigation"];
+  }
+  return [];
+}
+
+function rendererInputMatches(rendererInput, input) {
+  if (input.action === "key") {
+    return rendererInput.type === "keydown" && rendererInput.key === input.key;
+  }
+  if (input.action === "click" || input.action === "doubleClick") {
+    return rendererInput.type === "click";
+  }
+  if (input.action === "resize") return rendererInput.type === "resize";
+  return false;
+}
+
+function findRendererInput(rendererInputs, used, input) {
+  for (let index = 0; index < rendererInputs.length; index += 1) {
+    if (used.has(index)) continue;
+    const candidate = rendererInputs[index];
+    const receivedAt = finiteMs(candidate.receivedEpochMs);
+    if (!Number.isFinite(receivedAt)) continue;
+    if (receivedAt < input.epochMs - 50 || receivedAt > input.epochMs + 2000) {
+      continue;
+    }
+    if (!rendererInputMatches(candidate, input)) continue;
+    used.add(index);
+    return candidate;
+  }
+  return null;
+}
+
+function findLatencyEffect(effects, used, input) {
+  const actions = latencyEffectActions(input);
+  if (actions.length === 0) return null;
+  for (let index = 0; index < effects.length; index += 1) {
+    if (used.has(index)) continue;
+    const candidate = effects[index];
+    if (!actions.includes(candidate.action)) continue;
+    const observedAt = finiteMs(candidate.observedEpochMs);
+    if (!Number.isFinite(observedAt)) continue;
+    if (observedAt < input.epochMs - 30 || observedAt > input.epochMs + 1500) {
+      continue;
+    }
+    used.add(index);
+    return candidate;
+  }
+  return null;
+}
+
+function rendererObservedEpochMs(entry, timeOrigin) {
+  if (Number.isFinite(entry?.epochMs)) return entry.epochMs;
+  if (Number.isFinite(timeOrigin) && Number.isFinite(entry?.timeStamp)) {
+    return timeOrigin + entry.timeStamp;
+  }
+  return null;
+}
+
+function scrollLatencyReport(detail) {
+  const firstPost = (detail.xtest?.input?.events ?? []).find((event) =>
+    Number.isFinite(event.epochMs),
+  );
+  const firstInputEpochMs =
+    finiteMs(firstPost?.epochMs) ?? finiteMs(detail.firstInputEpochMs);
+  const wheelTiming = detail.inputProbe?.wheelTiming ?? [];
+  const firstWheel =
+    wheelTiming.find((event) => event.trusted) ?? wheelTiming[0] ?? null;
+  const firstScroll = detail.inputProbe?.firstScrollMovement ?? null;
+  const timeOrigin = finiteMs(detail.inputProbe?.timeOrigin);
+  const wheelEventEpochMs = rendererObservedEpochMs(firstWheel, timeOrigin);
+  const wheelReceivedEpochMs = finiteMs(firstWheel?.receivedEpochMs);
+  const scrollReceivedEpochMs = finiteMs(firstScroll?.receivedEpochMs);
+  const scrollFrameCallbackEpochMs = finiteMs(
+    firstScroll?.frameCallbackEpochMs,
+  );
+  const scrollNextFrameCallbackEpochMs = finiteMs(
+    firstScroll?.nextFrameCallbackEpochMs,
+  );
+  const report = {
+    complete: false,
+    firstInputEpochMs,
+    wheelEventEpochMs,
+    wheelReceivedEpochMs,
+    scrollReceivedEpochMs,
+    scrollFrameCallbackEpochMs,
+    scrollNextFrameCallbackEpochMs,
+    inputToRendererMs:
+      firstInputEpochMs !== null && wheelReceivedEpochMs !== null
+        ? roundLatencyMs(wheelReceivedEpochMs - firstInputEpochMs)
+        : null,
+    wheelEventAgeMs:
+      wheelEventEpochMs !== null && wheelReceivedEpochMs !== null
+        ? roundLatencyMs(wheelReceivedEpochMs - wheelEventEpochMs)
+        : null,
+    inputToScrollEventMs:
+      firstInputEpochMs !== null && scrollReceivedEpochMs !== null
+        ? roundLatencyMs(scrollReceivedEpochMs - firstInputEpochMs)
+        : null,
+    inputToScrollFrameCallbackMs:
+      firstInputEpochMs !== null && scrollFrameCallbackEpochMs !== null
+        ? roundLatencyMs(scrollFrameCallbackEpochMs - firstInputEpochMs)
+        : null,
+    inputToScrollNextFrameCallbackMs:
+      firstInputEpochMs !== null && scrollNextFrameCallbackEpochMs !== null
+        ? roundLatencyMs(scrollNextFrameCallbackEpochMs - firstInputEpochMs)
+        : null,
+    scrollEventToFrameCallbackMs:
+      scrollReceivedEpochMs !== null && scrollFrameCallbackEpochMs !== null
+        ? roundLatencyMs(scrollFrameCallbackEpochMs - scrollReceivedEpochMs)
+        : null,
+    scrollEventToNextFrameCallbackMs:
+      scrollReceivedEpochMs !== null && scrollNextFrameCallbackEpochMs !== null
+        ? roundLatencyMs(scrollNextFrameCallbackEpochMs - scrollReceivedEpochMs)
+        : null,
+  };
+  report.complete = Number.isFinite(report.inputToScrollNextFrameCallbackMs);
+  return report;
+}
+
+function latencyGroups(events, field) {
+  const grouped = {};
+  for (const event of events) {
+    if (!event.effectAction) continue;
+    const key = `${event.action}${event.key ? `:${event.key}` : ""}->${event.effectAction}`;
+    grouped[key] ??= [];
+    grouped[key].push(event[field]);
+  }
+  return Object.fromEntries(
+    Object.entries(grouped).map(([key, values]) => [
+      key,
+      latencyDistribution(values),
+    ]),
+  );
+}
+
+function interactionLatencyReport(detail = {}) {
+  const inputs = injectedInteractiveInputs(detail);
+  const rendererInputs = [...(detail.interaction?.inputEvents ?? [])]
+    .filter((event) => Number.isFinite(event.receivedEpochMs))
+    .sort((left, right) => left.receivedEpochMs - right.receivedEpochMs);
+  const effects = [...(detail.interaction?.log ?? [])]
+    .filter((event) => Number.isFinite(event.observedEpochMs))
+    .sort((left, right) => left.observedEpochMs - right.observedEpochMs);
+  const usedRendererInputs = new Set();
+  const usedEffects = new Set();
+  const events = inputs.map((input) => {
+    const rendererInput = findRendererInput(
+      rendererInputs,
+      usedRendererInputs,
+      input,
+    );
+    const effect = findLatencyEffect(effects, usedEffects, input);
+    const inputEpochMs = input.epochMs;
+    const rendererEventEpochMs = finiteMs(rendererInput?.epochMs);
+    const rendererReceivedEpochMs = finiteMs(rendererInput?.receivedEpochMs);
+    const effectObservedEpochMs = finiteMs(effect?.observedEpochMs);
+    const effectFrameCallbackEpochMs = finiteMs(effect?.frameCallbackEpochMs);
+    const effectNextFrameCallbackEpochMs = finiteMs(
+      effect?.nextFrameCallbackEpochMs,
+    );
+    return {
+      action: input.action,
+      key: input.key ?? null,
+      scheduledOffsetMs: input.scheduledOffsetMs ?? null,
+      inputEpochMs,
+      effectAction: effect?.action ?? null,
+      rendererEventEpochMs,
+      rendererReceivedEpochMs,
+      effectObservedEpochMs,
+      effectFrameCallbackEpochMs,
+      effectNextFrameCallbackEpochMs,
+      inputToRendererMs:
+        rendererReceivedEpochMs !== null
+          ? roundLatencyMs(rendererReceivedEpochMs - inputEpochMs)
+          : null,
+      rendererEventAgeMs:
+        rendererEventEpochMs !== null && rendererReceivedEpochMs !== null
+          ? roundLatencyMs(rendererReceivedEpochMs - rendererEventEpochMs)
+          : null,
+      inputToEffectMs:
+        effectObservedEpochMs !== null
+          ? roundLatencyMs(effectObservedEpochMs - inputEpochMs)
+          : null,
+      rendererToEffectMs:
+        rendererReceivedEpochMs !== null && effectObservedEpochMs !== null
+          ? roundLatencyMs(effectObservedEpochMs - rendererReceivedEpochMs)
+          : null,
+      inputToFrameCallbackMs:
+        effectFrameCallbackEpochMs !== null
+          ? roundLatencyMs(effectFrameCallbackEpochMs - inputEpochMs)
+          : null,
+      inputToNextFrameCallbackMs:
+        effectNextFrameCallbackEpochMs !== null
+          ? roundLatencyMs(effectNextFrameCallbackEpochMs - inputEpochMs)
+          : null,
+      effectToFrameCallbackMs:
+        effectObservedEpochMs !== null && effectFrameCallbackEpochMs !== null
+          ? roundLatencyMs(effectFrameCallbackEpochMs - effectObservedEpochMs)
+          : null,
+      effectToNextFrameCallbackMs:
+        effectObservedEpochMs !== null &&
+        effectNextFrameCallbackEpochMs !== null
+          ? roundLatencyMs(
+              effectNextFrameCallbackEpochMs - effectObservedEpochMs,
+            )
+          : null,
+    };
+  });
+  const unmatchedInputs = events.flatMap((event) => {
+    const missing = [];
+    if (!Number.isFinite(event.rendererReceivedEpochMs))
+      missing.push("renderer input");
+    if (!event.effectAction) missing.push("visual effect");
+    return missing.length
+      ? [{ action: event.action, key: event.key, missing }]
+      : [];
+  });
+  const inputToFrameEvents = events.filter((event) =>
+    Number.isFinite(event.inputToNextFrameCallbackMs),
+  );
+  return {
+    implementation:
+      "renderer mutation/scroll/resize observation bracketed by requestAnimationFrame pre-paint callbacks; the following callback is a conservative rendered-frame proxy, not display input-to-photon latency",
+    totalInputs: inputs.length,
+    count: inputToFrameEvents.length,
+    rendererInputCount: events.filter((event) =>
+      Number.isFinite(event.rendererReceivedEpochMs),
+    ).length,
+    unmatchedInputs,
+    inputToRendererMs: latencyDistribution(
+      events.map((event) => event.inputToRendererMs),
+    ),
+    rendererEventAgeMs: latencyDistribution(
+      events.map((event) => event.rendererEventAgeMs),
+    ),
+    inputToEffectMs: latencyDistribution(
+      events.map((event) => event.inputToEffectMs),
+    ),
+    rendererToEffectMs: latencyDistribution(
+      events.map((event) => event.rendererToEffectMs),
+    ),
+    inputToFrameCallbackMs: latencyDistribution(
+      events.map((event) => event.inputToFrameCallbackMs),
+    ),
+    inputToNextFrameCallbackMs: latencyDistribution(
+      events.map((event) => event.inputToNextFrameCallbackMs),
+    ),
+    effectToFrameCallbackMs: latencyDistribution(
+      events.map((event) => event.effectToFrameCallbackMs),
+    ),
+    effectToNextFrameCallbackMs: latencyDistribution(
+      events.map((event) => event.effectToNextFrameCallbackMs),
+    ),
+    byEffect: latencyGroups(events, "inputToNextFrameCallbackMs"),
+    scroll: scrollLatencyReport(detail),
+    events,
+  };
+}
+
 function interactiveWarnings(detail = {}) {
   const warnings = [];
   const prelude = detail.interactivePrelude;
@@ -278,6 +597,31 @@ function interactiveWarnings(detail = {}) {
     warnings.push(
       "measured interactive keyboard input did not reach the renderer probe",
     );
+  }
+  const latency = detail.interactionLatency;
+  if (!latency) {
+    warnings.push(
+      "interactive input-to-rendered-frame latency telemetry is missing",
+    );
+  } else {
+    const expectedLatencyInputs =
+      5 + INTERACTIVE_MEASURED_KEY_SCHEDULE.length + resizeEvents.length;
+    if (latency.totalInputs !== expectedLatencyInputs) {
+      warnings.push("interactive latency input epoch telemetry is incomplete");
+    }
+    if (
+      latency.count !== expectedLatencyInputs ||
+      latency.rendererInputCount !== expectedLatencyInputs
+    ) {
+      warnings.push(
+        "interactive input-to-rendered-frame latency matching is incomplete",
+      );
+    }
+    if (!latency.scroll?.complete) {
+      warnings.push(
+        "scrolling input-to-rendered-frame latency telemetry is incomplete",
+      );
+    }
   }
   return warnings;
 }
@@ -447,6 +791,7 @@ module.exports = {
   browsingInputWarnings,
   realisticDose,
   inputMetadata,
+  interactionLatencyReport,
   interactionMetadata,
   interactiveResizeSchedule,
   parseBenchmarkInput,

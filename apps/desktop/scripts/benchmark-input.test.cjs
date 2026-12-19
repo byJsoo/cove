@@ -6,6 +6,7 @@ const {
   browsePatternMetadata,
   browsingInputWarnings,
   inputMetadata,
+  interactionLatencyReport,
   interactionMetadata,
   parseBenchmarkInput,
   parseBrowsePattern,
@@ -427,6 +428,7 @@ function interactiveDetail() {
       selectionClicks: 2,
       keyboardNavigationEvents: 2,
       detailsOpenCloseCycles: 1,
+      events: [1, 2, 3, 4, 5].map((index) => ({ index })),
     },
     interactiveKeyEvents: [
       { key: "Enter" },
@@ -446,8 +448,129 @@ function interactiveDetail() {
       index,
       settled: true,
     })),
+    interactionLatency: {
+      totalInputs: 13,
+      count: 13,
+      rendererInputCount: 13,
+      scroll: { complete: true },
+    },
   };
 }
+
+function latencyDetail() {
+  const start = 1_000_000;
+  const input = (action, key, offset) => ({
+    action,
+    key,
+    epochMs: start + offset,
+  });
+  const rendererInput = (type, key, offset) => ({
+    type,
+    key,
+    epochMs: start + offset + 2,
+    receivedEpochMs: start + offset + 3,
+  });
+  const effect = (action, offset) => ({
+    action,
+    observedEpochMs: start + offset + 8,
+    frameCallbackEpochMs: start + offset + 14,
+    nextFrameCallbackEpochMs: start + offset + 30,
+  });
+  return {
+    interactivePrelude: {
+      events: [
+        input("click", null, 0),
+        input("doubleClick", null, 100),
+        input("key", "ArrowRight", 200),
+      ],
+    },
+    interactiveKeyEvents: [
+      input("key", "Enter", 1000),
+      input("key", "Escape", 1100),
+    ],
+    resizeEvents: [{ epochMs: start + 1200, settled: true }],
+    interaction: {
+      inputEvents: [
+        rendererInput("click", null, 0),
+        rendererInput("click", null, 100),
+        rendererInput("keydown", "ArrowRight", 200),
+        rendererInput("keydown", "Enter", 1000),
+        rendererInput("keydown", "Escape", 1100),
+        rendererInput("resize", null, 1200),
+      ],
+      log: [
+        effect("selection", 0),
+        effect("detailsOpen", 100),
+        effect("keyboardSelection", 200),
+        effect("detailsOpen", 1000),
+        effect("detailsClose", 1100),
+        effect("windowResize", 1200),
+      ],
+    },
+    inputProbe: {
+      timeOrigin: 900_000,
+      wheelTiming: [
+        {
+          trusted: true,
+          epochMs: start,
+          receivedEpochMs: start + 2,
+        },
+      ],
+      firstScrollMovement: {
+        receivedEpochMs: start + 8,
+        frameCallbackEpochMs: start + 14,
+        nextFrameCallbackEpochMs: start + 30,
+      },
+    },
+    xtest: { input: { events: [{ epochMs: start }] } },
+  };
+}
+
+void test("interactionLatencyReport matches inputs to renderer events and visual effects", () => {
+  const report = interactionLatencyReport(latencyDetail());
+  assert.equal(report.totalInputs, 6);
+  assert.equal(report.count, 6);
+  assert.equal(report.rendererInputCount, 6);
+  assert.deepEqual(report.unmatchedInputs, []);
+  assert.equal(report.inputToRendererMs.meanMs, 3);
+  assert.equal(report.inputToEffectMs.meanMs, 8);
+  assert.equal(report.inputToFrameCallbackMs.meanMs, 14);
+  assert.equal(report.inputToNextFrameCallbackMs.meanMs, 30);
+  assert.deepEqual(
+    report.events.map((event) => event.effectAction),
+    [
+      "selection",
+      "detailsOpen",
+      "keyboardSelection",
+      "detailsOpen",
+      "detailsClose",
+      "windowResize",
+    ],
+  );
+  assert.equal(report.scroll.inputToScrollFrameCallbackMs, 14);
+  assert.equal(report.scroll.inputToScrollNextFrameCallbackMs, 30);
+  assert.equal(report.scroll.complete, true);
+});
+
+void test("interactionLatencyReport reports unmatched renderer input and visual effects", () => {
+  const detail = latencyDetail();
+  detail.interaction.inputEvents = detail.interaction.inputEvents.filter(
+    (event) => event.key !== "Escape",
+  );
+  detail.interaction.log = detail.interaction.log.filter(
+    (event, index) => !(event.action === "detailsClose" && index > 0),
+  );
+  const report = interactionLatencyReport(detail);
+  assert.equal(report.count, 5);
+  assert.equal(report.rendererInputCount, 5);
+  assert.deepEqual(report.unmatchedInputs, [
+    {
+      action: "key",
+      key: "Escape",
+      missing: ["renderer input", "visual effect"],
+    },
+  ]);
+});
 
 void test("browsingInputWarnings validates interactive effects rather than exact scroll position", () => {
   assert.deepEqual(
@@ -469,6 +592,7 @@ void test("browsingInputWarnings reports missing interactive effects", () => {
   detail.interaction.detailsClosed = 1;
   detail.interaction.detailsOpenAtEnd = true;
   detail.resizeEvents[2].settled = false;
+  detail.interactionLatency.count = 8;
   const warnings = browsingInputWarnings(detail, {
     windowMs: 3000,
     expectedTrusted: true,
@@ -482,6 +606,7 @@ void test("browsingInputWarnings reports missing interactive effects", () => {
     /details were still open/,
     /resize steps did not settle/,
     /keyboard input did not reach the renderer probe/,
+    /latency matching is incomplete/,
   ]) {
     assert.ok(
       warnings.some((warning) => pattern.test(warning)),

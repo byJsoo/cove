@@ -23,7 +23,7 @@ use serde::Serialize;
 use tokio::sync::Semaphore;
 
 use crate::layout::{GridLayout, NavigationDirection};
-use crate::native_grid::NativeGrid;
+use crate::native_grid::{NativeGrid, RenderedStateEntry, RenderedStateTracker};
 use crate::scan::{GridItem, ScanReport, scan_library};
 
 const WINDOW_WIDTH: f32 = 1440.0;
@@ -142,6 +142,7 @@ struct Spike {
     relayouts: usize,
     thumbnail_decode_invalidations: usize,
     redraw_draws: Arc<Mutex<Vec<Instant>>>,
+    rendered_state: Arc<Mutex<RenderedStateTracker>>,
 }
 
 #[derive(Debug, Clone)]
@@ -249,6 +250,7 @@ impl Spike {
             relayouts: 0,
             thumbnail_decode_invalidations: 0,
             redraw_draws: Arc::new(Mutex::new(Vec::new())),
+            rendered_state: Arc::new(Mutex::new(RenderedStateTracker::new())),
         };
 
         let load_initial = spike.reconcile_visible();
@@ -334,6 +336,12 @@ impl Spike {
             }
             Message::WindowResized(size) => {
                 self.resize_events += 1;
+                self.interaction_log.push(InteractionLogEntry {
+                    system_time_ms: system_time_ms_f64(),
+                    action: "resize",
+                    key: None,
+                    index: None,
+                });
 
                 if (size.width - self.window_size.width).abs() > 0.5
                     || (size.height - self.window_size.height).abs() > 0.5
@@ -819,7 +827,9 @@ impl Spike {
             &self.grid_layout,
             &self.thumbnails,
             self.selected_index,
+            self.details_open,
             Arc::clone(&self.redraw_draws),
+            Arc::clone(&self.rendered_state),
         );
         let padded_grid = container(grid).padding(Padding {
             top: 0.0,
@@ -1070,7 +1080,7 @@ fn system_time_ms() -> u64 {
         .unwrap_or(0)
 }
 
-fn system_time_ms_f64() -> f64 {
+pub(crate) fn system_time_ms_f64() -> f64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|duration| duration.as_secs_f64() * 1000.0)
@@ -1169,6 +1179,7 @@ struct InteractionReport {
     selected_index_at_end: Option<usize>,
     details_open_at_end: bool,
     log: Vec<InteractionLogEntry>,
+    rendered_log: Vec<RenderedStateEntry>,
 }
 
 #[derive(Serialize)]
@@ -1212,9 +1223,14 @@ impl BenchmarkReport {
         let maximum = (spike.grid_layout.total_height - spike.viewport_height).max(0.0);
         let frame_clock_stats = frame_stats(&spike.frame_intervals_ms);
         let redraw_stats = frame_stats(&redraw_intervals(spike));
+        let rendered_log = spike
+            .rendered_state
+            .lock()
+            .map(|tracker| tracker.log.clone())
+            .unwrap_or_default();
 
         Self {
-            schema_version: 3,
+            schema_version: 4,
             implementation: "iced-0.14 interactive native waterfall grid slice",
             benchmark_armed: spike.benchmark_started.is_some(),
             window: WindowReport {
@@ -1285,6 +1301,7 @@ impl BenchmarkReport {
                 selected_index_at_end: spike.selected_index,
                 details_open_at_end: spike.details_open,
                 log: spike.interaction_log.clone(),
+                rendered_log,
             },
             resize: ResizeReport {
                 events: spike.resize_events,

@@ -48,7 +48,8 @@ The December 19 interactive measurement keeps that scrolling dose but adds produ
 2. during scrolling, press Enter at about 2.2 seconds, Right at 5 seconds, Down at 8.5 seconds, and Escape at 13 seconds;
 3. resize the window during the scrolling run through 1200×900, 1440×1000, 1100×850, and back to 1440×1000;
 4. record interaction message latency by matching injected XTest events with application message-processing timestamps;
-5. record resize counts, relayouts, thumbnail decode-generation invalidations, preview decode behavior, and interaction counts.
+5. record input-to-rendered-state latency by matching the same injection epochs with selection, details-open, layout-width, and scroll-offset changes observed in the custom grid draw call;
+6. record resize counts, relayouts, thumbnail decode-generation invalidations, preview decode behavior, and interaction counts.
 
 Keyboard ensure-visible behavior intentionally adds programmatic scroll movement beyond the 276-step wheel dose. Consequently, interactive scroll end position and total movement are workload evidence, not dose-exact comparisons with the earlier read-only or Electron scrolling rows.
 
@@ -125,7 +126,9 @@ Median observed interaction behavior:
 | Interaction message-latency maximum | 22.73 ms |
 | Input injection mean / p95 / maximum lateness | 0.61 / 2.71 / 3.91 ms |
 
-Interaction message latency is XTest injection to application message processing. It is not input-to-visual latency. Under active scrolling, individual keyboard events commonly landed in the roughly 5–23 ms range, consistent with being processed around frame boundaries on this software-rendered host. This needs hardware-GPU measurement before it can be compared meaningfully with Chromium input/rAF behavior.
+Interaction message latency is XTest injection to application message processing. The newer `interactionRenderedLatency` report extends that measurement to the first custom-grid draw that observes the expected selection, details, resize, or scroll state. This is a pre-present native rendering proxy, not compositor input-to-photon latency: it proves that the input was processed and the correct state reached the draw path, but not when the frame was presented on the display.
+
+A single-run 5,000-Save Linux validation of that instrumentation was warning-free and matched all 13 discrete inputs plus first scrolling movement. Mean input→message latency was 11.14 ms and mean input→draw-observed-state latency was 11.33 ms (p95 31.94 ms, maximum 33.93 ms); once a message was processed, the corresponding state was normally observed in the draw path within 0.19 ms on average. First wheel input→scroll-message latency was 5.93 ms and input→scroll-draw latency was 6.06 ms. Resize dominated the tail at a 29.92 ms mean because `xdotool`/window-manager delivery is included. These are instrumentation-validation numbers from a software-rendered Linux host, not hardware input-latency evidence. [Raw run](baselines/native-grid-interactive-latency-linux-x64-2026-12-19-run1.json) and [aggregate](baselines/native-grid-interactive-latency-linux-x64-2026-12-19-aggregate.json)
 
 ### Resize and visible-thumbnail completeness
 
@@ -227,7 +230,7 @@ Just as importantly, the Mac run removes the earlier input-methodology blocker. 
 
 The evidence still does **not** justify abandoning the Electron product path or committing to a full native rewrite:
 
-- there is still no display-verified present timing or input-to-photon/input-to-present latency measurement;
+- there is still no display-verified present timing or input-to-photon measurement; the Linux harness now has renderer/draw-path latency proxies, but they are pre-present instrumentation rather than hardware input-to-present evidence;
 - native repaint-clock intervals and Chromium rAF intervals are analogues, not identical measurements;
 - Electron CPU still depends on cold/warm state and ordinary system load, so the exact CPU ratio remains directional even though native was lower in every full-extent reading;
 - GPU power, texture memory, WindowServer/compositor cost, high-DPI scaling, and driver behavior remain unmeasured;
@@ -248,12 +251,12 @@ The browsing portion of the hardware gate now looks like this:
 | --- | --- |
 | Native memory at least **3× lower** | **Process-memory pass:** Electron/native ratio about 16–17× warm, and 12.5× even using the lowest initial Electron reading; total system memory still needs GPU/kernel/WindowServer accounting |
 | Native frame pacing no worse | **Directional pass, not definitive:** native had zero over-32 ms repaint-clock intervals; Electron was usually frame-paced, with isolated over-32 ms rAF gaps in the initial series but none in active repeat runs |
-| Native input latency no worse | **Unproven:** injection timing was valid, but product input-to-present latency was not measured |
+| Native input latency no worse | **Proxy instrumentation ready, hardware comparison unproven:** Linux XTest validation now matches inputs to renderer/native draw-path state changes, but there is no matched Mac measurement and no display-verified input-to-present latency |
 | Interaction correctness under scroll/resize/details | **Unproven on hardware:** the Mac comparison was browsing-only |
 | Visible-thumbnail behavior | **Incomplete:** native browsing was clean; resize behavior and image-settled Electron behavior still need measurement |
 | CPU/GPU/driver/compositor/power path | **Directional CPU pass, otherwise unproven:** native CPU was lower in every full-extent run, but power and compositor cost were not measured |
 
-The next measurement should run the optimized Electron implementation and the native interactive slice on the same Mac with the same corpus and interaction script: selection, keyboard navigation, details open/close, scrolling, resize, high-DPI behavior, image-decode settling, present/frame pacing, input-to-present latency, and CPU/GPU power where available, plus per-process-type Electron memory attribution. If that interactive gate passes, the next native milestone can be a narrow product vertical slice. If it fails, the native rewrite hypothesis can be closed with much stronger evidence and the optimized Electron path should remain the product direction.
+The next measurement should run the optimized Electron implementation and the native interactive slice on the same Mac with the same corpus and interaction script: selection, keyboard navigation, details open/close, scrolling, resize, high-DPI behavior, image-decode settling, present/frame pacing, display-verified input-to-present latency, and CPU/GPU power where available, plus per-process-type Electron memory attribution. If that interactive gate passes, the next native milestone can be a narrow product vertical slice. If it fails, the native rewrite hypothesis can be closed with much stronger evidence and the optimized Electron path should remain the product direction.
 
 ## Artifacts
 
@@ -269,6 +272,7 @@ Interactive Linux slice, 2026-12-19:
 - [Run 2 raw output](baselines/native-grid-interactive-linux-x64-2026-12-19-run2.json)
 - [Run 3 raw output](baselines/native-grid-interactive-linux-x64-2026-12-19-run3.json)
 - [Aggregate](baselines/native-grid-interactive-linux-x64-2026-12-19-aggregate.json)
+- [Latency-instrumentation validation run](baselines/native-grid-interactive-latency-linux-x64-2026-12-19-run1.json) and [aggregate](baselines/native-grid-interactive-latency-linux-x64-2026-12-19-aggregate.json)
 
 Read-only scrolling spike, 2026-12-18:
 

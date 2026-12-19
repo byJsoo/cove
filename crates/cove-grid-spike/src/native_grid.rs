@@ -13,17 +13,128 @@ use iced::widget::image::{FilterMethod, Handle};
 use iced::{
     Color, Element, Event, Font, Length, Pixels, Point, Rectangle, Size, Theme, alignment, border,
 };
+use serde::Serialize;
 
 use crate::Message;
 use crate::layout::GridLayout;
 use crate::scan::GridItem;
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RenderedStateEntry {
+    pub system_time_ms: f64,
+    pub kind: &'static str,
+    pub index: Option<usize>,
+    pub details_open: Option<bool>,
+    pub width: Option<f32>,
+    pub viewport_y: Option<f32>,
+}
+
+#[derive(Debug, Default)]
+pub struct RenderedStateTracker {
+    initialized: bool,
+    selected_index: Option<usize>,
+    details_open: bool,
+    layout_width: f32,
+    viewport_y: f32,
+    pub log: Vec<RenderedStateEntry>,
+}
+
+impl RenderedStateTracker {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    fn entry(
+        system_time_ms: f64,
+        kind: &'static str,
+        index: Option<usize>,
+        details_open: Option<bool>,
+        width: Option<f32>,
+        viewport_y: Option<f32>,
+    ) -> RenderedStateEntry {
+        RenderedStateEntry {
+            system_time_ms,
+            kind,
+            index,
+            details_open,
+            width,
+            viewport_y,
+        }
+    }
+
+    pub fn observe(
+        &mut self,
+        selected_index: Option<usize>,
+        details_open: bool,
+        layout_width: f32,
+        viewport_y: f32,
+    ) {
+        let system_time_ms = crate::system_time_ms_f64();
+        if !self.initialized {
+            self.initialized = true;
+            self.selected_index = selected_index;
+            self.details_open = details_open;
+            self.layout_width = layout_width;
+            self.viewport_y = viewport_y;
+            return;
+        }
+
+        if self.selected_index != selected_index {
+            self.selected_index = selected_index;
+            self.log.push(Self::entry(
+                system_time_ms,
+                "selection",
+                selected_index,
+                None,
+                None,
+                None,
+            ));
+        }
+        if self.details_open != details_open {
+            self.details_open = details_open;
+            self.log.push(Self::entry(
+                system_time_ms,
+                "details",
+                None,
+                Some(details_open),
+                None,
+                None,
+            ));
+        }
+        if (self.layout_width - layout_width).abs() > 0.5 {
+            self.layout_width = layout_width;
+            self.log.push(Self::entry(
+                system_time_ms,
+                "resize",
+                None,
+                None,
+                Some(layout_width),
+                None,
+            ));
+        }
+        if (self.viewport_y - viewport_y).abs() > 0.5 {
+            self.viewport_y = viewport_y;
+            self.log.push(Self::entry(
+                system_time_ms,
+                "scroll",
+                None,
+                None,
+                None,
+                Some(viewport_y),
+            ));
+        }
+    }
+}
 
 pub struct NativeGrid<'a> {
     items: &'a [GridItem],
     layout: &'a GridLayout,
     thumbnails: &'a HashMap<usize, Handle>,
     selected_index: Option<usize>,
+    details_open: bool,
     redraw_draws: Arc<Mutex<Vec<Instant>>>,
+    rendered_state: Arc<Mutex<RenderedStateTracker>>,
 }
 
 impl<'a> NativeGrid<'a> {
@@ -32,14 +143,18 @@ impl<'a> NativeGrid<'a> {
         layout: &'a GridLayout,
         thumbnails: &'a HashMap<usize, Handle>,
         selected_index: Option<usize>,
+        details_open: bool,
         redraw_draws: Arc<Mutex<Vec<Instant>>>,
+        rendered_state: Arc<Mutex<RenderedStateTracker>>,
     ) -> Self {
         Self {
             items,
             layout,
             thumbnails,
             selected_index,
+            details_open,
             redraw_draws,
+            rendered_state,
         }
     }
 
@@ -135,6 +250,14 @@ impl Widget<Message, Theme, iced::Renderer> for NativeGrid<'_> {
     ) {
         if let Ok(mut redraw_draws) = self.redraw_draws.lock() {
             redraw_draws.push(Instant::now());
+        }
+        if let Ok(mut rendered_state) = self.rendered_state.lock() {
+            rendered_state.observe(
+                self.selected_index,
+                self.details_open,
+                self.layout.width,
+                viewport.y,
+            );
         }
 
         let origin = layout.bounds();

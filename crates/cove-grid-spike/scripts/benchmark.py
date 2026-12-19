@@ -25,9 +25,11 @@ from pathlib import Path
 WINDOW_WIDTH = 1440
 WINDOW_HEIGHT = 1000
 # The instabox X screen is smaller than the benchmark window. This point is in
-# the visible intersection and inside the grid rather than the sidebar chrome.
-INPUT_X = 500
-INPUT_Y = 500
+# the visible intersection, inside the grid rather than the sidebar chrome, and
+# near the center of the first card so window-decoration offsets cannot place it
+# in a masonry gap.
+INPUT_X = 325
+INPUT_Y = 170
 BENCHMARK_MS = 15_000
 BURST_MS = 1_200
 PAUSE_MS = 900
@@ -1348,6 +1350,7 @@ def prepare_window(window_id: int, display: str) -> dict:
     if "MAXIMIZED" in state:
         xdotool(["key", "alt+F10"], display)
         time.sleep(0.15)
+    xdotool(["windowmove", window_id, 0, 0], display)
     xdotool(["windowsize", window_id, WINDOW_WIDTH, WINDOW_HEIGHT], display)
     deadline = time.monotonic() + 2.0
     size = window_size(window_id, display)
@@ -1518,9 +1521,11 @@ def resize_schedule_worker(window_id: int, display: str, schedule: list[tuple[in
             remaining = deadline - time.monotonic()
             if remaining > 0:
                 time.sleep(remaining)
+            input_epoch_ms = time.time() * 1000.0
             result = resize_window_and_wait_platform(window_id, display, width, height)
             result["scheduledOffsetMs"] = offset_ms
-            result["timeMs"] = time.time() * 1000.0
+            result["timeMs"] = input_epoch_ms
+            result["settledTimeMs"] = time.time() * 1000.0
             events.append(result)
         queue.put({"events": events})
     except Exception as error:
@@ -1589,6 +1594,240 @@ def interaction_message_latency_report(raw: dict, input_report: dict) -> dict:
     }
 
 
+def finite_ms(value) -> float | None:
+    return float(value) if isinstance(value, (int, float)) else None
+
+
+def native_input_epoch_ms(event: dict) -> float | None:
+    for key in ("inputEpochMs", "epochMs", "timeMs"):
+        value = finite_ms(event.get(key))
+        if value is not None:
+            return value
+    return None
+
+
+def native_latency_distribution(values: list[float]) -> dict:
+    finite = [value for value in values if value is not None]
+    if not finite:
+        return {"count": 0, "meanMs": None, "p95Ms": None, "maxMs": None, "minMs": None}
+    return {
+        "count": len(finite),
+        "meanMs": statistics.mean(finite),
+        "p95Ms": percentile(finite, 95.0),
+        "maxMs": max(finite),
+        "minMs": min(finite),
+    }
+
+
+def native_rendered_effect(input_event: dict) -> tuple[str | None, bool | None]:
+    action = input_event.get("action")
+    if action == "click":
+        return "selection", None
+    if action == "doubleClick":
+        return "details", True
+    if action == "resize":
+        return "resize", None
+    if action != "key":
+        return None, None
+    key = input_event.get("key")
+    if key in {"Return", "Enter"}:
+        return "details", True
+    if key == "Escape":
+        return "details", False
+    if key in {"Left", "Right", "Up", "Down", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"}:
+        return "selection", None
+    return None, None
+
+
+def native_message_matches(candidate: dict, input_event: dict) -> bool:
+    action = input_event.get("action")
+    if action in {"click", "doubleClick"}:
+        return candidate.get("action") == "click"
+    if action == "resize":
+        return candidate.get("action") == "resize"
+    return candidate.get("action") == "key" and candidate.get("key") == input_event.get("key")
+
+
+def find_native_message(messages: list[dict], used: set[int], input_event: dict, input_epoch: float) -> dict | None:
+    for index, candidate in enumerate(messages):
+        if index in used:
+            continue
+        system_time = finite_ms(candidate.get("systemTimeMs"))
+        if system_time is None or system_time < input_epoch - 30.0 or system_time > input_epoch + 1500.0:
+            continue
+        if not native_message_matches(candidate, input_event):
+            continue
+        used.add(index)
+        return candidate
+    return None
+
+
+def find_native_rendered_effect(
+    rendered: list[dict], used: set[int], input_event: dict, input_epoch: float
+) -> dict | None:
+    kind, details_open = native_rendered_effect(input_event)
+    if kind is None:
+        return None
+    for index, candidate in enumerate(rendered):
+        if index in used:
+            continue
+        system_time = finite_ms(candidate.get("systemTimeMs"))
+        if system_time is None or system_time < input_epoch - 30.0 or system_time > input_epoch + 1500.0:
+            continue
+        if candidate.get("kind") != kind:
+            continue
+        if details_open is not None and candidate.get("detailsOpen") is not details_open:
+            continue
+        used.add(index)
+        return candidate
+    return None
+
+
+def native_scroll_latency_report(raw: dict, input_report: dict) -> dict:
+    first_input = next(
+        (event for event in input_report.get("events", []) if native_input_epoch_ms(event) is not None),
+        None,
+    )
+    first_input_epoch = native_input_epoch_ms(first_input or {})
+    rendered = raw.get("interaction", {}).get("renderedLog", [])
+    scroll_log = raw.get("scrollLog", [])
+    first_message = None
+    first_redraw = None
+    if first_input_epoch is not None:
+        first_message = next(
+            (
+                entry
+                for entry in scroll_log
+                if finite_ms(entry.get("systemTimeMs")) is not None
+                and entry.get("systemTimeMs") >= first_input_epoch - 30.0
+                and entry.get("top", 0.0) != 0.0
+            ),
+            None,
+        )
+        first_redraw = next(
+            (
+                entry
+                for entry in rendered
+                if entry.get("kind") == "scroll"
+                and finite_ms(entry.get("systemTimeMs")) is not None
+                and entry.get("systemTimeMs") >= first_input_epoch - 30.0
+            ),
+            None,
+        )
+    message_epoch = finite_ms((first_message or {}).get("systemTimeMs"))
+    redraw_epoch = finite_ms((first_redraw or {}).get("systemTimeMs"))
+    report = {
+        "firstInputEpochMs": first_input_epoch,
+        "scrollMessageEpochMs": message_epoch,
+        "scrollRedrawEpochMs": redraw_epoch,
+        "inputToScrollMessageMs": message_epoch - first_input_epoch
+        if first_input_epoch is not None and message_epoch is not None
+        else None,
+        "inputToScrollRedrawMs": redraw_epoch - first_input_epoch
+        if first_input_epoch is not None and redraw_epoch is not None
+        else None,
+        "scrollMessageToRedrawMs": redraw_epoch - message_epoch
+        if message_epoch is not None and redraw_epoch is not None
+        else None,
+    }
+    report["complete"] = report["inputToScrollRedrawMs"] is not None
+    return report
+
+
+def interaction_rendered_latency_report(raw: dict, input_report: dict) -> dict:
+    prelude = input_report.get("interactivePrelude", {})
+    resize_inputs = [
+        {**event, "action": "resize"} for event in input_report.get("resizeEvents", [])
+    ]
+    inputs = [
+        *prelude.get("events", []),
+        *input_report.get("interactiveKeyEvents", []),
+        *resize_inputs,
+    ]
+    inputs = [
+        {**event, "inputEpochMs": native_input_epoch_ms(event)}
+        for event in inputs
+        if native_input_epoch_ms(event) is not None
+    ]
+    inputs.sort(key=lambda event: event["inputEpochMs"])
+    interaction = raw.get("interaction", {})
+    messages = sorted(
+        (
+            entry
+            for entry in interaction.get("log", [])
+            if finite_ms(entry.get("systemTimeMs")) is not None
+        ),
+        key=lambda entry: entry["systemTimeMs"],
+    )
+    rendered = sorted(
+        (
+            entry
+            for entry in interaction.get("renderedLog", [])
+            if finite_ms(entry.get("systemTimeMs")) is not None
+        ),
+        key=lambda entry: entry["systemTimeMs"],
+    )
+    used_messages: set[int] = set()
+    used_rendered: set[int] = set()
+    events = []
+    for input_event in inputs:
+        input_epoch = input_event["inputEpochMs"]
+        message = find_native_message(messages, used_messages, input_event, input_epoch)
+        effect = find_native_rendered_effect(rendered, used_rendered, input_event, input_epoch)
+        message_epoch = finite_ms((message or {}).get("systemTimeMs"))
+        effect_epoch = finite_ms((effect or {}).get("systemTimeMs"))
+        effect_kind, details_open = native_rendered_effect(input_event)
+        events.append(
+            {
+                "action": input_event.get("action"),
+                "key": input_event.get("key"),
+                "inputEpochMs": input_epoch,
+                "effectKind": effect_kind,
+                "effectDetailsOpen": details_open,
+                "messageEpochMs": message_epoch,
+                "redrawEpochMs": effect_epoch,
+                "inputToMessageMs": message_epoch - input_epoch if message_epoch is not None else None,
+                "inputToRedrawMs": effect_epoch - input_epoch if effect_epoch is not None else None,
+                "messageToRedrawMs": effect_epoch - message_epoch
+                if message_epoch is not None and effect_epoch is not None
+                else None,
+            }
+        )
+
+    unmatched = []
+    for event in events:
+        missing = []
+        if event["messageEpochMs"] is None:
+            missing.append("application input message")
+        if event["redrawEpochMs"] is None:
+            missing.append("rendered state")
+        if missing:
+            unmatched.append({"action": event["action"], "key": event["key"], "missing": missing})
+
+    grouped = {}
+    for event in events:
+        if event["effectKind"] is None:
+            continue
+        key = f"{event['action']}:{event['key']}->{event['effectKind']}" if event.get("key") else f"{event['action']}->{event['effectKind']}"
+        grouped.setdefault(key, []).append(event["inputToRedrawMs"])
+
+    return {
+        "implementation": "application input messages plus state-specific custom grid redraw observation; redraw timing is a pre-present native rendering proxy, not compositor input-to-photon latency",
+        "totalInputs": len(inputs),
+        "count": sum(1 for event in events if event["inputToRedrawMs"] is not None),
+        "messageCount": sum(1 for event in events if event["inputToMessageMs"] is not None),
+        "unmatchedInputs": unmatched,
+        "inputToMessageMs": native_latency_distribution([event["inputToMessageMs"] for event in events]),
+        "inputToRedrawMs": native_latency_distribution([event["inputToRedrawMs"] for event in events]),
+        "messageToRedrawMs": native_latency_distribution([event["messageToRedrawMs"] for event in events]),
+        "byEffect": {
+            key: native_latency_distribution(values) for key, values in grouped.items()
+        },
+        "scroll": native_scroll_latency_report(raw, input_report),
+        "events": events,
+    }
+
+
 def input_window_process_summary(samples: list[dict], input_report: dict) -> dict | None:
     started_epoch = input_report.get("startedEpochMs")
     elapsed_ms = input_report.get("elapsedMs")
@@ -1626,6 +1865,7 @@ def merge_run(raw_path: Path, process: dict, input_report: dict, window: dict, f
     raw["process"] = process
     input_summary = {key: value for key, value in input_report.items() if key != "events"}
     input_summary["interactionMessageLatency"] = interaction_message_latency_report(raw, input_report)
+    input_summary["interactionRenderedLatency"] = interaction_rendered_latency_report(raw, input_report)
     raw["input"] = input_summary
     raw["windowPreparation"] = window
     raw["validity"] = validity_report(raw, process, input_report, window)
@@ -1706,6 +1946,15 @@ def validity_report(raw: dict, process: dict, input_report: dict, window: dict) 
         )
         if interaction_latency_report_count(raw) != expected_latency_samples:
             warnings.append("interaction message latency instrumentation was incomplete")
+        rendered_latency = raw.get("input", {}).get("interactionRenderedLatency", {})
+        expected_rendered_samples = expected_latency_samples + len(resize_events)
+        if (
+            rendered_latency.get("count") != expected_rendered_samples
+            or rendered_latency.get("messageCount") != expected_rendered_samples
+        ):
+            warnings.append("interaction rendered latency instrumentation was incomplete")
+        if not rendered_latency.get("scroll", {}).get("complete", False):
+            warnings.append("scrolling rendered latency instrumentation was incomplete")
         if resize.get("thumbnailDecodeInvalidations", 0) < 1:
             warnings.append("resize stress did not invalidate thumbnail sizing")
         if input_report.get("resizeError"):
@@ -1769,6 +2018,11 @@ def median_aggregate(runs: list[dict]) -> dict:
         "interactionMessageLatencyMeanMs": ("input", "interactionMessageLatency", "meanMs"),
         "interactionMessageLatencyP95Ms": ("input", "interactionMessageLatency", "p95Ms"),
         "interactionMessageLatencyMaxMs": ("input", "interactionMessageLatency", "maxMs"),
+        "interactionRenderedLatencyCount": ("input", "interactionRenderedLatency", "count"),
+        "interactionRenderedLatencyMeanMs": ("input", "interactionRenderedLatency", "inputToRedrawMs", "meanMs"),
+        "interactionRenderedLatencyP95Ms": ("input", "interactionRenderedLatency", "inputToRedrawMs", "p95Ms"),
+        "interactionRenderedLatencyMaxMs": ("input", "interactionRenderedLatency", "inputToRedrawMs", "maxMs"),
+        "scrollRenderedLatencyMs": ("input", "interactionRenderedLatency", "scroll", "inputToScrollRedrawMs"),
         "decodeErrors": ("images", "decodeErrors"),
         "decodeCancelled": ("images", "decodeCancelled"),
         "visibleMissingSamples": ("images", "visibleMissingSamples"),

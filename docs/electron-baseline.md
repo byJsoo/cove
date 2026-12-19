@@ -66,7 +66,7 @@ Historical raw artifacts:
 
 ## Corrected realistic warm-grid baseline, 2026-12-18
 
-The realistic baseline uses the 5,000-Save synthetic image corpus and replaces the sustained stress input with burst skimming: one 120-pixel wheel step about every 32 ms during 1.2-second bursts, followed by 0.9-second rendering pauses. The 15-second pattern reverses upward every third burst. Before the browsing measurement, the harness warms pagination until all 5,000 Saves are already loaded, so browsing is controlled warm-grid behavior rather than cold first-use scrolling. First-card and window-open measurements happen before that browsing warm-up.
+The realistic baseline uses the 5,000-Save synthetic image corpus and replaces the sustained stress input with burst skimming: one 120-pixel wheel step about every 32 ms during 1.2-second bursts, followed by 0.9-second rendering pauses. The 15-second pattern reverses upward every third burst. Before the browsing measurement, the harness warms pagination by jumping through the lazy result pages until the scroll extent is stable, so successful runs approximate controlled warm-grid behavior rather than cold first-use scrolling. This does not yet prove the loaded-result count; incomplete warm-up remains a harness validity gap. First-card and window-open measurements happen before that browsing warm-up.
 
 Three trusted-input runs measured the dose-controlled median after the parking correction. One untrusted-input diagnostic run additionally exposed which frames occurred inside input bursts. The untrusted run delivered only 262 of its 276 commanded steps because renderer-side input generation is coupled to main-thread availability, so use it for active-frame diagnosis rather than as a dose-exact median.
 
@@ -297,6 +297,10 @@ pnpm --filter @pond/desktop bench:libraries -- \
 
 XTest mode shows and activates the benchmark window, injects `ctypes` XTest motion/button/key input at `POND_BENCH_XTEST_INPUT_X` and `POND_BENCH_XTEST_INPUT_Y` (screen coordinates, both defaulting to 500), and performs resize steps through `xdotool windowsize`. The result JSON records posted-input timing, key scheduling, resize settlement, and the signed wheel dose. Renderer wheel-event coalescing is permitted only when the signed dose is preserved.
 
+Interactive latency telemetry records the injection epoch before each click/key/resize is posted, the renderer's input-receipt time, mutation/scroll/resize observations, and nested requestAnimationFrame callback times. The `interactionLatency` report matches those events and groups input→renderer, input→visual-state-mutation, and input→following-frame-callback latency by effect. The following callback is a conservative rendered-frame proxy: it is not compositor/display-verified input-to-photon latency. Interactive validity now requires every discrete input, renderer receipt, visual effect, frame callback, and first-scroll latency sample to match.
+
+A warning-free 100-Save Linux XTest validation matched all 13 discrete inputs. Mean input→renderer latency was 9.93 ms, mean input→visual-state mutation was 27.54 ms, and mean input→following-frame callback was 55.59 ms (p95/maximum 108.53 ms). First wheel input→scroll-event latency was 32.01 ms and input→following-scroll-frame latency was 45.71 ms. These are instrumentation-validation numbers on a small corpus, not a large-corpus performance baseline. [Raw validation output](baselines/electron-linux-x64-2026-12-19-interactive-latency-xtest-100.json)
+
 For the macOS isolated-display measurement, run from `apps/desktop` after building and use the direct Agent Screen backend:
 
 ```bash
@@ -320,6 +324,7 @@ Before production renderer optimization can be called evidence-backed, this base
 - controlled macOS CPU/power attribution under defined system load, building on the cold/warm repeatability probe;
 - pagination warm-up validation that proves the loaded-result count, not merely a stable scroll extent;
 - externally driven OS-level interactive input for the macOS Agent Screen comparison; the interactive slice is currently validated with trusted Electron `webContents.sendInputEvent` input and Linux XTest input, but not with macOS Agent Screen keyboard/mouse input;
+- display-verified present/input-to-photon latency; the current Linux latency report is a renderer mutation plus nested-rAF proxy, not hardware present timing;
 - image-decode-settled thumbnail completeness after externally driven scrolling;
 - query/filter/search latency at the required sizes;
 - cold and warm start to first usable card, including cold pagination/hydration rather than only the pre-warmed browsing grid;

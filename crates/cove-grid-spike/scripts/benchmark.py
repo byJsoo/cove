@@ -323,6 +323,8 @@ class MacInput(InputDriver):
             ctypes.c_int64,
         ]
         self.coregraphics.CGEventSetIntegerValueField.restype = None
+        self.coregraphics.CGEventSetLocation.argtypes = [ctypes.c_void_p, CGPoint]
+        self.coregraphics.CGEventSetLocation.restype = None
         self.coregraphics.CGEventPost.argtypes = [ctypes.c_uint32, ctypes.c_void_p]
         self.coregraphics.CGEventPost.restype = None
         self.corefoundation.CFRelease.argtypes = [ctypes.c_void_p]
@@ -347,6 +349,7 @@ class MacInput(InputDriver):
 
         self.x = INPUT_X
         self.y = INPUT_Y
+        self.last_left_click_mono = None
 
     def close(self) -> None:
         pass
@@ -367,9 +370,19 @@ class MacInput(InputDriver):
 
     def _left_click(self) -> None:
         point = CGPoint(self.x, self.y)
-        # kCGEventLeftMouseDown/Up are 1/2 and kCGMouseButtonLeft is 0.
+        now = time.monotonic()
+        click_state = (
+            2
+            if self.last_left_click_mono is not None and now - self.last_left_click_mono <= 0.5
+            else 1
+        )
+        self.last_left_click_mono = now
+        # kCGEventLeftMouseDown/Up are 1/2 and kCGMouseButtonLeft is 0;
+        # kCGMouseEventClickState is field 1.
         for event_type in (1, 2):
             event = self.coregraphics.CGEventCreateMouseEvent(None, event_type, point, 0)
+            if event:
+                self.coregraphics.CGEventSetIntegerValueField(event, 1, click_state)
             self._post(event)
 
     def _scroll(self, delta_y: int) -> None:
@@ -379,6 +392,7 @@ class MacInput(InputDriver):
         event = self.coregraphics.CGEventCreateScrollWheelEvent2(None, 0, 1, delta_y, 0, 0)
         if event:
             self.coregraphics.CGEventSetIntegerValueField(event, 88, 1)
+            self.coregraphics.CGEventSetLocation(event, CGPoint(self.x, self.y))
         self._post(event)
 
     def wheel_click(self, button: int) -> None:

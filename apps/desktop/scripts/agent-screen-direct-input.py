@@ -72,6 +72,10 @@ coregraphics.CGEventSetLocation.argtypes = [ctypes.c_void_p, CGPoint]
 coregraphics.CGEventSetLocation.restype = None
 coregraphics.CGEventSetTimestamp.argtypes = [ctypes.c_void_p, ctypes.c_uint64]
 coregraphics.CGEventSetTimestamp.restype = None
+coregraphics.CGEventGetTimestamp.argtypes = [ctypes.c_void_p]
+coregraphics.CGEventGetTimestamp.restype = ctypes.c_uint64
+coregraphics.CGEventGetIntegerValueField.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+coregraphics.CGEventGetIntegerValueField.restype = ctypes.c_int64
 coregraphics.CGEventPostToPid.argtypes = [ctypes.c_int32, ctypes.c_void_p]
 coregraphics.CGEventPostToPid.restype = None
 corefoundation.CFRelease.argtypes = [ctypes.c_void_p]
@@ -243,11 +247,29 @@ def stamp_routing(event, local_x, local_y):
         ss_set_window_location(event, CGPoint(local_x, local_y))
 
 
+routing_debug = {}
+
+
 def post_created(event, local_x, local_y):
     if not event:
         raise RuntimeError("CoreGraphics event creation failed")
     stamp_routing(event, local_x, local_y)
     coregraphics.CGEventSetTimestamp(event, uptime_ns())
+    if not routing_debug:
+        routing_debug.update(
+            {
+                "field40": coregraphics.CGEventGetIntegerValueField(event, 40),
+                "field51": coregraphics.CGEventGetIntegerValueField(event, 51),
+                "field91": coregraphics.CGEventGetIntegerValueField(event, 91),
+                "field92": coregraphics.CGEventGetIntegerValueField(event, 92),
+                "timestampAgeMs": max(
+                    0.0,
+                    (uptime_ns() - coregraphics.CGEventGetTimestamp(event)) / 1_000_000.0,
+                ),
+                "windowLocationWriter": ss_set_window_location is not None,
+                "integerFieldWriter": ss_set_integer is not None,
+            }
+        )
     if ss_post_to_pid is not None:
         ss_post_to_pid(pid, event)
     else:
@@ -389,6 +411,7 @@ def main():
         "events": len(events),
         "expectedSteps": len(steps),
         "focus": focus,
+        "routing": routing_debug,
         "inputEvents": events,
         "logicalLinesPerStep": lines_per_step,
         "logicalPixelsPerStep": lines_per_step * pixels_per_line,

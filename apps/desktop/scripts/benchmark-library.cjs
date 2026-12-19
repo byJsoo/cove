@@ -800,7 +800,17 @@ async function main() {
   if (keepWindowsOnscreen) {
     win.webContents.setBackgroundThrottling(false);
     win.setContentSize(WINDOW_SIZE.width, WINDOW_SIZE.height);
-    if (inputMode !== "agent-screen") {
+    if (inputMode === "agent-screen") {
+      const metadataPath = nodePath.join(sandbox, "agent-window.json");
+      if (existsSync(metadataPath)) {
+        const metadata = JSON.parse(readFileSync(metadataPath, "utf8"));
+        const bounds = win.getBounds();
+        writeFileSync(
+          metadataPath,
+          `${JSON.stringify({ ...metadata, ...bounds })}\n`,
+        );
+      }
+    } else {
       win.setPosition(0, 0);
       win.show();
       win.moveTop();

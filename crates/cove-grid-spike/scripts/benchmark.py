@@ -206,6 +206,7 @@ class InputDriver:
                 event["ackLatenessMs"] = ack_latency
         return {
             "pattern": self.PATTERN,
+            "postingRoute": getattr(self, "posting_route", None),
             "steps": len(plan),
             "physicalClicks": len(plan) * CLICKS_PER_STEP,
             "macScrollSign": getattr(self, "scroll_sign", None),
@@ -511,6 +512,7 @@ class DirectPidInput(MacInput):
         self.y = INPUT_Y * scale
         self.post_latencies = []
         self.scale = scale
+        self.posting_route = "pending"
         self.coregraphics.CGEventPostToPid.argtypes = [ctypes.c_int32, ctypes.c_void_p]
         self.coregraphics.CGEventPostToPid.restype = None
         try:
@@ -531,6 +533,7 @@ class DirectPidInput(MacInput):
             self.ss_post_to_pid = None
             self.ss_set_integer = None
             self.ss_set_window_location = None
+        self.posting_route = "skylight" if self.ss_post_to_pid is not None else "coregraphics"
 
     def finish_input(self) -> list[float]:
         latencies = self.post_latencies
@@ -1892,6 +1895,7 @@ def run_once(args, run_index: int) -> dict:
                 time.sleep(0.05)
                 input_driver.wheel_click(4)
                 time.sleep(0.05)
+                input_driver.finish_input()
             benchmark_armed_at_ms = time.time() * 1000.0
             arm_path.touch()
             time.sleep(0.1)

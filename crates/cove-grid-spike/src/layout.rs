@@ -4,6 +4,14 @@ pub const COLUMN_MINIMUM: f32 = 130.0;
 pub const GAP: f32 = 16.0;
 pub const CHROME_HEIGHT: f32 = 44.0;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NavigationDirection {
+    Left,
+    Right,
+    Up,
+    Down,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Placement {
     pub x: f32,
@@ -98,6 +106,46 @@ impl GridLayout {
             })
             .collect()
     }
+
+    pub fn nearest_index(&self, current: usize, direction: NavigationDirection) -> Option<usize> {
+        let current = self.placements.get(current)?;
+        let current_x = current.x + current.width / 2.0;
+        let current_y = current.y + current.height / 2.0;
+        let mut best: Option<(usize, f32)> = None;
+
+        for (index, candidate) in self.placements.iter().enumerate() {
+            let candidate_x = candidate.x + candidate.width / 2.0;
+            let candidate_y = candidate.y + candidate.height / 2.0;
+            let dx = candidate_x - current_x;
+            let dy = candidate_y - current_y;
+            let in_direction = match direction {
+                NavigationDirection::Left => dx < -1.0,
+                NavigationDirection::Right => dx > 1.0,
+                NavigationDirection::Up => dy < -1.0,
+                NavigationDirection::Down => dy > 1.0,
+            };
+
+            if !in_direction {
+                continue;
+            }
+
+            let primary = match direction {
+                NavigationDirection::Left | NavigationDirection::Right => dx.abs(),
+                NavigationDirection::Up | NavigationDirection::Down => dy.abs(),
+            };
+            let secondary = match direction {
+                NavigationDirection::Left | NavigationDirection::Right => dy.abs(),
+                NavigationDirection::Up | NavigationDirection::Down => dx.abs(),
+            };
+            let score = primary + secondary * 4.0;
+
+            if best.is_none_or(|(_, best_score)| score < best_score) {
+                best = Some((index, score));
+            }
+        }
+
+        best.map(|(index, _)| index)
+    }
 }
 
 #[cfg(test)]
@@ -137,5 +185,29 @@ mod tests {
                 .iter()
                 .all(|placement| placement.height >= 44.0)
         );
+    }
+
+    #[test]
+    fn nearest_index_uses_spatial_direction() {
+        let items = (0..20)
+            .map(|index| item(&format!("item-{index}"), 1000, 1000))
+            .collect::<Vec<_>>();
+        let layout = GridLayout::packed(&items, 718.0);
+        let first = 0;
+
+        let right = layout
+            .nearest_index(first, NavigationDirection::Right)
+            .expect("a card to the right");
+        let down = layout
+            .nearest_index(first, NavigationDirection::Down)
+            .expect("a card below");
+        let first_center_x = layout.placements[first].x + layout.placements[first].width / 2.0;
+        let first_center_y = layout.placements[first].y + layout.placements[first].height / 2.0;
+        let right_center_x = layout.placements[right].x + layout.placements[right].width / 2.0;
+        let down_center_y = layout.placements[down].y + layout.placements[down].height / 2.0;
+
+        assert!(right_center_x > first_center_x);
+        assert!(down_center_y > first_center_y);
+        assert_eq!(layout.nearest_index(first, NavigationDirection::Up), None);
     }
 }

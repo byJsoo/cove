@@ -6,21 +6,23 @@ mod webp_decode;
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use clap::Parser;
+use iced::keyboard::{self, key};
 use iced::time::Instant;
 use iced::widget::image::Handle;
+use iced::widget::operation::{self, AbsoluteOffset};
 use iced::widget::scrollable::Viewport;
-use iced::widget::{container, scrollable, text};
+use iced::widget::{column, container, row, scrollable, text};
 use iced::window;
 use iced::{Color, Element, Fill, Padding, Size, Subscription, Task, Theme};
 use serde::Serialize;
 use tokio::sync::Semaphore;
 
-use crate::layout::GridLayout;
+use crate::layout::{GridLayout, NavigationDirection};
 use crate::native_grid::NativeGrid;
 use crate::scan::{GridItem, ScanReport, scan_library};
 
@@ -33,6 +35,12 @@ const PREFETCH_LEADING_PX: f32 = 300.0;
 const PREFETCH_TRAILING_PX: f32 = 60.0;
 const ALLOCATION_CACHE_OVERSCAN_PX: f32 = 1_800.0;
 const THUMBNAIL_SCALE_FACTOR: f32 = 1.0;
+const THUMBNAIL_WIDTH_QUANTUM: f32 = 16.0;
+const GRID_SCROLLABLE_ID: &str = "grid-scrollable";
+const DETAILS_PANEL_WIDTH: f32 = 360.0;
+const DETAILS_PANEL_PADDING: f32 = 20.0;
+const PREVIEW_TARGET_WIDTH: u32 = 320;
+const DOUBLE_CLICK_WINDOW_MS: u128 = 500;
 
 #[derive(Clone, Debug, Parser)]
 #[command(about = "Read-only native Rust media-grid spike for Cove")]
@@ -69,6 +77,7 @@ struct Spike {
     prefetch_direction: f32,
     viewport_height: f32,
     thumbnails: HashMap<usize, Handle>,
+    thumbnail_generations: HashMap<usize, u64>,
     pending: HashSet<usize>,
     visible: HashSet<usize>,
     allocation_window: HashSet<usize>,
@@ -95,13 +104,41 @@ struct Spike {
     visible_frames_with_missing: usize,
     visible_missing_total: usize,
     max_visible_missing: usize,
+    selected_index: Option<usize>,
+    details_open: bool,
+    interaction_log: Vec<InteractionLogEntry>,
+    last_click: Option<(usize, Instant)>,
+    decode_generation: u64,
+    thumbnail_width: u32,
+    preview_handle: Option<(usize, Handle)>,
+    preview_pending: HashSet<usize>,
+    selection_events: usize,
+    keyboard_selection_events: usize,
+    details_opened: usize,
+    details_closed: usize,
+    preview_decode_started: usize,
+    preview_decode_completed: usize,
+    preview_decode_errors: usize,
+    preview_decode_cancelled: usize,
+    resize_events: usize,
+    relayouts: usize,
+    thumbnail_decode_invalidations: usize,
+    redraw_draws: Arc<Mutex<Vec<Instant>>>,
 }
 
 #[derive(Debug, Clone)]
 enum Message {
     Scrolled(Viewport),
     WindowResized(Size),
-    ThumbnailDecoded(usize, Result<Handle, String>),
+    GridItemPressed(usize),
+    CloseDetails,
+    Keyboard(keyboard::Event),
+    ThumbnailDecoded {
+        generation: u64,
+        index: usize,
+        result: Result<Handle, String>,
+    },
+    PreviewDecoded(usize, Result<Handle, String>),
     Frame,
     BenchmarkElapsed,
 }
@@ -126,6 +163,7 @@ impl Spike {
         };
 
         let grid_layout = GridLayout::packed(&items, grid_width);
+        let initial_thumbnail_width = thumbnail_target_width(grid_layout.column_width);
         let mut spike = Self {
             config,
             process_started,
@@ -140,6 +178,7 @@ impl Spike {
             prefetch_direction: 1.0,
             viewport_height,
             thumbnails: HashMap::new(),
+            thumbnail_generations: HashMap::new(),
             pending: HashSet::new(),
             visible: HashSet::new(),
             allocation_window: HashSet::new(),
@@ -166,6 +205,26 @@ impl Spike {
             visible_frames_with_missing: 0,
             visible_missing_total: 0,
             max_visible_missing: 0,
+            selected_index: None,
+            details_open: false,
+            interaction_log: Vec::new(),
+            last_click: None,
+            decode_generation: 0,
+            thumbnail_width: initial_thumbnail_width,
+            preview_handle: None,
+            preview_pending: HashSet::new(),
+            selection_events: 0,
+            keyboard_selection_events: 0,
+            details_opened: 0,
+            details_closed: 0,
+            preview_decode_started: 0,
+            preview_decode_completed: 0,
+            preview_decode_errors: 0,
+            preview_decode_cancelled: 0,
+            resize_events: 0,
+            relayouts: 0,
+            thumbnail_decode_invalidations: 0,
+            redraw_draws: Arc::new(Mutex::new(Vec::new())),
         };
 
         let load_initial = spike.reconcile_visible();
@@ -182,13 +241,14 @@ impl Spike {
 
     fn subscription(&self) -> Subscription<Message> {
         let resize = window::resize_events().map(|(_, size)| Message::WindowResized(size));
-        let frames = if self.frame_clock_active && !self.benchmark_finished {
+        let frame_clock = if self.frame_clock_active && !self.benchmark_finished {
             iced::time::every(Duration::from_nanos(16_666_667)).map(|_| Message::Frame)
         } else {
             Subscription::none()
         };
+        let keyboard = keyboard::listen().map(Message::Keyboard);
 
-        Subscription::batch([resize, frames])
+        Subscription::batch([resize, frame_clock, keyboard])
     }
 
     fn update(&mut self, message: Message, now: Instant) -> Task<Message> {
@@ -226,6 +286,10 @@ impl Spike {
                 if just_started {
                     self.benchmark_started = Some(now);
                     self.last_frame = None;
+                    self.frame_intervals_ms.clear();
+                    if let Ok(mut redraw_draws) = self.redraw_draws.lock() {
+                        redraw_draws.clear();
+                    }
                 }
 
                 let reconcile = self.reconcile_visible();
@@ -239,17 +303,73 @@ impl Spike {
                 }
             }
             Message::WindowResized(size) => {
+                self.resize_events += 1;
+
                 if (size.width - self.window_size.width).abs() > 0.5
                     || (size.height - self.window_size.height).abs() > 0.5
                 {
                     self.window_size = size;
                     self.viewport_height = grid_viewport_height(size);
-                    self.grid_layout = GridLayout::packed(&self.items, grid_content_width(size));
+                    self.relayout();
                 }
 
                 self.reconcile_visible()
             }
-            Message::ThumbnailDecoded(index, result) => {
+            Message::GridItemPressed(index) => {
+                if index >= self.items.len() {
+                    return Task::none();
+                }
+
+                self.selection_events += 1;
+                self.selected_index = Some(index);
+                self.interaction_log.push(InteractionLogEntry {
+                    system_time_ms: system_time_ms_f64(),
+                    action: "click",
+                    key: None,
+                    index: Some(index),
+                });
+                let is_double_click = self.last_click.is_some_and(|(last_index, at)| {
+                    last_index == index
+                        && now.duration_since(at).as_millis() <= DOUBLE_CLICK_WINDOW_MS
+                });
+                self.last_click = Some((index, now));
+
+                let mut tasks = Vec::new();
+                if self.details_open {
+                    tasks.push(self.ensure_preview());
+                }
+                if is_double_click {
+                    tasks.push(self.open_details());
+                }
+
+                Task::batch(tasks)
+            }
+            Message::CloseDetails => self.close_details(),
+            Message::Keyboard(event) => {
+                if let keyboard::Event::KeyPressed { key, .. } = event {
+                    if let Some(key_name) = interaction_key_name(key.as_ref()) {
+                        self.interaction_log.push(InteractionLogEntry {
+                            system_time_ms: system_time_ms_f64(),
+                            action: "key",
+                            key: Some(key_name),
+                            index: self.selected_index,
+                        });
+                    }
+                    self.handle_key(key.as_ref())
+                } else {
+                    Task::none()
+                }
+            }
+            Message::ThumbnailDecoded {
+                generation,
+                index,
+                result,
+            } => {
+                if generation != self.decode_generation {
+                    self.decode_cancelled += 1;
+                    return Task::none();
+                }
+
                 self.pending.remove(&index);
 
                 match result {
@@ -264,6 +384,8 @@ impl Spike {
 
                         if self.allocation_window.contains(&index) {
                             self.thumbnails.insert(index, handle);
+                            self.thumbnail_generations
+                                .insert(index, self.decode_generation);
                             self.decode_completed += 1;
                             self.allocation_high_water =
                                 self.allocation_high_water.max(self.thumbnails.len());
@@ -273,6 +395,27 @@ impl Spike {
                     }
                     Err(_error) => {
                         self.decode_errors += 1;
+                    }
+                }
+
+                Task::none()
+            }
+            Message::PreviewDecoded(index, result) => {
+                self.preview_pending.remove(&index);
+                let is_current = self.details_open && self.selected_index == Some(index);
+
+                if !is_current {
+                    self.preview_decode_cancelled += 1;
+                    return Task::none();
+                }
+
+                match result {
+                    Ok(handle) => {
+                        self.preview_handle = Some((index, handle));
+                        self.preview_decode_completed += 1;
+                    }
+                    Err(_error) => {
+                        self.preview_decode_errors += 1;
                     }
                 }
 
@@ -326,6 +469,164 @@ impl Spike {
         }
     }
 
+    fn relayout(&mut self) {
+        let next_layout = GridLayout::packed(&self.items, grid_content_width(self.window_size));
+        let next_thumbnail_width = thumbnail_target_width(next_layout.column_width);
+
+        if next_thumbnail_width != self.thumbnail_width {
+            self.decode_generation += 1;
+            self.thumbnail_decode_invalidations += 1;
+            self.pending.clear();
+            self.thumbnail_width = next_thumbnail_width;
+        }
+
+        self.grid_layout = next_layout;
+        self.relayouts += 1;
+    }
+
+    fn handle_key(&mut self, key: keyboard::Key<&str>) -> Task<Message> {
+        match key {
+            keyboard::Key::Named(key::Named::ArrowLeft) => {
+                self.move_selection(NavigationDirection::Left)
+            }
+            keyboard::Key::Named(key::Named::ArrowRight) => {
+                self.move_selection(NavigationDirection::Right)
+            }
+            keyboard::Key::Named(key::Named::ArrowUp) => {
+                self.move_selection(NavigationDirection::Up)
+            }
+            keyboard::Key::Named(key::Named::ArrowDown) => {
+                self.move_selection(NavigationDirection::Down)
+            }
+            keyboard::Key::Named(key::Named::Home) => self.select_index(0, true),
+            keyboard::Key::Named(key::Named::End) => {
+                self.select_index(self.items.len().saturating_sub(1), true)
+            }
+            keyboard::Key::Named(key::Named::Enter) => self.open_details(),
+            keyboard::Key::Named(key::Named::Escape) => self.close_details(),
+            _ => Task::none(),
+        }
+    }
+
+    fn move_selection(&mut self, direction: NavigationDirection) -> Task<Message> {
+        if self.items.is_empty() {
+            return Task::none();
+        }
+
+        let next = match self.selected_index {
+            Some(current) => self
+                .grid_layout
+                .nearest_index(current, direction)
+                .unwrap_or(current),
+            None => 0,
+        };
+
+        self.select_index(next, true)
+    }
+
+    fn select_index(&mut self, index: usize, keyboard_initiated: bool) -> Task<Message> {
+        if self.items.is_empty() {
+            return Task::none();
+        }
+
+        let index = index.min(self.items.len() - 1);
+        self.selected_index = Some(index);
+        if keyboard_initiated {
+            self.keyboard_selection_events += 1;
+        }
+
+        let mut tasks = vec![self.ensure_selected_visible()];
+        if self.details_open {
+            tasks.push(self.ensure_preview());
+        }
+
+        Task::batch(tasks)
+    }
+
+    fn ensure_selected_visible(&self) -> Task<Message> {
+        let Some(index) = self.selected_index else {
+            return Task::none();
+        };
+        let Some(placement) = self.grid_layout.placements.get(index) else {
+            return Task::none();
+        };
+
+        let margin = 8.0;
+        let viewport_top = self.scroll_y;
+        let viewport_bottom = self.scroll_y + self.viewport_height;
+        let card_top = placement.y;
+        let card_bottom = placement.y + placement.height;
+        let target = if card_top < viewport_top + margin {
+            Some((card_top - margin).max(0.0))
+        } else if card_bottom > viewport_bottom - margin {
+            Some((card_bottom - self.viewport_height + margin).max(0.0))
+        } else {
+            None
+        };
+
+        target.map_or(Task::none(), |y| {
+            operation::scroll_to(
+                GRID_SCROLLABLE_ID,
+                AbsoluteOffset {
+                    x: None,
+                    y: Some(y),
+                },
+            )
+        })
+    }
+
+    fn open_details(&mut self) -> Task<Message> {
+        if self.selected_index.is_none() {
+            return Task::none();
+        }
+
+        if !self.details_open {
+            self.details_open = true;
+            self.details_opened += 1;
+        }
+
+        self.ensure_preview()
+    }
+
+    fn close_details(&mut self) -> Task<Message> {
+        if self.details_open {
+            self.details_open = false;
+            self.details_closed += 1;
+        }
+        self.preview_handle = None;
+
+        Task::none()
+    }
+
+    fn ensure_preview(&mut self) -> Task<Message> {
+        if !self.details_open {
+            return Task::none();
+        }
+
+        let Some(index) = self.selected_index else {
+            return Task::none();
+        };
+        let Some(item) = self.items.get(index) else {
+            return Task::none();
+        };
+
+        if self
+            .preview_handle
+            .as_ref()
+            .is_some_and(|(handle_index, _)| *handle_index == index)
+            || self.preview_pending.contains(&index)
+        {
+            return Task::none();
+        }
+
+        self.preview_pending.insert(index);
+        self.preview_decode_started += 1;
+        Task::perform(
+            decode_thumbnail(item.thumbnail_path.clone(), PREVIEW_TARGET_WIDTH),
+            move |result| Message::PreviewDecoded(index, result),
+        )
+    }
+
     fn reconcile_visible(&mut self) -> Task<Message> {
         if self.items.is_empty() {
             return Task::none();
@@ -360,10 +661,16 @@ impl Spike {
         let allocation_window = &self.allocation_window;
         self.thumbnails
             .retain(|index, _allocation| allocation_window.contains(index));
+        self.thumbnail_generations
+            .retain(|index, _generation| allocation_window.contains(index));
 
         let mut tasks = Vec::new();
         for &index in &self.visible {
-            if self.thumbnails.contains_key(&index) || self.pending.contains(&index) {
+            let has_current_thumbnail = self
+                .thumbnail_generations
+                .get(&index)
+                .is_some_and(|generation| *generation == self.decode_generation);
+            if has_current_thumbnail || self.pending.contains(&index) {
                 continue;
             }
 
@@ -374,10 +681,15 @@ impl Spike {
             self.pending.insert(index);
             self.decode_started += 1;
             let path = item.thumbnail_path.clone();
-            let target_width = thumbnail_target_width(self.grid_layout.column_width);
+            let target_width = self.thumbnail_width;
+            let generation = self.decode_generation;
             tasks.push(Task::perform(
                 decode_thumbnail(path, target_width),
-                move |result| Message::ThumbnailDecoded(index, result),
+                move |result| Message::ThumbnailDecoded {
+                    generation,
+                    index,
+                    result,
+                },
             ));
         }
 
@@ -410,7 +722,13 @@ impl Spike {
             return iced::widget::center(text(format!("Failed to scan Library: {error}"))).into();
         }
 
-        let grid = NativeGrid::new(&self.items, &self.grid_layout, &self.thumbnails);
+        let grid = NativeGrid::new(
+            &self.items,
+            &self.grid_layout,
+            &self.thumbnails,
+            self.selected_index,
+            Arc::clone(&self.redraw_draws),
+        );
         let padded_grid = container(grid).padding(Padding {
             top: 0.0,
             right: 20.0,
@@ -419,11 +737,18 @@ impl Spike {
         });
 
         let scroller = scrollable(padded_grid)
+            .id(GRID_SCROLLABLE_ID)
             .width(grid_viewport_width(self.window_size))
             .height(grid_viewport_height(self.window_size))
             .on_scroll(Message::Scrolled);
 
-        container(scroller)
+        let content = if self.details_open {
+            row![scroller, self.details_view()]
+        } else {
+            row![scroller]
+        };
+
+        container(content)
             .width(Fill)
             .height(Fill)
             .padding(Padding {
@@ -434,6 +759,75 @@ impl Spike {
             })
             .style(|_theme| container::Style {
                 background: Some(Color::from_rgb(0.025, 0.025, 0.032).into()),
+                ..container::Style::default()
+            })
+            .into()
+    }
+
+    fn details_view(&self) -> Element<'_, Message> {
+        let Some(index) = self.selected_index else {
+            return container(text("No Save selected"))
+                .width(DETAILS_PANEL_WIDTH)
+                .height(Fill)
+                .padding(DETAILS_PANEL_PADDING)
+                .into();
+        };
+        let Some(item) = self.items.get(index) else {
+            return container(text("No Save selected"))
+                .width(DETAILS_PANEL_WIDTH)
+                .height(Fill)
+                .padding(DETAILS_PANEL_PADDING)
+                .into();
+        };
+
+        let preview_width = DETAILS_PANEL_WIDTH - DETAILS_PANEL_PADDING * 2.0;
+        let aspect = if item.width > 0 {
+            item.height as f32 / item.width as f32
+        } else {
+            1.0
+        };
+        let preview_height = (preview_width * aspect).clamp(120.0, 520.0);
+        let preview: Element<'_, Message> = if self
+            .preview_handle
+            .as_ref()
+            .is_some_and(|(handle_index, _)| *handle_index == index)
+        {
+            let (_, handle) = self.preview_handle.as_ref().expect("preview handle");
+            iced::widget::image(handle.clone())
+                .width(preview_width)
+                .height(preview_height)
+                .into()
+        } else {
+            container(text("Loading preview"))
+                .width(preview_width)
+                .height(preview_height)
+                .padding(12.0)
+                .style(|_theme| container::Style {
+                    background: Some(Color::from_rgb(0.075, 0.075, 0.085).into()),
+                    ..container::Style::default()
+                })
+                .into()
+        };
+
+        let close = iced::widget::button(text("Close")).on_press(Message::CloseDetails);
+        let content = column![
+            text("Details").size(18),
+            close,
+            preview,
+            text(item.title.clone()).size(15),
+            text(format!("Saved {}", item.date_label)).size(12),
+            text(format!("{} × {} px", item.width, item.height)).size(12),
+            text(format!("{} bytes thumbnail", item.thumbnail_size)).size(12),
+            text("Enter opens · Escape closes · arrows navigate").size(11),
+        ]
+        .spacing(10)
+        .padding(DETAILS_PANEL_PADDING);
+
+        container(content)
+            .width(DETAILS_PANEL_WIDTH)
+            .height(Fill)
+            .style(|_theme| container::Style {
+                background: Some(Color::from_rgb(0.04, 0.04, 0.048).into()),
                 ..container::Style::default()
             })
             .into()
@@ -479,7 +873,10 @@ fn benchmark_timeout(duration_ms: u64) -> Task<Message> {
 }
 
 fn thumbnail_target_width(column_width: f32) -> u32 {
-    (column_width * THUMBNAIL_SCALE_FACTOR).ceil().max(1.0) as u32
+    ((column_width * THUMBNAIL_SCALE_FACTOR / THUMBNAIL_WIDTH_QUANTUM)
+        .ceil()
+        .max(1.0)
+        * THUMBNAIL_WIDTH_QUANTUM) as u32
 }
 
 fn scaled_height(source_width: u32, source_height: u32, target_width: u32) -> u32 {
@@ -550,11 +947,27 @@ struct ScrollLogEntry {
     top: f32,
 }
 
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct InteractionLogEntry {
+    system_time_ms: f64,
+    action: &'static str,
+    key: Option<&'static str>,
+    index: Option<usize>,
+}
+
 fn system_time_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|duration| duration.as_millis() as u64)
         .unwrap_or(0)
+}
+
+fn system_time_ms_f64() -> f64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_secs_f64() * 1000.0)
+        .unwrap_or(0.0)
 }
 
 #[derive(Serialize)]
@@ -567,7 +980,11 @@ struct BenchmarkReport {
     layout: LayoutReport,
     scroll: ScrollReport,
     frames: FrameReport,
+    redraws: FrameReport,
     images: ImageReport,
+    interaction: InteractionReport,
+    resize: ResizeReport,
+    preview: PreviewReport,
     scroll_log: Vec<ScrollLogEntry>,
 }
 
@@ -602,6 +1019,7 @@ struct LayoutReport {
     prefetch_trailing_px: f32,
     allocation_cache_overscan_px: f32,
     thumbnail_scale_factor: f32,
+    thumbnail_width_quantum_px: f32,
 }
 
 #[derive(Serialize)]
@@ -631,6 +1049,36 @@ struct FrameReport {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+struct InteractionReport {
+    selection_events: usize,
+    keyboard_selection_events: usize,
+    details_opened: usize,
+    details_closed: usize,
+    selected_index_at_end: Option<usize>,
+    details_open_at_end: bool,
+    log: Vec<InteractionLogEntry>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ResizeReport {
+    events: usize,
+    relayouts: usize,
+    thumbnail_decode_invalidations: usize,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PreviewReport {
+    decode_started: usize,
+    decode_completed: usize,
+    decode_errors: usize,
+    decode_cancelled: usize,
+    ready_at_end: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct ImageReport {
     first_image_ms: Option<f64>,
     decode_started: usize,
@@ -650,11 +1098,12 @@ struct ImageReport {
 impl BenchmarkReport {
     fn from_spike(spike: &Spike) -> Self {
         let maximum = (spike.grid_layout.total_height - spike.viewport_height).max(0.0);
-        let frame_stats = frame_stats(&spike.frame_intervals_ms);
+        let frame_clock_stats = frame_stats(&spike.frame_intervals_ms);
+        let redraw_stats = frame_stats(&redraw_intervals(spike));
 
         Self {
-            schema_version: 1,
-            implementation: "iced-0.14 read-only native waterfall grid spike",
+            schema_version: 2,
+            implementation: "iced-0.14 interactive native waterfall grid slice",
             window: WindowReport {
                 width: spike.window_size.width,
                 height: spike.window_size.height,
@@ -678,6 +1127,7 @@ impl BenchmarkReport {
                 prefetch_trailing_px: PREFETCH_TRAILING_PX,
                 allocation_cache_overscan_px: ALLOCATION_CACHE_OVERSCAN_PX,
                 thumbnail_scale_factor: THUMBNAIL_SCALE_FACTOR,
+                thumbnail_width_quantum_px: THUMBNAIL_WIDTH_QUANTUM,
             },
             scroll: ScrollReport {
                 events: spike.scroll_events,
@@ -688,7 +1138,8 @@ impl BenchmarkReport {
                 min_visible_cards: spike.min_visible_cards.unwrap_or(0),
                 max_visible_cards: spike.max_visible_cards,
             },
-            frames: frame_stats,
+            frames: frame_clock_stats,
+            redraws: redraw_stats,
             scroll_log: spike.scroll_log.clone(),
             images: ImageReport {
                 first_image_ms: spike.first_image_ms,
@@ -709,8 +1160,54 @@ impl BenchmarkReport {
                 },
                 max_visible_missing: spike.max_visible_missing,
             },
+            interaction: InteractionReport {
+                selection_events: spike.selection_events,
+                keyboard_selection_events: spike.keyboard_selection_events,
+                details_opened: spike.details_opened,
+                details_closed: spike.details_closed,
+                selected_index_at_end: spike.selected_index,
+                details_open_at_end: spike.details_open,
+                log: spike.interaction_log.clone(),
+            },
+            resize: ResizeReport {
+                events: spike.resize_events,
+                relayouts: spike.relayouts,
+                thumbnail_decode_invalidations: spike.thumbnail_decode_invalidations,
+            },
+            preview: PreviewReport {
+                decode_started: spike.preview_decode_started,
+                decode_completed: spike.preview_decode_completed,
+                decode_errors: spike.preview_decode_errors,
+                decode_cancelled: spike.preview_decode_cancelled,
+                ready_at_end: spike.preview_handle.is_some(),
+            },
         }
     }
+}
+
+fn interaction_key_name(key: keyboard::Key<&str>) -> Option<&'static str> {
+    match key {
+        keyboard::Key::Named(key::Named::ArrowLeft) => Some("Left"),
+        keyboard::Key::Named(key::Named::ArrowRight) => Some("Right"),
+        keyboard::Key::Named(key::Named::ArrowUp) => Some("Up"),
+        keyboard::Key::Named(key::Named::ArrowDown) => Some("Down"),
+        keyboard::Key::Named(key::Named::Enter) => Some("Return"),
+        keyboard::Key::Named(key::Named::Escape) => Some("Escape"),
+        keyboard::Key::Named(key::Named::Home) => Some("Home"),
+        keyboard::Key::Named(key::Named::End) => Some("End"),
+        _ => None,
+    }
+}
+
+fn redraw_intervals(spike: &Spike) -> Vec<f64> {
+    let Ok(redraw_draws) = spike.redraw_draws.lock() else {
+        return Vec::new();
+    };
+
+    redraw_draws
+        .windows(2)
+        .map(|pair| pair[1].duration_since(pair[0]).as_secs_f64() * 1000.0)
+        .collect()
 }
 
 fn frame_stats(intervals: &[f64]) -> FrameReport {

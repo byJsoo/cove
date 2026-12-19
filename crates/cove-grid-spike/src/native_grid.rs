@@ -1,18 +1,20 @@
 use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
 
-use iced::advanced::Renderer as _;
 use iced::advanced::image::Image as AdvancedImage;
 use iced::advanced::layout::{self, Layout};
 use iced::advanced::renderer;
 use iced::advanced::text::Renderer as _;
 use iced::advanced::text::{self, Text};
 use iced::advanced::widget::{self, Widget};
-use iced::advanced::{image, mouse};
+use iced::advanced::{Clipboard, Renderer as _, Shell, image, mouse};
+use iced::time::Instant;
 use iced::widget::image::{FilterMethod, Handle};
 use iced::{
-    Color, Element, Font, Length, Pixels, Point, Rectangle, Size, Theme, alignment, border,
+    Color, Element, Event, Font, Length, Pixels, Point, Rectangle, Size, Theme, alignment, border,
 };
 
+use crate::Message;
 use crate::layout::GridLayout;
 use crate::scan::GridItem;
 
@@ -20,6 +22,8 @@ pub struct NativeGrid<'a> {
     items: &'a [GridItem],
     layout: &'a GridLayout,
     thumbnails: &'a HashMap<usize, Handle>,
+    selected_index: Option<usize>,
+    redraw_draws: Arc<Mutex<Vec<Instant>>>,
 }
 
 impl<'a> NativeGrid<'a> {
@@ -27,16 +31,34 @@ impl<'a> NativeGrid<'a> {
         items: &'a [GridItem],
         layout: &'a GridLayout,
         thumbnails: &'a HashMap<usize, Handle>,
+        selected_index: Option<usize>,
+        redraw_draws: Arc<Mutex<Vec<Instant>>>,
     ) -> Self {
         Self {
             items,
             layout,
             thumbnails,
+            selected_index,
+            redraw_draws,
         }
+    }
+
+    fn hit_test(&self, position: Point) -> Option<usize> {
+        self.layout
+            .placements
+            .iter()
+            .enumerate()
+            .find_map(|(index, placement)| {
+                (position.x >= placement.x
+                    && position.x < placement.x + placement.width
+                    && position.y >= placement.y
+                    && position.y < placement.y + placement.height)
+                    .then_some(index)
+            })
     }
 }
 
-impl<Message> Widget<Message, Theme, iced::Renderer> for NativeGrid<'_> {
+impl Widget<Message, Theme, iced::Renderer> for NativeGrid<'_> {
     fn size(&self) -> Size<Length> {
         Size {
             width: Length::Fixed(self.layout.width),
@@ -53,6 +75,54 @@ impl<Message> Widget<Message, Theme, iced::Renderer> for NativeGrid<'_> {
         layout::Node::new(Size::new(self.layout.width, self.layout.total_height))
     }
 
+    fn update(
+        &mut self,
+        _tree: &mut widget::Tree,
+        event: &Event,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        _renderer: &iced::Renderer,
+        _clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+        _viewport: &Rectangle,
+    ) {
+        if !matches!(
+            event,
+            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
+        ) {
+            return;
+        }
+
+        let Some(position) = cursor.position_in(layout.bounds()) else {
+            return;
+        };
+
+        if let Some(index) = self.hit_test(position) {
+            shell.publish(Message::GridItemPressed(index));
+            shell.capture_event();
+            shell.request_redraw();
+        }
+    }
+
+    fn mouse_interaction(
+        &self,
+        _tree: &widget::Tree,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        _viewport: &Rectangle,
+        _renderer: &iced::Renderer,
+    ) -> mouse::Interaction {
+        if cursor
+            .position_in(layout.bounds())
+            .and_then(|position| self.hit_test(position))
+            .is_some()
+        {
+            mouse::Interaction::Pointer
+        } else {
+            mouse::Interaction::None
+        }
+    }
+
     fn draw(
         &self,
         _tree: &widget::Tree,
@@ -63,6 +133,10 @@ impl<Message> Widget<Message, Theme, iced::Renderer> for NativeGrid<'_> {
         _cursor: mouse::Cursor,
         viewport: &Rectangle,
     ) {
+        if let Ok(mut redraw_draws) = self.redraw_draws.lock() {
+            redraw_draws.push(Instant::now());
+        }
+
         let origin = layout.bounds();
 
         for (index, placement) in self.layout.placements.iter().enumerate() {
@@ -81,13 +155,26 @@ impl<Message> Widget<Message, Theme, iced::Renderer> for NativeGrid<'_> {
                 continue;
             };
 
+            let is_selected = self.selected_index == Some(index);
+            let card_border = if is_selected {
+                border::rounded(8.0)
+                    .width(2.0)
+                    .color(Color::from_rgb(0.38, 0.57, 1.0))
+            } else {
+                border::rounded(8.0)
+            };
+
             renderer.fill_quad(
                 renderer::Quad {
                     bounds: card_bounds,
-                    border: border::rounded(8.0),
+                    border: card_border,
                     ..renderer::Quad::default()
                 },
-                Color::from_rgb(0.075, 0.075, 0.085),
+                if is_selected {
+                    Color::from_rgb(0.09, 0.105, 0.14)
+                } else {
+                    Color::from_rgb(0.075, 0.075, 0.085)
+                },
             );
 
             let media_bounds = Rectangle {
@@ -175,10 +262,7 @@ fn draw_label(
     );
 }
 
-impl<'a, Message> From<NativeGrid<'a>> for Element<'a, Message, Theme, iced::Renderer>
-where
-    Message: 'a,
-{
+impl<'a> From<NativeGrid<'a>> for Element<'a, Message, Theme, iced::Renderer> {
     fn from(grid: NativeGrid<'a>) -> Self {
         Self::new(grid)
     }

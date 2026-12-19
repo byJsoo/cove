@@ -103,6 +103,9 @@ def realistic_step_plan(duration_ms: int) -> list[tuple[int, int, int]]:
 class InputDriver:
     """Shared high-level benchmark driving for OS-level input implementations."""
 
+    def finish_input(self) -> list[float]:
+        return []
+
     def drive_interactive_prelude(self) -> dict:
         """Select a card, open details, navigate, and close details before scrolling."""
         events = []
@@ -192,6 +195,10 @@ class InputDriver:
                 )
 
         finished_mono = time.monotonic()
+        ack_latencies = self.finish_input()
+        if len(ack_latencies) == len(events):
+            for event, ack_latency in zip(events, ack_latencies):
+                event["ackLatenessMs"] = ack_latency
         return {
             "pattern": self.PATTERN,
             "steps": len(plan),
@@ -213,6 +220,8 @@ class InputDriver:
             "meanLatenessMs": statistics.mean(event["latenessMs"] for event in events)
             if events
             else 0.0,
+            "maxAckLatenessMs": max(ack_latencies, default=0.0),
+            "p95AckLatenessMs": percentile(ack_latencies, 95.0),
         }
 
 
@@ -485,6 +494,11 @@ class AgentScreenControl:
     def __init__(self, title: str, width: int, height: int):
         self.socket = None
         self.reader = None
+        self.reader_thread = None
+        self.reader_error = None
+        self.closing = False
+        self.replies = {}
+        self.replies_ready = threading.Condition()
         self.next_id = 1
         self.display_id = None
         self.scale = 1.0
@@ -527,6 +541,7 @@ class AgentScreenControl:
                 control_socket = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
                 control_socket.settimeout(10.0)
                 control_socket.connect(str(socket_path))
+                control_socket.settimeout(None)
                 self.socket = control_socket
                 self.reader = control_socket.makefile("rb")
                 break
@@ -551,39 +566,68 @@ class AgentScreenControl:
                 time.sleep(0.25)
         if self.socket is None or self.reader is None:
             raise AgentScreenError(f"could not connect to Agent Screen control socket: {first_error}")
+        self.reader_thread = threading.Thread(
+            target=self._read_replies,
+            name="agent-screen-control-replies",
+            daemon=True,
+        )
+        self.reader_thread.start()
 
-    def _write(self, payload: dict) -> None:
-        assert self.socket is not None
-        self.socket.sendall(json.dumps(payload, separators=(",", ":")).encode() + b"\n")
+    def _read_replies(self) -> None:
+        reader = self.reader
+        if reader is None:
+            return
+        try:
+            while True:
+                line = reader.readline()
+                if not line:
+                    raise AgentScreenError("Agent Screen control connection closed")
+                reply = json.loads(line)
+                received_mono = time.monotonic()
+                if not isinstance(reply, dict) or not isinstance(reply.get("id"), int):
+                    continue
+                with self.replies_ready:
+                    self.replies[reply["id"]] = (reply, received_mono)
+                    self.replies_ready.notify_all()
+        except (OSError, ValueError, AgentScreenError) as error:
+            with self.replies_ready:
+                if not self.closing:
+                    self.reader_error = error
+                self.replies_ready.notify_all()
 
-    def _read(self) -> dict:
-        assert self.reader is not None
-        line = self.reader.readline()
-        if not line:
-            raise AgentScreenError("Agent Screen control connection closed")
-        return json.loads(line)
-
-    def call(self, method: str, params: dict, timeout: float = 10.0) -> dict:
+    def send(self, method: str, params: dict) -> int:
         assert self.socket is not None
         request_id = self.next_id
         self.next_id += 1
-        old_timeout = self.socket.gettimeout()
-        self.socket.settimeout(timeout)
-        try:
-            self._write({"id": request_id, "method": method, "params": params})
-            while True:
-                reply = self._read()
-                if reply.get("id") != request_id:
-                    continue
-                if reply.get("error"):
-                    error = reply["error"]
+        payload = {"id": request_id, "method": method, "params": params}
+        self.socket.sendall(json.dumps(payload, separators=(",", ":")).encode() + b"\n")
+        return request_id
+
+    def wait(self, request_id: int, method: str, timeout: float = 10.0) -> tuple[dict, float]:
+        deadline = time.monotonic() + timeout
+        with self.replies_ready:
+            while request_id not in self.replies:
+                if self.reader_error is not None:
                     raise AgentScreenError(
-                        f"Agent Screen {method} failed: {error.get('code')}: {error.get('message')}"
-                    )
-                result = reply.get("result")
-                return result if isinstance(result, dict) else {}
-        finally:
-            self.socket.settimeout(old_timeout)
+                        f"Agent Screen control connection failed during {method}: {self.reader_error}"
+                    ) from self.reader_error
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise AgentScreenError(f"Agent Screen {method} timed out after {timeout:.1f}s")
+                self.replies_ready.wait(remaining)
+            reply, received_mono = self.replies.pop(request_id)
+        if reply.get("error"):
+            error = reply["error"]
+            raise AgentScreenError(
+                f"Agent Screen {method} failed: {error.get('code')}: {error.get('message')}"
+            )
+        result = reply.get("result")
+        return (result if isinstance(result, dict) else {}), received_mono
+
+    def call(self, method: str, params: dict, timeout: float = 10.0) -> dict:
+        request_id = self.send(method, params)
+        reply, _ = self.wait(request_id, method, timeout)
+        return reply
 
     def launch_app(self, app_path: Path, arguments: list[str], environment: dict[str, str]) -> dict:
         assert self.display_id is not None
@@ -633,6 +677,14 @@ class AgentScreenControl:
         except Exception:
             pass
         self.display_id = None
+        self.closing = True
+        with self.replies_ready:
+            self.replies_ready.notify_all()
+        if self.socket is not None:
+            try:
+                self.socket.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
         try:
             if self.reader is not None:
                 self.reader.close()
@@ -641,6 +693,9 @@ class AgentScreenControl:
             if self.socket is not None:
                 self.socket.close()
                 self.socket = None
+        if self.reader_thread is not None:
+            self.reader_thread.join(timeout=0.5)
+            self.reader_thread = None
 
 
 class AgentScreenInput(InputDriver):
@@ -656,9 +711,19 @@ class AgentScreenInput(InputDriver):
         self.x = INPUT_X * control.scale
         self.y = INPUT_Y * control.scale
         self.last_left_click_mono = None
+        self.pending_scrolls = []
 
     def close(self) -> None:
         pass
+
+    def finish_input(self) -> list[float]:
+        latencies = []
+        pending = self.pending_scrolls
+        self.pending_scrolls = []
+        for request_id, sent_mono in pending:
+            _, received_mono = self.control.wait(request_id, "scroll", timeout=5.0)
+            latencies.append((received_mono - sent_mono) * 1000.0)
+        return latencies
 
     def move(self, x: int, y: int) -> None:
         self.x = x * self.control.scale
@@ -704,7 +769,8 @@ class AgentScreenInput(InputDriver):
             raise RuntimeError(f"unsupported Agent Screen synthetic button {button}")
         direction = 1 if button == 5 else -1
         delta_y = -direction * MAC_WHEEL_LINES_PER_STEP * self.scroll_sign
-        self.control.call(
+        sent_mono = time.monotonic()
+        request_id = self.control.send(
             "scroll",
             {
                 "displayId": self.control.display_id,
@@ -714,8 +780,8 @@ class AgentScreenInput(InputDriver):
                 "deltaY": float(delta_y),
                 "modifiers": [],
             },
-            timeout=3.0,
         )
+        self.pending_scrolls.append((request_id, sent_mono))
 
     def key(self, name: str) -> None:
         self.control.call(

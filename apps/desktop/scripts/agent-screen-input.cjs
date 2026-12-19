@@ -7,7 +7,10 @@ const output = process.env.POND_BENCH_AGENT_INPUT_OUTPUT;
 const displayId = Number(process.env.POND_BENCH_AGENT_DISPLAY_ID);
 const scale = Number(process.env.POND_BENCH_AGENT_SCALE ?? 1);
 const durationMs = Number(process.env.POND_BENCH_WINDOW_MS ?? 15_000);
-const linesPerStep = Number(process.env.POND_BENCH_AGENT_LINES_PER_STEP ?? 2);
+const linesPerStep = Number(process.env.POND_BENCH_AGENT_LINES_PER_STEP ?? 3);
+const pixelsPerLine = Number(
+  process.env.POND_BENCH_AGENT_PIXELS_PER_LINE ?? 40,
+);
 const inputX = Number(process.env.POND_BENCH_AGENT_INPUT_X ?? 500) * scale;
 const inputY = Number(process.env.POND_BENCH_AGENT_INPUT_Y ?? 500) * scale;
 const burstMs = 1200;
@@ -78,10 +81,22 @@ async function main() {
     );
     const started = performance.now();
     const startedEpochMs = Date.now();
+    const pending = [];
     for (const [index, step] of steps.entries()) {
       await sleepUntil(started + step.offsetMs);
       const timeMs = Date.now();
-      await control.call(
+      const event = {
+        index,
+        burstIndex: step.burstIndex,
+        direction: step.down ? -1 : 1,
+        scheduledOffsetMs: step.offsetMs,
+        timeMs,
+        latenessMs: performance.now() - started - step.offsetMs,
+        ackLatenessMs: null,
+        error: null,
+      };
+      events.push(event);
+      const request = control.call(
         "scroll",
         {
           displayId,
@@ -93,14 +108,21 @@ async function main() {
         },
         3000,
       );
-      events.push({
-        index,
-        burstIndex: step.burstIndex,
-        direction: step.down ? -1 : 1,
-        scheduledOffsetMs: step.offsetMs,
-        timeMs,
-        latenessMs: performance.now() - started - step.offsetMs,
-      });
+      function failRequest(error) {
+        event.error = error?.message ?? String(error);
+      }
+      pending.push(
+        request.then(() => {
+          event.ackLatenessMs = performance.now() - started - step.offsetMs;
+        }, failRequest),
+      );
+    }
+    await Promise.all(pending);
+    const failed = events.find((event) => event.error);
+    if (failed) {
+      throw new Error(
+        `Agent Screen scroll ${failed.index} failed: ${failed.error}`,
+      );
     }
     const elapsedMs = performance.now() - started;
     const lateness = events.map((event) => event.latenessMs);
@@ -114,7 +136,7 @@ async function main() {
           expectedSteps: steps.length,
           inputEvents: events,
           logicalLinesPerStep: linesPerStep,
-          logicalPixelsPerStep: linesPerStep * 60,
+          logicalPixelsPerStep: linesPerStep * pixelsPerLine,
           startedEpochMs,
           elapsedMs,
           maxLatenessMs: Math.max(0, ...lateness),
@@ -122,6 +144,14 @@ async function main() {
           meanLatenessMs:
             lateness.reduce((sum, value) => sum + value, 0) /
             Math.max(1, lateness.length),
+          maxAckLatenessMs: Math.max(
+            0,
+            ...events.map((event) => event.ackLatenessMs ?? 0),
+          ),
+          p95AckLatenessMs: percentile(
+            events.map((event) => event.ackLatenessMs ?? 0),
+            95,
+          ),
         },
         null,
         2,

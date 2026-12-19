@@ -84,6 +84,7 @@ function benchmarkEnvironment(phase, saves, sandbox, output, status, display) {
     POND_BENCH_STATUS: status,
     POND_BENCH_AGENT_DISPLAY_ID: String(display.displayId),
     POND_BENCH_AGENT_SCALE: String(display.scale),
+    POND_BENCH_AGENT_SESSION_KEY: agentScreen?.sessionKey ?? "",
     POND_BENCH_ONSCREEN: "1",
   };
 }
@@ -253,8 +254,9 @@ async function createAgentScreenDisplay() {
   }
   const width = Number(process.env.POND_BENCH_WINDOW_WIDTH ?? 1440);
   const height = Number(process.env.POND_BENCH_WINDOW_HEIGHT ?? 1000);
+  const sessionKey = `pond-electron-benchmark:${process.pid}:${randomUUID()}`;
   const display = await control.call("createDisplay", {
-    sessionKey: `pond-electron-benchmark:${process.pid}:${randomUUID()}`,
+    sessionKey,
     client: "Devin",
     title: "Pond Electron grid benchmark",
     width: Math.min(2560, width + 40),
@@ -269,7 +271,7 @@ async function createAgentScreenDisplay() {
   const bundle = path.resolve(path.dirname(electron), "..", "..");
   const preview = display.preview_url ?? display.previewUrl;
   if (preview) console.error(`Agent Display preview: ${preview}`);
-  return { control, display, electronBundle: bundle };
+  return { control, display, electronBundle: bundle, sessionKey };
 }
 
 const agentScreen =

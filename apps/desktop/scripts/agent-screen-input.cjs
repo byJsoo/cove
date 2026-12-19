@@ -5,6 +5,7 @@ const { AgentScreenControl } = require("./agent-screen-control.cjs");
 
 const output = process.env.POND_BENCH_AGENT_INPUT_OUTPUT;
 const displayId = Number(process.env.POND_BENCH_AGENT_DISPLAY_ID);
+const sessionKey = process.env.POND_BENCH_AGENT_SESSION_KEY;
 const scale = Number(process.env.POND_BENCH_AGENT_SCALE ?? 1);
 const durationMs = Number(process.env.POND_BENCH_WINDOW_MS ?? 15_000);
 const linesPerStep = Number(process.env.POND_BENCH_AGENT_LINES_PER_STEP ?? 3);
@@ -73,6 +74,7 @@ async function main() {
       "move",
       {
         displayId,
+        sessionKey,
         x: inputX,
         y: inputY,
         modifiers: [],
@@ -100,6 +102,7 @@ async function main() {
         "scroll",
         {
           displayId,
+          sessionKey,
           x: inputX,
           y: inputY,
           deltaX: 0,

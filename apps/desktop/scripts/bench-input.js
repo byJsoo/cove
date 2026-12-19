@@ -778,6 +778,7 @@
       windowHeight: window.innerHeight,
       scrollHeight: scroller.scrollHeight,
       steps: expectedSteps,
+      expectedSteps,
       events: probeReport.events.wheel,
       reversals: Math.floor(expectedSteps / 200),
       scrollMovement: probeReport.scroll.movement,

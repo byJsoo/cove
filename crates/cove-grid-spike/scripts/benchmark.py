@@ -58,6 +58,20 @@ INTERACTIVE_RESIZE_SCHEDULE = [
     (10_500, 1100, 850),
     (13_500, 1440, 1000),
 ]
+# System Events reports the outer macOS window frame. A standard titled window
+# leaves 32 logical px of that height to the titlebar; benchmark dimensions are
+# content/viewport targets so Electron and native windows can be matched.
+MAC_TITLEBAR_HEIGHT = 32
+
+
+def interactive_resize_schedule(width: int, height: int) -> list[tuple[int, int, int]]:
+    """Scale the resize stress to the configured content-size baseline."""
+    return [
+        (3_500, round(width * 5 / 6), round(height * 9 / 10)),
+        (7_000, width, height),
+        (10_500, round(width * 55 / 72), round(height * 17 / 20)),
+        (13_500, width, height),
+    ]
 
 
 def realistic_step_plan(duration_ms: int) -> list[tuple[int, int, int]]:
@@ -303,6 +317,12 @@ class MacInput(InputDriver):
             ctypes.c_int32,
         ]
         self.coregraphics.CGEventCreateScrollWheelEvent2.restype = ctypes.c_void_p
+        self.coregraphics.CGEventSetIntegerValueField.argtypes = [
+            ctypes.c_void_p,
+            ctypes.c_uint32,
+            ctypes.c_int64,
+        ]
+        self.coregraphics.CGEventSetIntegerValueField.restype = None
         self.coregraphics.CGEventPost.argtypes = [ctypes.c_uint32, ctypes.c_void_p]
         self.coregraphics.CGEventPost.restype = None
         self.corefoundation.CFRelease.argtypes = [ctypes.c_void_p]
@@ -353,8 +373,12 @@ class MacInput(InputDriver):
             self._post(event)
 
     def _scroll(self, delta_y: int) -> None:
-        # kCGScrollEventUnitPixel is 0; wheel1 is vertical.
+        # kCGScrollEventUnitPixel is 0; wheel1 is vertical. Mark the event as
+        # continuous/pixel-based (kCGScrollWheelEventIsContinuous is field 88),
+        # otherwise macOS applications see a line-based wheel delta of ±120 lines.
         event = self.coregraphics.CGEventCreateScrollWheelEvent2(None, 0, 1, delta_y, 0, 0)
+        if event:
+            self.coregraphics.CGEventSetIntegerValueField(event, 88, 1)
         self._post(event)
 
     def wheel_click(self, button: int) -> None:
@@ -697,6 +721,8 @@ def prepare_window(window_id: int, display: str) -> dict:
     return {
         "windowId": window_id,
         "initialState": state,
+        "targetWidth": WINDOW_WIDTH,
+        "targetHeight": WINDOW_HEIGHT,
         "width": size[0],
         "height": size[1],
         "sizeMatches": size == (WINDOW_WIDTH, WINDOW_HEIGHT),
@@ -768,7 +794,7 @@ end tell
 def mac_configure_window(pid: int, width: int | None = None, height: int | None = None) -> None:
     size_lines = ""
     if width is not None and height is not None:
-        size_lines = f"\n        set size of window 1 to {{{width}, {height}}}"
+        size_lines = f"\n        set size of window 1 to {{{width}, {height + MAC_TITLEBAR_HEIGHT}}}"
     script = f'''
 tell application "System Events"
     tell (first process whose unix id is {pid})
@@ -793,26 +819,30 @@ def prepare_window_mac(pid: int) -> dict:
     time.sleep(0.5)
     mac_configure_window(pid, WINDOW_WIDTH, WINDOW_HEIGHT)
     deadline = time.monotonic() + 2.0
+    expected_frame = (WINDOW_WIDTH, WINDOW_HEIGHT + MAC_TITLEBAR_HEIGHT)
     frame = mac_window_frame(pid) or {"x": 0, "y": 0, "width": 0, "height": 0}
-    while time.monotonic() < deadline and (frame["width"], frame["height"]) != (WINDOW_WIDTH, WINDOW_HEIGHT):
+    while time.monotonic() < deadline and (frame["width"], frame["height"]) != expected_frame:
         time.sleep(0.06)
         frame = mac_window_frame(pid) or frame
     return {
         "windowId": pid,
         "initialState": "macos-system-events",
+        "targetWidth": WINDOW_WIDTH,
+        "targetHeight": WINDOW_HEIGHT,
         "x": frame["x"],
         "y": frame["y"],
         "width": frame["width"],
         "height": frame["height"],
-        "sizeMatches": (frame["width"], frame["height"]) == (WINDOW_WIDTH, WINDOW_HEIGHT),
+        "sizeMatches": (frame["width"], frame["height"]) == expected_frame,
     }
 
 
 def resize_window_and_wait_mac(pid: int, width: int, height: int, timeout: float = 1.2) -> dict:
     mac_configure_window(pid, width, height)
     deadline = time.monotonic() + timeout
+    expected_frame = (width, height + MAC_TITLEBAR_HEIGHT)
     frame = mac_window_frame(pid) or {"width": 0, "height": 0}
-    while time.monotonic() < deadline and (frame["width"], frame["height"]) != (width, height):
+    while time.monotonic() < deadline and (frame["width"], frame["height"]) != expected_frame:
         time.sleep(0.06)
         frame = mac_window_frame(pid) or frame
     return {
@@ -820,7 +850,7 @@ def resize_window_and_wait_mac(pid: int, width: int, height: int, timeout: float
         "height": height,
         "actualWidth": frame["width"],
         "actualHeight": frame["height"],
-        "settled": (frame["width"], frame["height"]) == (width, height),
+        "settled": (frame["width"], frame["height"]) == expected_frame,
     }
 
 
@@ -842,12 +872,12 @@ def resize_window_and_wait_platform(window_id: int, display: str, width: int, he
     return resize_window_and_wait(window_id, display, width, height)
 
 
-def resize_schedule_worker(window_id: int, display: str, queue) -> None:
+def resize_schedule_worker(window_id: int, display: str, schedule: list[tuple[int, int, int]], queue) -> None:
     events: list[dict] = []
     started = time.monotonic()
 
     try:
-        for offset_ms, width, height in INTERACTIVE_RESIZE_SCHEDULE:
+        for offset_ms, width, height in schedule:
             deadline = started + offset_ms / 1000.0
             remaining = deadline - time.monotonic()
             if remaining > 0:
@@ -861,12 +891,12 @@ def resize_schedule_worker(window_id: int, display: str, queue) -> None:
         queue.put({"events": events, "error": str(error)})
 
 
-def drive_resize_schedule(window_id: int, display: str):
+def drive_resize_schedule(window_id: int, display: str, schedule: list[tuple[int, int, int]]):
     context = multiprocessing.get_context("spawn")
     queue = context.Queue()
     process = context.Process(
         target=resize_schedule_worker,
-        args=(window_id, display, queue),
+        args=(window_id, display, schedule, queue),
         daemon=True,
     )
     return process, queue
@@ -945,7 +975,10 @@ def validity_report(raw: dict, process: dict, input_report: dict, window: dict) 
     scroll = raw.get("scroll", {})
     frames = raw.get("frames", {})
     if not window.get("sizeMatches"):
-        warnings.append("benchmark window did not settle at 1440x1000")
+        warnings.append(
+            "benchmark window did not settle at "
+            f"{window.get('targetWidth', WINDOW_WIDTH)}x{window.get('targetHeight', WINDOW_HEIGHT)}"
+        )
     if "interactivePrelude" in input_report:
         # Resize stress intentionally perturbs the window server and process scheduler.
         # Judge interactive dose integrity by its distribution rather than one transient outlier.
@@ -1121,7 +1154,11 @@ def run_once(args, run_index: int) -> dict:
         try:
             if args.interactive:
                 interactive_prelude = input_driver.drive_interactive_prelude()
-                resize_process, resize_queue = drive_resize_schedule(window_id, args.display)
+                resize_process, resize_queue = drive_resize_schedule(
+                    window_id,
+                    args.display,
+                    interactive_resize_schedule(args.window_width, args.window_height),
+                )
                 resize_process.start()
             input_report = input_driver.drive_realistic(args.duration_ms, include_interactive_keys=args.interactive)
             if resize_process is not None:
@@ -1170,6 +1207,8 @@ def run_once(args, run_index: int) -> dict:
 
 
 def main() -> None:
+    global WINDOW_WIDTH, WINDOW_HEIGHT
+
     parser = argparse.ArgumentParser()
     parser.add_argument("--library", required=True)
     parser.add_argument("--binary", default="target/release/cove-grid-spike")
@@ -1182,7 +1221,13 @@ def main() -> None:
     parser.add_argument("--frame-clock", action="store_true")
     parser.add_argument("--interactive", action="store_true")
     parser.add_argument("--mac-scroll-sign", type=int, choices=(-1, 1), default=-1)
+    parser.add_argument("--window-width", type=int, default=WINDOW_WIDTH)
+    parser.add_argument("--window-height", type=int, default=WINDOW_HEIGHT)
     args = parser.parse_args()
+    if args.window_width < 400 or args.window_height < 400:
+        parser.error("benchmark window dimensions must be at least 400x400")
+    WINDOW_WIDTH = args.window_width
+    WINDOW_HEIGHT = args.window_height
 
     runs = []
     for index in range(1, args.runs + 1):
@@ -1202,7 +1247,7 @@ def main() -> None:
             "machine": platform_module.machine(),
         },
         "method": {
-            "window": {"width": WINDOW_WIDTH, "height": WINDOW_HEIGHT},
+            "window": {"width": runs[0].get("windowPreparation", {}).get("targetWidth", WINDOW_WIDTH), "height": runs[0].get("windowPreparation", {}).get("targetHeight", WINDOW_HEIGHT)},
             "input": (
                 "120px logical wheel steps every 32ms in 1.2s bursts with 0.9s pauses; every third burst reverses upward; "
                 "interactive mode adds click selection, keyboard navigation, details open/close, keyboard input during scrolling, "

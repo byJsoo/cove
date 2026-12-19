@@ -55,7 +55,10 @@ const TEMPLATES = 24;
 const SETTLE_MS = Number(process.env.POND_BENCH_SETTLE_MS ?? 20_000);
 const WINDOW_MS = Number(process.env.POND_BENCH_WINDOW_MS ?? 15_000);
 const PREVIEWS = 12;
-const WINDOW_SIZE = { width: 1440, height: 1000 };
+const WINDOW_SIZE = {
+  width: Number(process.env.POND_BENCH_WINDOW_WIDTH ?? 1440),
+  height: Number(process.env.POND_BENCH_WINDOW_HEIGHT ?? 1000),
+};
 const PALETTE = [
   ["#0f766e", "#99f6e4"],
   ["#b45309", "#fde68a"],
@@ -71,7 +74,13 @@ const IMAGE_SIZES = [
   [1600, 900],
 ];
 
-if (!["prepare", "measure"].includes(phase) || !(size > 0) || !sandbox) {
+if (
+  !["prepare", "measure"].includes(phase) ||
+  !(size > 0) ||
+  !sandbox ||
+  !(WINDOW_SIZE.width >= 400) ||
+  !(WINDOW_SIZE.height >= 400)
+) {
   console.error(
     "benchmark-library: run through `pnpm --filter @pond/desktop bench:libraries`.",
   );

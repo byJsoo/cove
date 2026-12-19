@@ -552,27 +552,6 @@ class AgentScreenControl:
         if self.socket is None or self.reader is None:
             raise AgentScreenError(f"could not connect to Agent Screen control socket: {first_error}")
 
-        hello = {
-            "id": 0,
-            "method": "pipe",
-            "params": {
-                "version": 2,
-                "pid": os.getpid(),
-                "connection": f"{os.getpid()}-{uuid.uuid4().hex}",
-                "cwd": os.getcwd(),
-                "env": {},
-                "parentPid": os.getppid(),
-                "resumed": False,
-            },
-        }
-        self._write(hello)
-        reply = self._read()
-        if reply.get("error"):
-            error = reply["error"]
-            raise AgentScreenError(
-                f"Agent Screen control handshake failed: {error.get('code')}: {error.get('message')}"
-            )
-
     def _write(self, payload: dict) -> None:
         assert self.socket is not None
         self.socket.sendall(json.dumps(payload, separators=(",", ":")).encode() + b"\n")

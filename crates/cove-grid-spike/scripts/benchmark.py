@@ -84,6 +84,18 @@ def interactive_resize_schedule(width: int, height: int) -> list[tuple[int, int,
     ]
 
 
+def sleep_until(deadline: float) -> None:
+    early_wake_s = 0.015 if sys.platform == "darwin" else 0.003
+    while True:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return
+        if remaining > early_wake_s + 0.001:
+            time.sleep(remaining - early_wake_s)
+        else:
+            time.sleep(0)
+
+
 def realistic_step_plan(duration_ms: int) -> list[tuple[int, int, int]]:
     """Return (offset_ms, burst_index, direction) for each logical 120px step."""
     plan: list[tuple[int, int, int]] = []
@@ -153,14 +165,7 @@ class InputDriver:
 
         for index, (offset_ms, burst_index, direction) in enumerate(plan):
             deadline = started_mono + offset_ms / 1000.0
-            while True:
-                remaining = deadline - time.monotonic()
-                if remaining <= 0:
-                    break
-                if remaining > 0.003:
-                    time.sleep(remaining - 0.002)
-                else:
-                    time.sleep(0)
+            sleep_until(deadline)
 
             # Preserve the X11 button-number convention across platform drivers.
             # Button 5 is the downward direction and button 4 is upward.
@@ -367,7 +372,7 @@ class MacInput(InputDriver):
         self.coregraphics.CGEventSetIntegerValueField.restype = None
         self.coregraphics.CGEventSetLocation.argtypes = [ctypes.c_void_p, CGPoint]
         self.coregraphics.CGEventSetLocation.restype = None
-        self.coregraphics.CGEventSetTimestamp.argtypes = [ctypes.c_void_p, ctypes.c_double]
+        self.coregraphics.CGEventSetTimestamp.argtypes = [ctypes.c_void_p, ctypes.c_uint64]
         self.coregraphics.CGEventSetTimestamp.restype = None
         self.coregraphics.CGEventSourceCreate.argtypes = [ctypes.c_int32]
         self.coregraphics.CGEventSourceCreate.restype = ctypes.c_void_p
@@ -463,7 +468,7 @@ class MacInput(InputDriver):
                 # timestamp is required for continuous events to convert into NSEvent.
                 self.coregraphics.CGEventSetIntegerValueField(event, 88, 1)
                 self.coregraphics.CGEventSetIntegerValueField(event, 99, 4)
-                self.coregraphics.CGEventSetTimestamp(event, 1.0)
+                self.coregraphics.CGEventSetTimestamp(event, time.monotonic_ns())
         self._post(event, tap=1 if self.scroll_tap == "session" else 0)
 
     def wheel_click(self, button: int) -> None:
@@ -483,6 +488,90 @@ class MacInput(InputDriver):
             event = self.coregraphics.CGEventCreateKeyboardEvent(None, keycode, pressed)
             self._post(event)
 
+
+
+class DirectPidInput(MacInput):
+    """CoreGraphics input posted directly to the benchmark process on an Agent Display."""
+
+    PATTERN = "realistic-agent-screen-direct"
+
+    def __init__(self, pid: int, window: dict, scale: float, scroll_sign: int = 1):
+        super().__init__(
+            scroll_sign=scroll_sign,
+            scroll_mode="line",
+            scroll_wheel_count=MAC_WHEEL_LINES_PER_STEP,
+            scroll_source="none",
+            scroll_location=True,
+        )
+        self.pid = pid
+        self.window_id = int(window.get("windowId") or 0)
+        self.window_x = float(window.get("x") or 0.0)
+        self.window_y = float(window.get("y") or 0.0)
+        self.x = INPUT_X * scale
+        self.y = INPUT_Y * scale
+        self.post_latencies = []
+        self.scale = scale
+        self.coregraphics.CGEventPostToPid.argtypes = [ctypes.c_int32, ctypes.c_void_p]
+        self.coregraphics.CGEventPostToPid.restype = None
+        try:
+            self.skylight = ctypes.CDLL(
+                "/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight"
+            )
+            self.ss_post_to_pid = self.skylight.SLEventPostToPid
+            self.ss_post_to_pid.argtypes = [ctypes.c_int32, ctypes.c_void_p]
+            self.ss_post_to_pid.restype = None
+            self.ss_set_integer = self.skylight.SLEventSetIntegerValueField
+            self.ss_set_integer.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_int64]
+            self.ss_set_integer.restype = None
+            self.ss_set_window_location = self.skylight.CGEventSetWindowLocation
+            self.ss_set_window_location.argtypes = [ctypes.c_void_p, CGPoint]
+            self.ss_set_window_location.restype = None
+        except (OSError, AttributeError):
+            self.skylight = None
+            self.ss_post_to_pid = None
+            self.ss_set_integer = None
+            self.ss_set_window_location = None
+
+    def finish_input(self) -> list[float]:
+        latencies = self.post_latencies
+        self.post_latencies = []
+        return latencies
+
+    def move(self, x: int, y: int) -> None:
+        scaled_x = x * self.scale
+        scaled_y = y * self.scale
+        self.x = scaled_x
+        self.y = scaled_y
+        super().move(scaled_x, scaled_y)
+
+    def _post(self, event, tap: int = 0) -> None:
+        if not event:
+            raise RuntimeError("CoreGraphics event creation failed")
+        self.coregraphics.CGEventSetTimestamp(event, time.monotonic_ns())
+        if self.ss_set_integer is not None and self.window_id:
+            window = int(self.window_id)
+            self.ss_set_integer(event, 40, int(self.pid))
+            self.ss_set_integer(event, 51, window)
+            self.ss_set_integer(event, 91, window)
+            self.ss_set_integer(event, 92, window)
+            if self.ss_set_window_location is not None:
+                self.ss_set_window_location(
+                    event,
+                    CGPoint(self.x - self.window_x, self.y - self.window_y),
+                )
+        if self.ss_post_to_pid is not None:
+            self.ss_post_to_pid(int(self.pid), event)
+        else:
+            self.coregraphics.CGEventPostToPid(int(self.pid), event)
+        self.corefoundation.CFRelease(event)
+
+    def wheel_click(self, button: int) -> None:
+        if button not in (4, 5):
+            super().wheel_click(button)
+            return
+        started = time.monotonic()
+        super().wheel_click(button)
+        self.post_latencies.append((time.monotonic() - started) * 1000.0)
 
 
 class AgentScreenError(RuntimeError):
@@ -1765,7 +1854,15 @@ def run_once(args, run_index: int) -> dict:
         sampler = ProcessSampler(process.pid, args.sample_ms)
         sampler.start()
         if use_agent_screen:
-            input_driver = AgentScreenInput(args.agent_screen_control, args.mac_scroll_sign)
+            if args.mac_agent_input == "direct":
+                input_driver = DirectPidInput(
+                    process.pid,
+                    window,
+                    args.agent_screen_control.scale,
+                    args.mac_scroll_sign,
+                )
+            else:
+                input_driver = AgentScreenInput(args.agent_screen_control, args.mac_scroll_sign)
         elif sys.platform == "darwin":
             input_driver = MacInput(
                 args.mac_scroll_sign,
@@ -1866,6 +1963,7 @@ def main() -> None:
     parser.add_argument("--frame-clock", action="store_true")
     parser.add_argument("--interactive", action="store_true")
     parser.add_argument("--mac-agent-screen", action="store_true")
+    parser.add_argument("--mac-agent-input", choices=("direct", "control"), default="direct")
     parser.add_argument("--mac-scroll-sign", type=int, choices=(-1, 1), default=1)
     parser.add_argument("--mac-scroll-mode", choices=("line", "pixel", "continuous"), default="line")
     parser.add_argument("--mac-scroll-wheel-count", type=int, choices=(1, 2, 3), default=2)

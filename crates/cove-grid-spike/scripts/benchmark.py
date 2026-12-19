@@ -196,6 +196,7 @@ class InputDriver:
             "macScrollWheelCount": getattr(self, "scroll_wheel_count", None),
             "macScrollSource": getattr(self, "scroll_source_mode", None),
             "macScrollLocation": getattr(self, "scroll_location", None),
+            "macScrollTap": getattr(self, "scroll_tap", None),
             "logicalPixelsPerStep": WHEEL_DELTA,
             "startedEpochMs": started_epoch_ms,
             "elapsedMs": (finished_mono - started_mono) * 1000.0,
@@ -306,12 +307,14 @@ class MacInput(InputDriver):
         scroll_wheel_count: int = 2,
         scroll_source: str = "none",
         scroll_location: bool = True,
+        scroll_tap: str = "hid",
     ):
         self.scroll_sign = scroll_sign
         self.scroll_mode = scroll_mode
         self.scroll_wheel_count = scroll_wheel_count
         self.scroll_source_mode = scroll_source
         self.scroll_location = scroll_location
+        self.scroll_tap = scroll_tap
         self.coregraphics = ctypes.CDLL("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")
         self.corefoundation = ctypes.CDLL(
             "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation"
@@ -386,11 +389,11 @@ class MacInput(InputDriver):
             self.corefoundation.CFRelease(self.event_source)
             self.event_source = None
 
-    def _post(self, event) -> None:
+    def _post(self, event, tap: int = 0) -> None:
         if not event:
             raise RuntimeError("CoreGraphics event creation failed")
-        # kCGHIDEventTap is 0.
-        self.coregraphics.CGEventPost(0, event)
+        # kCGHIDEventTap is 0 and kCGSessionEventTap is 1.
+        self.coregraphics.CGEventPost(tap, event)
         self.corefoundation.CFRelease(event)
 
     def move(self, x: int, y: int) -> None:
@@ -440,7 +443,7 @@ class MacInput(InputDriver):
                 self.coregraphics.CGEventSetIntegerValueField(event, 88, 1)
                 self.coregraphics.CGEventSetIntegerValueField(event, 99, 4)
                 self.coregraphics.CGEventSetTimestamp(event, 1.0)
-        self._post(event)
+        self._post(event, tap=1 if self.scroll_tap == "session" else 0)
 
     def wheel_click(self, button: int) -> None:
         """Map the Linux button convention used by the harness onto CoreGraphics."""
@@ -1260,6 +1263,7 @@ def run_once(args, run_index: int) -> dict:
                 scroll_wheel_count=args.mac_scroll_wheel_count,
                 scroll_source=args.mac_scroll_source,
                 scroll_location=not args.mac_scroll_no_location,
+                scroll_tap=args.mac_scroll_tap,
             )
             if sys.platform == "darwin"
             else XTest(args.display)
@@ -1350,6 +1354,7 @@ def main() -> None:
     parser.add_argument("--mac-scroll-wheel-count", type=int, choices=(1, 2, 3), default=2)
     parser.add_argument("--mac-scroll-source", choices=("none", "hid", "private"), default="none")
     parser.add_argument("--mac-scroll-no-location", action="store_true")
+    parser.add_argument("--mac-scroll-tap", choices=("hid", "session"), default="hid")
     parser.add_argument("--window-width", type=int, default=WINDOW_WIDTH)
     parser.add_argument("--window-height", type=int, default=WINDOW_HEIGHT)
     args = parser.parse_args()

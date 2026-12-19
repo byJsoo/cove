@@ -192,6 +192,10 @@ class InputDriver:
             "steps": len(plan),
             "physicalClicks": len(plan) * CLICKS_PER_STEP,
             "macScrollSign": getattr(self, "scroll_sign", None),
+            "macScrollMode": getattr(self, "scroll_mode", None),
+            "macScrollWheelCount": getattr(self, "scroll_wheel_count", None),
+            "macScrollSource": getattr(self, "scroll_source_mode", None),
+            "macScrollLocation": getattr(self, "scroll_location", None),
             "logicalPixelsPerStep": WHEEL_DELTA,
             "startedEpochMs": started_epoch_ms,
             "elapsedMs": (finished_mono - started_mono) * 1000.0,
@@ -295,8 +299,19 @@ class MacInput(InputDriver):
         "Insert": 0x72,
     }
 
-    def __init__(self, scroll_sign: int = -1):
+    def __init__(
+        self,
+        scroll_sign: int = -1,
+        scroll_mode: str = "line",
+        scroll_wheel_count: int = 2,
+        scroll_source: str = "none",
+        scroll_location: bool = True,
+    ):
         self.scroll_sign = scroll_sign
+        self.scroll_mode = scroll_mode
+        self.scroll_wheel_count = scroll_wheel_count
+        self.scroll_source_mode = scroll_source
+        self.scroll_location = scroll_location
         self.coregraphics = ctypes.CDLL("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")
         self.corefoundation = ctypes.CDLL(
             "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation"
@@ -331,6 +346,10 @@ class MacInput(InputDriver):
         self.coregraphics.CGEventSetIntegerValueField.restype = None
         self.coregraphics.CGEventSetLocation.argtypes = [ctypes.c_void_p, CGPoint]
         self.coregraphics.CGEventSetLocation.restype = None
+        self.coregraphics.CGEventSetTimestamp.argtypes = [ctypes.c_void_p, ctypes.c_double]
+        self.coregraphics.CGEventSetTimestamp.restype = None
+        self.coregraphics.CGEventSourceCreate.argtypes = [ctypes.c_int32]
+        self.coregraphics.CGEventSourceCreate.restype = ctypes.c_void_p
         self.coregraphics.CGEventPost.argtypes = [ctypes.c_uint32, ctypes.c_void_p]
         self.coregraphics.CGEventPost.restype = None
         self.corefoundation.CFRelease.argtypes = [ctypes.c_void_p]
@@ -353,12 +372,19 @@ class MacInput(InputDriver):
                         "macOS Input Monitoring/Accessibility permission is required for CGEvent input injection"
                     )
 
+        source_states = {"none": None, "hid": 1, "private": -1}
+        source_state = source_states[scroll_source]
+        self.event_source = (
+            self.coregraphics.CGEventSourceCreate(source_state) if source_state is not None else None
+        )
         self.x = INPUT_X
         self.y = INPUT_Y
         self.last_left_click_mono = None
 
     def close(self) -> None:
-        pass
+        if self.event_source:
+            self.corefoundation.CFRelease(self.event_source)
+            self.event_source = None
 
     def _post(self, event) -> None:
         if not event:
@@ -392,11 +418,28 @@ class MacInput(InputDriver):
             self._post(event)
 
     def _scroll(self, delta_lines: int) -> None:
-        # kCGScrollEventUnitLine is 1; wheel1 is vertical. Mouse-wheel input is
-        # line-based, and iced turns one line into 60 logical px of movement.
-        event = self.coregraphics.CGEventCreateScrollWheelEvent2(None, 1, 1, delta_lines, 0, 0)
+        # kCGScrollEventUnitPixel is 0 and kCGScrollEventUnitLine is 1; wheel1 is
+        # vertical. iced turns one line into 60 logical px of movement.
+        units = 1 if self.scroll_mode == "line" else 0
+        delta = delta_lines if units == 1 else delta_lines * 60
+        event = self.coregraphics.CGEventCreateScrollWheelEvent2(
+            self.event_source,
+            units,
+            self.scroll_wheel_count,
+            delta,
+            0,
+            0,
+        )
         if event:
-            self.coregraphics.CGEventSetLocation(event, CGPoint(self.x, self.y))
+            if self.scroll_location:
+                self.coregraphics.CGEventSetLocation(event, CGPoint(self.x, self.y))
+            if self.scroll_mode == "continuous":
+                # kCGScrollWheelEventIsContinuous is field 88 and
+                # kCGScrollWheelEventScrollPhase is field 99. A nonzero
+                # timestamp is required for continuous events to convert into NSEvent.
+                self.coregraphics.CGEventSetIntegerValueField(event, 88, 1)
+                self.coregraphics.CGEventSetIntegerValueField(event, 99, 4)
+                self.coregraphics.CGEventSetTimestamp(event, 1.0)
         self._post(event)
 
     def wheel_click(self, button: int) -> None:
@@ -1210,7 +1253,17 @@ def run_once(args, run_index: int) -> dict:
 
         sampler = ProcessSampler(process.pid, args.sample_ms)
         sampler.start()
-        input_driver = MacInput(args.mac_scroll_sign) if sys.platform == "darwin" else XTest(args.display)
+        input_driver = (
+            MacInput(
+                args.mac_scroll_sign,
+                scroll_mode=args.mac_scroll_mode,
+                scroll_wheel_count=args.mac_scroll_wheel_count,
+                scroll_source=args.mac_scroll_source,
+                scroll_location=not args.mac_scroll_no_location,
+            )
+            if sys.platform == "darwin"
+            else XTest(args.display)
+        )
         resize_process = None
         resize_queue = None
         try:
@@ -1293,6 +1346,10 @@ def main() -> None:
     parser.add_argument("--frame-clock", action="store_true")
     parser.add_argument("--interactive", action="store_true")
     parser.add_argument("--mac-scroll-sign", type=int, choices=(-1, 1), default=-1)
+    parser.add_argument("--mac-scroll-mode", choices=("line", "pixel", "continuous"), default="line")
+    parser.add_argument("--mac-scroll-wheel-count", type=int, choices=(1, 2, 3), default=2)
+    parser.add_argument("--mac-scroll-source", choices=("none", "hid", "private"), default="none")
+    parser.add_argument("--mac-scroll-no-location", action="store_true")
     parser.add_argument("--window-width", type=int, default=WINDOW_WIDTH)
     parser.add_argument("--window-height", type=int, default=WINDOW_HEIGHT)
     args = parser.parse_args()

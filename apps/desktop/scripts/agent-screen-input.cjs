@@ -152,6 +152,9 @@ async function main() {
             events.map((event) => event.ackLatenessMs ?? 0),
             95,
           ),
+          meanAckLatenessMs:
+            events.reduce((sum, event) => sum + (event.ackLatenessMs ?? 0), 0) /
+            Math.max(1, events.length),
         },
         null,
         2,

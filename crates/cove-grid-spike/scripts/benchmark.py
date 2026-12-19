@@ -222,6 +222,7 @@ class InputDriver:
             else 0.0,
             "maxAckLatenessMs": max(ack_latencies, default=0.0),
             "p95AckLatenessMs": percentile(ack_latencies, 95.0),
+            "meanAckLatenessMs": statistics.mean(ack_latencies) if ack_latencies else 0.0,
         }
 
 
@@ -1542,12 +1543,20 @@ def validity_report(raw: dict, process: dict, input_report: dict, window: dict) 
     if "interactivePrelude" in input_report:
         # Resize stress intentionally perturbs the window server and process scheduler.
         # Judge interactive dose integrity by its distribution rather than one transient outlier.
-        if input_report.get("meanLatenessMs", 0.0) > 5.0 or input_report.get("p95LatenessMs", 0.0) > 10.0:
+        if (
+            input_report.get("meanLatenessMs", 0.0) > 5.0
+            or input_report.get("p95LatenessMs", 0.0) > 10.0
+            or input_report.get("meanAckLatenessMs", 0.0) > 5.0
+            or input_report.get("p95AckLatenessMs", 0.0) > 10.0
+        ):
             warnings.append("interactive input injection timing distribution was too loose")
     elif (
         input_report.get("meanLatenessMs", 0.0) > 5.0
         or input_report.get("p95LatenessMs", 0.0) > 10.0
         or input_report.get("maxLatenessMs", 0.0) > 30.0
+        or input_report.get("meanAckLatenessMs", 0.0) > 5.0
+        or input_report.get("p95AckLatenessMs", 0.0) > 10.0
+        or input_report.get("maxAckLatenessMs", 0.0) > 30.0
     ):
         warnings.append("input injection timing distribution was too loose")
     if not raw.get("benchmarkArmed", True):

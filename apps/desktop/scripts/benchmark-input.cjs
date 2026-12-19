@@ -111,6 +111,19 @@ function browsingInputWarnings(detail = {}, options = {}) {
     }
   }
   const externallyDriven = Boolean(detail.xtest || detail.agentScreen);
+  const agentInput = detail.agentScreen?.input;
+  if (agentInput) {
+    if (
+      agentInput.meanLatenessMs > 5 ||
+      agentInput.p95LatenessMs > 10 ||
+      agentInput.maxLatenessMs > 30 ||
+      agentInput.meanAckLatenessMs > 5 ||
+      agentInput.p95AckLatenessMs > 10 ||
+      agentInput.maxAckLatenessMs > 30
+    ) {
+      warnings.push("Agent Screen input timing distribution was too loose");
+    }
+  }
   if (
     !externallyDriven &&
     Number.isInteger(detail.steps) &&

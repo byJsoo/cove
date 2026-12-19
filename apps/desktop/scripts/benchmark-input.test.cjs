@@ -180,6 +180,28 @@ void test("browsingInputWarnings permits renderer wheel coalescing under OS inpu
   );
 });
 
+void test("browsingInputWarnings reports loose Agent Screen dispatch and acknowledgement timing", () => {
+  const detail = {
+    ...browsingDetail({ trustedWheel: 188, untrustedWheel: 0 }),
+    agentScreen: {
+      input: {
+        meanLatenessMs: 1,
+        p95LatenessMs: 2,
+        maxLatenessMs: 3,
+        meanAckLatenessMs: 1,
+        p95AckLatenessMs: 11,
+        maxAckLatenessMs: 12,
+      },
+    },
+  };
+  assert.ok(
+    browsingInputWarnings(detail, {
+      windowMs: 3000,
+      expectedTrusted: true,
+    }).some((warning) => /Agent Screen input timing/.test(warning)),
+  );
+});
+
 void test("browsingInputWarnings reports broken dose, trust, frame, scroll, and thumbnail telemetry", () => {
   const broken = {
     steps: 10,

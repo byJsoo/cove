@@ -28,7 +28,7 @@ use crate::scan::{GridItem, ScanReport, scan_library};
 
 const WINDOW_WIDTH: f32 = 1440.0;
 const WINDOW_HEIGHT: f32 = 1000.0;
-const HORIZONTAL_SHELL_CHROME: f32 = 682.0;
+const BASE_HORIZONTAL_SHELL_CHROME: f32 = 240.0;
 const VERTICAL_SHELL_CHROME: f32 = 98.0;
 const GRID_HORIZONTAL_PADDING: f32 = 40.0;
 const PREFETCH_LEADING_PX: f32 = 300.0;
@@ -41,6 +41,7 @@ const DETAILS_PANEL_WIDTH: f32 = 360.0;
 const DETAILS_PANEL_PADDING: f32 = 20.0;
 const PREVIEW_TARGET_WIDTH: u32 = 320;
 const DOUBLE_CLICK_WINDOW_MS: u128 = 500;
+const BENCHMARK_WATCHDOG_GRACE_MS: u64 = 8_000;
 
 #[derive(Clone, Debug, Parser)]
 #[command(about = "Read-only native Rust media-grid spike for Cove")]
@@ -60,6 +61,14 @@ struct Config {
     /// Drive a 60 Hz repaint clock for conservative frame-timing measurements
     #[arg(long)]
     frame_clock: bool,
+
+    /// Initial logical window width used before any harness-driven resize
+    #[arg(long, default_value_t = WINDOW_WIDTH)]
+    window_width: f32,
+
+    /// Initial logical window height used before any harness-driven resize
+    #[arg(long, default_value_t = WINDOW_HEIGHT)]
+    window_height: f32,
 }
 
 #[derive(Debug)]
@@ -146,9 +155,9 @@ enum Message {
 impl Spike {
     fn new(config: Config) -> (Self, Task<Message>) {
         let process_started = Instant::now();
-        let window_size = Size::new(WINDOW_WIDTH, WINDOW_HEIGHT);
+        let window_size = Size::new(config.window_width, config.window_height);
         let viewport_height = grid_viewport_height(window_size);
-        let grid_width = grid_content_width(window_size);
+        let grid_width = grid_content_width(window_size, false);
 
         let scan = scan_library(&config.library);
         let (scan_elapsed_ms, scan_folders_seen, scan_skipped, scan_error, items) = match scan {
@@ -228,7 +237,15 @@ impl Spike {
         };
 
         let load_initial = spike.reconcile_visible();
-        (spike, load_initial)
+        let watchdog_ms = spike.config.benchmark_duration_ms + BENCHMARK_WATCHDOG_GRACE_MS;
+        if spike.config.benchmark_output.is_some() {
+            (
+                spike,
+                Task::batch([load_initial, benchmark_timeout(watchdog_ms)]),
+            )
+        } else {
+            (spike, load_initial)
+        }
     }
 
     fn title(&self) -> String {
@@ -448,20 +465,19 @@ impl Spike {
                     return Task::none();
                 }
 
-                let Some(started) = self.benchmark_started else {
-                    return Task::none();
-                };
-
-                if now.duration_since(started).as_millis()
-                    >= u128::from(self.config.benchmark_duration_ms)
-                {
-                    self.benchmark_finished = true;
-                    self.frame_clock_active = false;
-                    if let Err(error) = self.write_benchmark_report() {
-                        eprintln!("failed to write benchmark report: {error}");
+                if let Some(started) = self.benchmark_started {
+                    if now.duration_since(started).as_millis()
+                        >= u128::from(self.config.benchmark_duration_ms)
+                    {
+                        return self.finish_benchmark();
                     }
-
-                    return iced::exit();
+                } else if self.config.benchmark_output.is_some()
+                    && now.duration_since(self.process_started).as_millis()
+                        >= u128::from(
+                            self.config.benchmark_duration_ms + BENCHMARK_WATCHDOG_GRACE_MS,
+                        )
+                {
+                    return self.finish_benchmark();
                 }
 
                 Task::none()
@@ -470,7 +486,10 @@ impl Spike {
     }
 
     fn relayout(&mut self) {
-        let next_layout = GridLayout::packed(&self.items, grid_content_width(self.window_size));
+        let next_layout = GridLayout::packed(
+            &self.items,
+            grid_content_width(self.window_size, self.details_open),
+        );
         let next_thumbnail_width = thumbnail_target_width(next_layout.column_width);
 
         if next_thumbnail_width != self.thumbnail_width {
@@ -583,6 +602,7 @@ impl Spike {
         if !self.details_open {
             self.details_open = true;
             self.details_opened += 1;
+            self.relayout();
         }
 
         self.ensure_preview()
@@ -592,6 +612,7 @@ impl Spike {
         if self.details_open {
             self.details_open = false;
             self.details_closed += 1;
+            self.relayout();
         }
         self.preview_handle = None;
 
@@ -696,6 +717,20 @@ impl Spike {
         Task::batch(tasks)
     }
 
+    fn finish_benchmark(&mut self) -> Task<Message> {
+        if self.benchmark_finished {
+            return Task::none();
+        }
+
+        self.benchmark_finished = true;
+        self.frame_clock_active = false;
+        if let Err(error) = self.write_benchmark_report() {
+            eprintln!("failed to write benchmark report: {error}");
+        }
+
+        iced::exit()
+    }
+
     fn sample_visible_completeness(&mut self) {
         if self.config.benchmark_output.is_some() && self.benchmark_started.is_none() {
             return;
@@ -738,7 +773,7 @@ impl Spike {
 
         let scroller = scrollable(padded_grid)
             .id(GRID_SCROLLABLE_ID)
-            .width(grid_viewport_width(self.window_size))
+            .width(grid_viewport_width(self.window_size, self.details_open))
             .height(grid_viewport_height(self.window_size))
             .on_scroll(Message::Scrolled);
 
@@ -928,16 +963,21 @@ async fn decode_thumbnail(path: PathBuf, target_width: u32) -> Result<Handle, St
         .map_err(|error| format!("decode worker: {error}"))?
 }
 
-fn grid_viewport_width(window_size: Size) -> f32 {
-    (window_size.width - HORIZONTAL_SHELL_CHROME).max(320.0)
+fn grid_viewport_width(window_size: Size, details_open: bool) -> f32 {
+    let details_width = if details_open {
+        DETAILS_PANEL_WIDTH
+    } else {
+        0.0
+    };
+    (window_size.width - BASE_HORIZONTAL_SHELL_CHROME - details_width).max(320.0)
 }
 
 fn grid_viewport_height(window_size: Size) -> f32 {
     (window_size.height - VERTICAL_SHELL_CHROME).max(320.0)
 }
 
-fn grid_content_width(window_size: Size) -> f32 {
-    grid_viewport_width(window_size) - GRID_HORIZONTAL_PADDING
+fn grid_content_width(window_size: Size, details_open: bool) -> f32 {
+    grid_viewport_width(window_size, details_open) - GRID_HORIZONTAL_PADDING
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -1107,9 +1147,9 @@ impl BenchmarkReport {
             window: WindowReport {
                 width: spike.window_size.width,
                 height: spike.window_size.height,
-                grid_viewport_width: grid_viewport_width(spike.window_size),
+                grid_viewport_width: grid_viewport_width(spike.window_size, spike.details_open),
                 grid_viewport_height: grid_viewport_height(spike.window_size),
-                grid_content_width: grid_content_width(spike.window_size),
+                grid_content_width: grid_content_width(spike.window_size, spike.details_open),
             },
             corpus: CorpusReport {
                 scan_ms: spike.scan_elapsed_ms,
@@ -1250,6 +1290,7 @@ fn percentile(sorted: &[f64], percentile: f64) -> f64 {
 fn main() -> iced::Result {
     let config = Config::parse();
     let boot_config = config.clone();
+    let initial_window_size = (config.window_width, config.window_height);
 
     iced::application::timed(
         move || Spike::new(boot_config.clone()),
@@ -1259,6 +1300,6 @@ fn main() -> iced::Result {
     )
     .title(Spike::title)
     .theme(Spike::theme)
-    .window_size((WINDOW_WIDTH, WINDOW_HEIGHT))
+    .window_size(initial_window_size)
     .run()
 }

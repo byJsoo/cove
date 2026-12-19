@@ -32,6 +32,9 @@ STEP_MS = 32
 CLICKS_PER_STEP = 1
 CLICK_GAP_MS = 1
 WHEEL_DELTA = 120
+# macOS mouse-wheel input is line-based. iced scrolls one line by 60 logical px,
+# so two lines reproduce the same 120 px step as the Electron benchmark.
+MAC_WHEEL_LINES_PER_STEP = 2
 XK_ESCAPE = 0xFF1B
 XK_RETURN = 0xFF0D
 XK_LEFT = 0xFF51
@@ -385,13 +388,11 @@ class MacInput(InputDriver):
                 self.coregraphics.CGEventSetIntegerValueField(event, 1, click_state)
             self._post(event)
 
-    def _scroll(self, delta_y: int) -> None:
-        # kCGScrollEventUnitPixel is 0; wheel1 is vertical. Mark the event as
-        # continuous/pixel-based (kCGScrollWheelEventIsContinuous is field 88),
-        # otherwise macOS applications see a line-based wheel delta of ±120 lines.
-        event = self.coregraphics.CGEventCreateScrollWheelEvent2(None, 0, 1, delta_y, 0, 0)
+    def _scroll(self, delta_lines: int) -> None:
+        # kCGScrollEventUnitLine is 1; wheel1 is vertical. Mouse-wheel input is
+        # line-based, and iced turns one line into 60 logical px of movement.
+        event = self.coregraphics.CGEventCreateScrollWheelEvent2(None, 1, 1, delta_lines, 0, 0)
         if event:
-            self.coregraphics.CGEventSetIntegerValueField(event, 88, 1)
             self.coregraphics.CGEventSetLocation(event, CGPoint(self.x, self.y))
         self._post(event)
 
@@ -400,9 +401,9 @@ class MacInput(InputDriver):
         if button == 1:
             self._left_click()
         elif button == 4:
-            self._scroll(-WHEEL_DELTA * self.scroll_sign)
+            self._scroll(-MAC_WHEEL_LINES_PER_STEP * self.scroll_sign)
         elif button == 5:
-            self._scroll(WHEEL_DELTA * self.scroll_sign)
+            self._scroll(MAC_WHEEL_LINES_PER_STEP * self.scroll_sign)
         else:
             raise RuntimeError(f"unsupported macOS synthetic button {button}")
 
@@ -1148,6 +1149,10 @@ def run_once(args, run_index: int) -> dict:
                 str(raw_path),
                 "--benchmark-duration-ms",
                 str(args.duration_ms + 1_000),
+                "--window-width",
+                str(args.window_width),
+                "--window-height",
+                str(args.window_height),
                 *(["--frame-clock"] if args.frame_clock else []),
             ],
             stdout=log,
@@ -1192,9 +1197,11 @@ def run_once(args, run_index: int) -> dict:
         finally:
             input_driver.close()
         sampler.stop()
+        input_path.write_text(json.dumps(input_report["events"], indent=2))
+        samples_path.write_text(json.dumps(sampler.samples, indent=2))
 
         try:
-            process.wait(timeout=5.0)
+            process.wait(timeout=10.0)
         except subprocess.TimeoutExpired:
             process.terminate()
             process.wait(timeout=2.0)
@@ -1206,8 +1213,6 @@ def run_once(args, run_index: int) -> dict:
             process.terminate()
         raise
 
-    input_path.write_text(json.dumps(input_report["events"], indent=2))
-    samples_path.write_text(json.dumps(sampler.samples, indent=2))
     process_summary = sampler.summary()
     process_summary["samplesPath"] = samples_path.name
 

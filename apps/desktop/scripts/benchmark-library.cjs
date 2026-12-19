@@ -610,13 +610,21 @@ function directInputHelper() {
   return executable;
 }
 
+function agentInputPoint(metadata) {
+  return {
+    x: (metadata?.x ?? 0) + Number(process.env.POND_BENCH_AGENT_INPUT_X ?? 500),
+    y: (metadata?.y ?? 0) + Number(process.env.POND_BENCH_AGENT_INPUT_Y ?? 500),
+  };
+}
+
 async function runAgentScreenInput() {
   const inputOutput = nodePath.join(
     sandbox,
     `agent-screen-input-${process.pid}-${Date.now()}.json`,
   );
   const direct = process.env.POND_BENCH_AGENT_INPUT_BACKEND === "direct";
-  const metadata = direct ? await agentWindowMetadata() : null;
+  const metadata = await agentWindowMetadata();
+  const inputAt = agentInputPoint(metadata);
   const helper = direct ? directInputHelper() : null;
   const script = direct
     ? null
@@ -625,6 +633,8 @@ async function runAgentScreenInput() {
   const environment = {
     ...process.env,
     POND_BENCH_AGENT_INPUT_OUTPUT: inputOutput,
+    POND_BENCH_AGENT_INPUT_X: String(inputAt.x),
+    POND_BENCH_AGENT_INPUT_Y: String(inputAt.y),
     POND_BENCH_WINDOW_MS: String(WINDOW_MS),
   };
   if (!direct) environment.ELECTRON_RUN_AS_NODE = "1";
@@ -659,13 +669,14 @@ async function runAgentScreenInput() {
   return JSON.parse(readFileSync(inputOutput, "utf8"));
 }
 
-async function wakeAgentScreenWindow(win) {
+async function wakeAgentScreenWindow(win, metadata) {
   const control = new AgentScreenControl(process.env.POND_BENCH_AGENT_SOCKET);
   await control.connect();
   const scale = Number(process.env.POND_BENCH_AGENT_SCALE ?? 1);
+  const logicalAt = agentInputPoint(metadata);
   const at = {
-    x: Number(process.env.POND_BENCH_AGENT_INPUT_X ?? 500) * scale,
-    y: Number(process.env.POND_BENCH_AGENT_INPUT_Y ?? 500) * scale,
+    x: logicalAt.x * scale,
+    y: logicalAt.y * scale,
   };
   try {
     await control.call(
@@ -690,7 +701,7 @@ async function wakeAgentScreenWindow(win) {
     "window.__pondBenchInput.findGridScroller()?.scrollTop && (window.__pondBenchInput.findGridScroller().scrollTop = 0)",
     3000,
   );
-  return { x: at.x / scale, y: at.y / scale, deltaY: -1 };
+  return { x: logicalAt.x, y: logicalAt.y, deltaY: -1 };
 }
 
 async function browseAgentScreen(win) {
@@ -704,7 +715,7 @@ async function browseAgentScreen(win) {
     browse.pauseMs,
     browse.eventIntervalMs,
   );
-  const controlWake = await wakeAgentScreenWindow(win);
+  const controlWake = await wakeAgentScreenWindow(win, await windowMetadata);
   const browsing = evalIn(
     win,
     `window.__pondBenchInput.browseGridExternal(${WINDOW_MS}, { steps: ${expectedSteps}, graceMs: 5000, pattern: ${JSON.stringify(browsePattern)}, burstMs: ${browse.burstMs}, pauseMs: ${browse.pauseMs} })`,

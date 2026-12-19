@@ -582,6 +582,7 @@ async function runAgentScreenInput() {
 }
 
 async function browseAgentScreen(win) {
+  const windowMetadata = agentWindowMetadata();
   const expectedSteps = realisticExpectedSteps(
     WINDOW_MS,
     browse.burstMs,
@@ -604,6 +605,7 @@ async function browseAgentScreen(win) {
           : "control",
       displayId: Number(process.env.POND_BENCH_AGENT_DISPLAY_ID),
       scale: Number(process.env.POND_BENCH_AGENT_SCALE ?? 1),
+      window: windowMetadata,
       input: dose,
     },
   };

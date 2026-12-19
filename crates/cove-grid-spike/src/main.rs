@@ -28,7 +28,7 @@ use crate::scan::{GridItem, ScanReport, scan_library};
 
 const WINDOW_WIDTH: f32 = 1440.0;
 const WINDOW_HEIGHT: f32 = 1000.0;
-const BASE_HORIZONTAL_SHELL_CHROME: f32 = 240.0;
+const HORIZONTAL_SHELL_CHROME: f32 = 682.0;
 const VERTICAL_SHELL_CHROME: f32 = 98.0;
 const GRID_HORIZONTAL_PADDING: f32 = 40.0;
 const PREFETCH_LEADING_PX: f32 = 300.0;
@@ -157,7 +157,7 @@ impl Spike {
         let process_started = Instant::now();
         let window_size = Size::new(config.window_width, config.window_height);
         let viewport_height = grid_viewport_height(window_size);
-        let grid_width = grid_content_width(window_size, false);
+        let grid_width = grid_content_width(window_size);
 
         let scan = scan_library(&config.library);
         let (scan_elapsed_ms, scan_folders_seen, scan_skipped, scan_error, items) = match scan {
@@ -486,10 +486,7 @@ impl Spike {
     }
 
     fn relayout(&mut self) {
-        let next_layout = GridLayout::packed(
-            &self.items,
-            grid_content_width(self.window_size, self.details_open),
-        );
+        let next_layout = GridLayout::packed(&self.items, grid_content_width(self.window_size));
         let next_thumbnail_width = thumbnail_target_width(next_layout.column_width);
 
         if next_thumbnail_width != self.thumbnail_width {
@@ -602,7 +599,6 @@ impl Spike {
         if !self.details_open {
             self.details_open = true;
             self.details_opened += 1;
-            self.relayout();
         }
 
         self.ensure_preview()
@@ -612,7 +608,6 @@ impl Spike {
         if self.details_open {
             self.details_open = false;
             self.details_closed += 1;
-            self.relayout();
         }
         self.preview_handle = None;
 
@@ -773,7 +768,7 @@ impl Spike {
 
         let scroller = scrollable(padded_grid)
             .id(GRID_SCROLLABLE_ID)
-            .width(grid_viewport_width(self.window_size, self.details_open))
+            .width(grid_viewport_width(self.window_size))
             .height(grid_viewport_height(self.window_size))
             .on_scroll(Message::Scrolled);
 
@@ -963,21 +958,16 @@ async fn decode_thumbnail(path: PathBuf, target_width: u32) -> Result<Handle, St
         .map_err(|error| format!("decode worker: {error}"))?
 }
 
-fn grid_viewport_width(window_size: Size, details_open: bool) -> f32 {
-    let details_width = if details_open {
-        DETAILS_PANEL_WIDTH
-    } else {
-        0.0
-    };
-    (window_size.width - BASE_HORIZONTAL_SHELL_CHROME - details_width).max(320.0)
+fn grid_viewport_width(window_size: Size) -> f32 {
+    (window_size.width - HORIZONTAL_SHELL_CHROME).max(320.0)
 }
 
 fn grid_viewport_height(window_size: Size) -> f32 {
     (window_size.height - VERTICAL_SHELL_CHROME).max(320.0)
 }
 
-fn grid_content_width(window_size: Size, details_open: bool) -> f32 {
-    grid_viewport_width(window_size, details_open) - GRID_HORIZONTAL_PADDING
+fn grid_content_width(window_size: Size) -> f32 {
+    grid_viewport_width(window_size) - GRID_HORIZONTAL_PADDING
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -1147,9 +1137,9 @@ impl BenchmarkReport {
             window: WindowReport {
                 width: spike.window_size.width,
                 height: spike.window_size.height,
-                grid_viewport_width: grid_viewport_width(spike.window_size, spike.details_open),
+                grid_viewport_width: grid_viewport_width(spike.window_size),
                 grid_viewport_height: grid_viewport_height(spike.window_size),
-                grid_content_width: grid_content_width(spike.window_size, spike.details_open),
+                grid_content_width: grid_content_width(spike.window_size),
             },
             corpus: CorpusReport {
                 scan_ms: spike.scan_elapsed_ms,

@@ -855,6 +855,46 @@ async function runXtestInput(mode, environment = {}) {
   return JSON.parse(readFileSync(output, "utf8"));
 }
 
+function externalBrowsingArguments(expectedSteps) {
+  return `${WINDOW_MS}, { steps: ${expectedSteps}, graceMs: 5000, pattern: ${JSON.stringify(browsePattern)}, burstMs: ${browse.burstMs}, pauseMs: ${browse.pauseMs} }`;
+}
+
+/**
+ * executeJavaScript awaits a promise completion value, so storing the browsing
+ * promise and returning true makes this a real happens-before barrier: the async
+ * renderer function has already installed its input probe before any OS input starts.
+ */
+async function startExternalBrowsing(win, expectedSteps) {
+  const started = await evalIn(
+    win,
+    `(() => {
+      window.__pondBenchExternalBrowsing =
+        window.__pondBenchInput.browseGridExternal(${externalBrowsingArguments(expectedSteps)});
+      return true;
+    })()`,
+    5000,
+  );
+  if (!started) {
+    throw new Error("external browsing telemetry did not start");
+  }
+}
+
+async function finishExternalBrowsing(win) {
+  const detail = await evalIn(
+    win,
+    `(() => {
+      const browsing = window.__pondBenchExternalBrowsing;
+      delete window.__pondBenchExternalBrowsing;
+      return browsing ?? null;
+    })()`,
+    WINDOW_MS + 10_000,
+  );
+  if (!detail) {
+    throw new Error("external browsing telemetry did not finish");
+  }
+  return detail;
+}
+
 async function browseXtestRealistic(win) {
   const expectedSteps = realisticExpectedSteps(
     WINDOW_MS,
@@ -865,11 +905,7 @@ async function browseXtestRealistic(win) {
   const resizeSchedule = interactiveMode
     ? interactiveResizeSchedule(WINDOW_SIZE.width, WINDOW_SIZE.height)
     : [];
-  const browsing = evalIn(
-    win,
-    `window.__pondBenchInput.browseGridExternal(${WINDOW_MS}, { steps: ${expectedSteps}, graceMs: 5000, pattern: ${JSON.stringify(browsePattern)}, burstMs: ${browse.burstMs}, pauseMs: ${browse.pauseMs} })`,
-    WINDOW_MS + 10_000,
-  );
+  await startExternalBrowsing(win, expectedSteps);
   const dose = await runXtestInput("measure", {
     POND_BENCH_WINDOW_MS: WINDOW_MS,
     POND_BENCH_XTEST_BURST_MS: browse.burstMs,
@@ -881,7 +917,7 @@ async function browseXtestRealistic(win) {
     ),
     POND_BENCH_XTEST_RESIZE_SCHEDULE: JSON.stringify(resizeSchedule),
   });
-  const detail = await browsing;
+  const detail = await finishExternalBrowsing(win);
   const expectedEndTop = realisticExpectedEndTop(
     detail.startTop,
     detail.initialMaximum,
@@ -911,13 +947,9 @@ async function browseXtestRealistic(win) {
 async function browseXtest(win) {
   if (browsePattern === "realistic") return browseXtestRealistic(win);
   const dose = xtestDose(WINDOW_MS);
-  const browsing = evalIn(
-    win,
-    `window.__pondBenchInput.browseGridExternal(${WINDOW_MS}, { steps: ${dose.steps} })`,
-    WINDOW_MS + 10_000,
-  );
+  await startExternalBrowsing(win, dose.steps);
   await runXtest(dose.args);
-  const detail = await browsing;
+  const detail = await finishExternalBrowsing(win);
   return {
     ...detail,
     xtest: {
@@ -1153,13 +1185,9 @@ async function browseAgentScreen(win) {
   );
   const direct = process.env.POND_BENCH_AGENT_INPUT_BACKEND === "direct";
   const controlWake = direct ? null : await wakeAgentScreenWindow(win);
-  const browsing = evalIn(
-    win,
-    `window.__pondBenchInput.browseGridExternal(${WINDOW_MS}, { steps: ${expectedSteps}, graceMs: 5000, pattern: ${JSON.stringify(browsePattern)}, burstMs: ${browse.burstMs}, pauseMs: ${browse.pauseMs} })`,
-    WINDOW_MS + 10_000,
-  );
+  await startExternalBrowsing(win, expectedSteps);
   const dose = await runAgentScreenInput();
-  const detail = await browsing;
+  const detail = await finishExternalBrowsing(win);
   const expectedEndTop = realisticExpectedEndTop(
     detail.startTop,
     detail.initialMaximum,
@@ -1246,7 +1274,7 @@ async function measure(ctx, win) {
   await ctx.navigate("/");
   const browsingWarmup = await evalIn(
     win,
-    "window.__pondBenchInput.warmGridPagination()",
+    `window.__pondBenchInput.warmGridPagination({ expectedCount: ${size} })`,
     75_000,
   );
   const browsingGeometry = await evalIn(
@@ -1325,6 +1353,7 @@ async function measure(ctx, win) {
   const validityWarnings = browsingInputWarnings(scenarios.browsing, {
     windowMs: WINDOW_MS,
     expectedTrusted: input.trusted,
+    expectedResults: size,
     interactive: interactiveMode,
     browsePattern,
     burstMs: browse.burstMs,

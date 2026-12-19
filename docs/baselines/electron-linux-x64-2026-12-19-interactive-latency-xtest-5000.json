@@ -1,0 +1,5635 @@
+[
+  {
+    "saves": 5000,
+    "platform": "linux",
+    "arch": "x64",
+    "electron": "44.4.0",
+    "memory": "working set",
+    "input": {
+      "mode": "xtest",
+      "trusted": true,
+      "method": "OS-level XTest pointer, keyboard, and wheel input observed as trusted by the renderer",
+      "implementation": "xdotool or Python ctypes XTest OS input with shared renderer telemetry"
+    },
+    "browse": {
+      "pattern": "realistic",
+      "description": "burst-skimming control: 1.2-second wheel bursts separated by 0.9-second rendering pauses",
+      "burstMs": 1200,
+      "pauseMs": 900,
+      "eventIntervalMs": 32
+    },
+    "interaction": {
+      "enabled": true,
+      "description": "interactive slice: click selection, details open/close, product keyboard navigation, realistic scrolling, and timed viewport resizes",
+      "productAdaptation": "Electron uses horizontal Save-viewer stepping for the two keyboard-navigation inputs because plain ArrowDown does not navigate image Saves; the native spike uses spatial Right/Down navigation",
+      "prelude": {
+        "selectionClicks": 2,
+        "keyboardNavigationEvents": 2,
+        "detailsOpenCloseCycles": 1,
+        "navigationKeys": ["ArrowRight", "ArrowRight"]
+      },
+      "measuredKeySchedule": [
+        {
+          "atMs": 2200,
+          "key": "Enter"
+        },
+        {
+          "atMs": 5000,
+          "key": "ArrowRight"
+        },
+        {
+          "atMs": 8500,
+          "key": "ArrowRight"
+        },
+        {
+          "atMs": 13000,
+          "key": "Escape"
+        }
+      ],
+      "resizeSchedule": [
+        {
+          "atMs": 3500,
+          "width": 1200,
+          "height": 900
+        },
+        {
+          "atMs": 7000,
+          "width": 1440,
+          "height": 1000
+        },
+        {
+          "atMs": 10500,
+          "width": 1100,
+          "height": 850
+        },
+        {
+          "atMs": 13500,
+          "width": 1440,
+          "height": 1000
+        }
+      ]
+    },
+    "windowPlacement": "onscreen",
+    "firstCard": {
+      "atMs": 496.1,
+      "timeOrigin": 1797687031132.3,
+      "alreadyPresent": false
+    },
+    "scenarios": {
+      "window-open": {
+        "memoryMB": 1119.4,
+        "cpuPercent": 73.9
+      },
+      "browsing": {
+        "memoryMB": 1510.8,
+        "cpuPercent": 162.8,
+        "startTop": 0,
+        "endTop": 2349,
+        "maximum": 176538,
+        "finalMaximum": 176538,
+        "initialMaximum": 176538,
+        "initialScrollHeight": 177440,
+        "clientWidth": 758,
+        "clientHeight": 902,
+        "windowWidth": 1440,
+        "windowHeight": 1000,
+        "scrollHeight": 177440,
+        "steps": 276,
+        "expectedSteps": 276,
+        "events": 235,
+        "reversals": 4,
+        "scrollMovement": 18291,
+        "inputProbe": {
+          "events": {
+            "total": 244,
+            "wheel": 235,
+            "key": 8,
+            "mouse": 1,
+            "keydown": 4,
+            "keyup": 4,
+            "mousedown": 0,
+            "mouseup": 0,
+            "mousemove": 1,
+            "click": 0
+          },
+          "trusted": {
+            "total": 244,
+            "wheel": 235,
+            "key": 8,
+            "mouse": 1,
+            "keydown": 4,
+            "keyup": 4,
+            "mousedown": 0,
+            "mouseup": 0,
+            "mousemove": 1,
+            "click": 0
+          },
+          "untrusted": {
+            "total": 0,
+            "wheel": 0,
+            "key": 0,
+            "mouse": 0,
+            "keydown": 0,
+            "keyup": 0,
+            "mousedown": 0,
+            "mouseup": 0,
+            "mousemove": 0,
+            "click": 0
+          },
+          "deltaY": {
+            "count": 235,
+            "trustedCount": 235,
+            "total": 14880,
+            "absTotal": 33120,
+            "positive": 24000,
+            "negative": -9120
+          },
+          "wheelTiming": [
+            {
+              "atMs": 545.9000000059605,
+              "timeStamp": 47281.69999998808,
+              "epochMs": 1797687078414,
+              "receivedEpochMs": 1797687078650.1,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 546.1000000238419,
+              "timeStamp": 47508.69999998808,
+              "epochMs": 1797687078641,
+              "receivedEpochMs": 1797687078650.3,
+              "trusted": true,
+              "deltaY": 840
+            },
+            {
+              "atMs": 577.2000000178814,
+              "timeStamp": 47535.69999998808,
+              "epochMs": 1797687078668,
+              "receivedEpochMs": 1797687078681.4001,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 622.4000000059605,
+              "timeStamp": 47567.69999998808,
+              "epochMs": 1797687078700,
+              "receivedEpochMs": 1797687078726.6,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 764.7000000178814,
+              "timeStamp": 47728.69999998808,
+              "epochMs": 1797687078861,
+              "receivedEpochMs": 1797687078868.9001,
+              "trusted": true,
+              "deltaY": 600
+            },
+            {
+              "atMs": 880.5,
+              "timeStamp": 47826.69999998808,
+              "epochMs": 1797687078959,
+              "receivedEpochMs": 1797687078984.7,
+              "trusted": true,
+              "deltaY": 360
+            },
+            {
+              "atMs": 961.8000000119209,
+              "timeStamp": 47922.69999998808,
+              "epochMs": 1797687079055,
+              "receivedEpochMs": 1797687079066,
+              "trusted": true,
+              "deltaY": 360
+            },
+            {
+              "atMs": 1000.9000000059605,
+              "timeStamp": 47951.69999998808,
+              "epochMs": 1797687079084,
+              "receivedEpochMs": 1797687079105.1,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 1036.9000000059605,
+              "timeStamp": 47983.69999998808,
+              "epochMs": 1797687079116,
+              "receivedEpochMs": 1797687079141.1,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 1070.9000000059605,
+              "timeStamp": 48015.69999998808,
+              "epochMs": 1797687079148,
+              "receivedEpochMs": 1797687079175.1,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 1139.300000011921,
+              "timeStamp": 48081.69999998808,
+              "epochMs": 1797687079214,
+              "receivedEpochMs": 1797687079243.5,
+              "trusted": true,
+              "deltaY": 240
+            },
+            {
+              "atMs": 1187.800000011921,
+              "timeStamp": 48111.69999998808,
+              "epochMs": 1797687079244,
+              "receivedEpochMs": 1797687079292,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 1217.800000011921,
+              "timeStamp": 48175.69999998808,
+              "epochMs": 1797687079308,
+              "receivedEpochMs": 1797687079322,
+              "trusted": true,
+              "deltaY": 240
+            },
+            {
+              "atMs": 1272.6000000238419,
+              "timeStamp": 48208.69999998808,
+              "epochMs": 1797687079341,
+              "receivedEpochMs": 1797687079376.8,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 1314,
+              "timeStamp": 48271.69999998808,
+              "epochMs": 1797687079404,
+              "receivedEpochMs": 1797687079418.3,
+              "trusted": true,
+              "deltaY": 240
+            },
+            {
+              "atMs": 1397.300000011921,
+              "timeStamp": 48343.69999998808,
+              "epochMs": 1797687079476,
+              "receivedEpochMs": 1797687079501.5,
+              "trusted": true,
+              "deltaY": 240
+            },
+            {
+              "atMs": 1434.9000000059605,
+              "timeStamp": 48373.69999998808,
+              "epochMs": 1797687079506,
+              "receivedEpochMs": 1797687079539.1,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 1459.800000011921,
+              "timeStamp": 48401.69999998808,
+              "epochMs": 1797687079534,
+              "receivedEpochMs": 1797687079564,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 1479.6000000238419,
+              "timeStamp": 48431.69999998808,
+              "epochMs": 1797687079564,
+              "receivedEpochMs": 1797687079583.9001,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 1512,
+              "timeStamp": 48463.69999998808,
+              "epochMs": 1797687079596,
+              "receivedEpochMs": 1797687079616.2,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 2455.300000011921,
+              "timeStamp": 49382.69999998808,
+              "epochMs": 1797687080515,
+              "receivedEpochMs": 1797687080559.5,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 2463.7000000178814,
+              "timeStamp": 49414.69999998808,
+              "epochMs": 1797687080547,
+              "receivedEpochMs": 1797687080567.9001,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 2589.2000000178814,
+              "timeStamp": 49508.69999998808,
+              "epochMs": 1797687080641,
+              "receivedEpochMs": 1797687080693.4001,
+              "trusted": true,
+              "deltaY": 360
+            },
+            {
+              "atMs": 2940,
+              "timeStamp": 49891.69999998808,
+              "epochMs": 1797687081024,
+              "receivedEpochMs": 1797687081044.2,
+              "trusted": true,
+              "deltaY": 1440
+            },
+            {
+              "atMs": 3091.600000023842,
+              "timeStamp": 50051.69999998808,
+              "epochMs": 1797687081184,
+              "receivedEpochMs": 1797687081195.8,
+              "trusted": true,
+              "deltaY": 600
+            },
+            {
+              "atMs": 3160.600000023842,
+              "timeStamp": 50115.69999998808,
+              "epochMs": 1797687081248,
+              "receivedEpochMs": 1797687081264.8,
+              "trusted": true,
+              "deltaY": 240
+            },
+            {
+              "atMs": 3238.2000000178814,
+              "timeStamp": 50179.69999998808,
+              "epochMs": 1797687081312,
+              "receivedEpochMs": 1797687081342.4001,
+              "trusted": true,
+              "deltaY": 240
+            },
+            {
+              "atMs": 3279.5,
+              "timeStamp": 50243.69999998808,
+              "epochMs": 1797687081376,
+              "receivedEpochMs": 1797687081383.8,
+              "trusted": true,
+              "deltaY": 240
+            },
+            {
+              "atMs": 3316.300000011921,
+              "timeStamp": 50275.69999998808,
+              "epochMs": 1797687081408,
+              "receivedEpochMs": 1797687081420.5,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 3356,
+              "timeStamp": 50307.69999998808,
+              "epochMs": 1797687081440,
+              "receivedEpochMs": 1797687081460.2,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 3375.4000000059605,
+              "timeStamp": 50339.69999998808,
+              "epochMs": 1797687081472,
+              "receivedEpochMs": 1797687081479.7,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 3414.5,
+              "timeStamp": 50371.69999998808,
+              "epochMs": 1797687081504,
+              "receivedEpochMs": 1797687081518.7,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 3470.2000000178814,
+              "timeStamp": 50435.69999998808,
+              "epochMs": 1797687081568,
+              "receivedEpochMs": 1797687081574.5,
+              "trusted": true,
+              "deltaY": 240
+            },
+            {
+              "atMs": 3506.9000000059605,
+              "timeStamp": 50467.69999998808,
+              "epochMs": 1797687081600,
+              "receivedEpochMs": 1797687081611.1,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 3545.2000000178814,
+              "timeStamp": 50499.69999998808,
+              "epochMs": 1797687081632,
+              "receivedEpochMs": 1797687081649.4001,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 3578.9000000059605,
+              "timeStamp": 50531.69999998808,
+              "epochMs": 1797687081664,
+              "receivedEpochMs": 1797687081683.1,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 3595.2000000178814,
+              "timeStamp": 50563.69999998808,
+              "epochMs": 1797687081696,
+              "receivedEpochMs": 1797687081699.4001,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 4522.600000023842,
+              "timeStamp": 51480.69999998808,
+              "epochMs": 1797687082613,
+              "receivedEpochMs": 1797687082626.8,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 4556.100000023842,
+              "timeStamp": 51512.69999998808,
+              "epochMs": 1797687082645,
+              "receivedEpochMs": 1797687082660.3,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 4589.9000000059605,
+              "timeStamp": 51543.69999998808,
+              "epochMs": 1797687082676,
+              "receivedEpochMs": 1797687082694.1,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 4606.4000000059605,
+              "timeStamp": 51575.69999998808,
+              "epochMs": 1797687082708,
+              "receivedEpochMs": 1797687082710.6,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 4639.9000000059605,
+              "timeStamp": 51607.69999998808,
+              "epochMs": 1797687082740,
+              "receivedEpochMs": 1797687082744.1,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 4673,
+              "timeStamp": 51639.69999998808,
+              "epochMs": 1797687082772,
+              "receivedEpochMs": 1797687082777.2,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 4706.800000011921,
+              "timeStamp": 51671.69999998808,
+              "epochMs": 1797687082804,
+              "receivedEpochMs": 1797687082811,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 4739.600000023842,
+              "timeStamp": 51703.69999998808,
+              "epochMs": 1797687082836,
+              "receivedEpochMs": 1797687082843.8,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 4773.200000017881,
+              "timeStamp": 51735.69999998808,
+              "epochMs": 1797687082868,
+              "receivedEpochMs": 1797687082877.4001,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 4805.600000023842,
+              "timeStamp": 51767.69999998808,
+              "epochMs": 1797687082900,
+              "receivedEpochMs": 1797687082909.8,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 4839.700000017881,
+              "timeStamp": 51799.69999998808,
+              "epochMs": 1797687082932,
+              "receivedEpochMs": 1797687082943.9001,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 4873.5,
+              "timeStamp": 51831.69999998808,
+              "epochMs": 1797687082964,
+              "receivedEpochMs": 1797687082977.7,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 4906.600000023842,
+              "timeStamp": 51863.69999998808,
+              "epochMs": 1797687082996,
+              "receivedEpochMs": 1797687083010.8,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 4940.4000000059605,
+              "timeStamp": 51895.69999998808,
+              "epochMs": 1797687083028,
+              "receivedEpochMs": 1797687083044.6,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 4973.200000017881,
+              "timeStamp": 51927.69999998808,
+              "epochMs": 1797687083060,
+              "receivedEpochMs": 1797687083077.4001,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 4991,
+              "timeStamp": 51959.69999998808,
+              "epochMs": 1797687083092,
+              "receivedEpochMs": 1797687083095.3,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 5023.100000023842,
+              "timeStamp": 51991.69999998808,
+              "epochMs": 1797687083124,
+              "receivedEpochMs": 1797687083127.3,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 5057.600000023842,
+              "timeStamp": 52024.69999998808,
+              "epochMs": 1797687083157,
+              "receivedEpochMs": 1797687083161.8,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 5090.9000000059605,
+              "timeStamp": 52055.69999998808,
+              "epochMs": 1797687083188,
+              "receivedEpochMs": 1797687083195.1,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 5123.100000023842,
+              "timeStamp": 52087.69999998808,
+              "epochMs": 1797687083220,
+              "receivedEpochMs": 1797687083227.3,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 5156.800000011921,
+              "timeStamp": 52119.69999998808,
+              "epochMs": 1797687083252,
+              "receivedEpochMs": 1797687083261.1,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 5191,
+              "timeStamp": 52151.69999998808,
+              "epochMs": 1797687083284,
+              "receivedEpochMs": 1797687083295.2,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 5222.800000011921,
+              "timeStamp": 52183.69999998808,
+              "epochMs": 1797687083316,
+              "receivedEpochMs": 1797687083327,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 5256.600000023842,
+              "timeStamp": 52215.69999998808,
+              "epochMs": 1797687083348,
+              "receivedEpochMs": 1797687083360.8,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 5291.5,
+              "timeStamp": 52247.69999998808,
+              "epochMs": 1797687083380,
+              "receivedEpochMs": 1797687083395.7,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 5365.800000011921,
+              "timeStamp": 52279.69999998808,
+              "epochMs": 1797687083412,
+              "receivedEpochMs": 1797687083470,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 5377.100000023842,
+              "timeStamp": 52311.69999998808,
+              "epochMs": 1797687083444,
+              "receivedEpochMs": 1797687083481.3,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 5395.600000023842,
+              "timeStamp": 52343.69999998808,
+              "epochMs": 1797687083476,
+              "receivedEpochMs": 1797687083499.8,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 5413.9000000059605,
+              "timeStamp": 52375.69999998808,
+              "epochMs": 1797687083508,
+              "receivedEpochMs": 1797687083518.1,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 5446,
+              "timeStamp": 52407.69999998808,
+              "epochMs": 1797687083540,
+              "receivedEpochMs": 1797687083550.2,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 5478.9000000059605,
+              "timeStamp": 52439.69999998808,
+              "epochMs": 1797687083572,
+              "receivedEpochMs": 1797687083583.2,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 5522.700000017881,
+              "timeStamp": 52471.69999998808,
+              "epochMs": 1797687083604,
+              "receivedEpochMs": 1797687083626.9001,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 5539.4000000059605,
+              "timeStamp": 52503.69999998808,
+              "epochMs": 1797687083636,
+              "receivedEpochMs": 1797687083643.6,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 5573,
+              "timeStamp": 52535.69999998808,
+              "epochMs": 1797687083668,
+              "receivedEpochMs": 1797687083677.2,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 5607,
+              "timeStamp": 52567.69999998808,
+              "epochMs": 1797687083700,
+              "receivedEpochMs": 1797687083711.2,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 5639.600000023842,
+              "timeStamp": 52599.69999998808,
+              "epochMs": 1797687083732,
+              "receivedEpochMs": 1797687083743.8,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 5673.200000017881,
+              "timeStamp": 52631.69999998808,
+              "epochMs": 1797687083764,
+              "receivedEpochMs": 1797687083777.5,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 5695.5,
+              "timeStamp": 52663.69999998808,
+              "epochMs": 1797687083796,
+              "receivedEpochMs": 1797687083799.7,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 6626,
+              "timeStamp": 53579.69999998808,
+              "epochMs": 1797687084712,
+              "receivedEpochMs": 1797687084730.3,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 6658,
+              "timeStamp": 53611.69999998808,
+              "epochMs": 1797687084744,
+              "receivedEpochMs": 1797687084762.2,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 6676.600000023842,
+              "timeStamp": 53643.69999998808,
+              "epochMs": 1797687084776,
+              "receivedEpochMs": 1797687084780.8,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 6711.4000000059605,
+              "timeStamp": 53675.69999998808,
+              "epochMs": 1797687084808,
+              "receivedEpochMs": 1797687084815.6,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 6741.300000011921,
+              "timeStamp": 53707.69999998808,
+              "epochMs": 1797687084840,
+              "receivedEpochMs": 1797687084845.5,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 6774.700000017881,
+              "timeStamp": 53739.69999998808,
+              "epochMs": 1797687084872,
+              "receivedEpochMs": 1797687084878.9001,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 6809.800000011921,
+              "timeStamp": 53771.69999998808,
+              "epochMs": 1797687084904,
+              "receivedEpochMs": 1797687084914,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 6842.4000000059605,
+              "timeStamp": 53804.69999998808,
+              "epochMs": 1797687084937,
+              "receivedEpochMs": 1797687084946.6,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 6875.100000023842,
+              "timeStamp": 53835.69999998808,
+              "epochMs": 1797687084968,
+              "receivedEpochMs": 1797687084979.3,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 6916,
+              "timeStamp": 53867.69999998808,
+              "epochMs": 1797687085000,
+              "receivedEpochMs": 1797687085020.6,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 6943.300000011921,
+              "timeStamp": 53899.69999998808,
+              "epochMs": 1797687085032,
+              "receivedEpochMs": 1797687085047.5,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 6974.700000017881,
+              "timeStamp": 53931.69999998808,
+              "epochMs": 1797687085064,
+              "receivedEpochMs": 1797687085078.9001,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 7009.9000000059605,
+              "timeStamp": 53964.69999998808,
+              "epochMs": 1797687085097,
+              "receivedEpochMs": 1797687085114.2,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 7041.9000000059605,
+              "timeStamp": 53995.69999998808,
+              "epochMs": 1797687085128,
+              "receivedEpochMs": 1797687085146.1,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 7059.100000023842,
+              "timeStamp": 54027.69999998808,
+              "epochMs": 1797687085160,
+              "receivedEpochMs": 1797687085163.3,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 7092.4000000059605,
+              "timeStamp": 54059.69999998808,
+              "epochMs": 1797687085192,
+              "receivedEpochMs": 1797687085196.6,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 7125,
+              "timeStamp": 54091.69999998808,
+              "epochMs": 1797687085224,
+              "receivedEpochMs": 1797687085229.2,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 7158.600000023842,
+              "timeStamp": 54123.69999998808,
+              "epochMs": 1797687085256,
+              "receivedEpochMs": 1797687085262.8,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 7191.600000023842,
+              "timeStamp": 54155.69999998808,
+              "epochMs": 1797687085288,
+              "receivedEpochMs": 1797687085295.8,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 7225,
+              "timeStamp": 54187.69999998808,
+              "epochMs": 1797687085320,
+              "receivedEpochMs": 1797687085329.2,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 7258.700000017881,
+              "timeStamp": 54219.69999998808,
+              "epochMs": 1797687085352,
+              "receivedEpochMs": 1797687085362.9001,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 7291.700000017881,
+              "timeStamp": 54251.69999998808,
+              "epochMs": 1797687085384,
+              "receivedEpochMs": 1797687085395.9001,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 7326,
+              "timeStamp": 54291.69999998808,
+              "epochMs": 1797687085424,
+              "receivedEpochMs": 1797687085430.2,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 7363.800000011921,
+              "timeStamp": 54316.69999998808,
+              "epochMs": 1797687085449,
+              "receivedEpochMs": 1797687085468,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 7380.700000017881,
+              "timeStamp": 54347.69999998808,
+              "epochMs": 1797687085480,
+              "receivedEpochMs": 1797687085485,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 7443.600000023842,
+              "timeStamp": 54379.69999998808,
+              "epochMs": 1797687085512,
+              "receivedEpochMs": 1797687085547.8,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 7480.200000017881,
+              "timeStamp": 54411.69999998808,
+              "epochMs": 1797687085544,
+              "receivedEpochMs": 1797687085584.4001,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 7495.9000000059605,
+              "timeStamp": 54443.69999998808,
+              "epochMs": 1797687085576,
+              "receivedEpochMs": 1797687085600.1,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 7516.300000011921,
+              "timeStamp": 54475.69999998808,
+              "epochMs": 1797687085608,
+              "receivedEpochMs": 1797687085620.6,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 7570,
+              "timeStamp": 54507.69999998808,
+              "epochMs": 1797687085640,
+              "receivedEpochMs": 1797687085674.2,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 7593,
+              "timeStamp": 54540.69999998808,
+              "epochMs": 1797687085673,
+              "receivedEpochMs": 1797687085697.2,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 7615,
+              "timeStamp": 54571.69999998808,
+              "epochMs": 1797687085704,
+              "receivedEpochMs": 1797687085719.2,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 7650.4000000059605,
+              "timeStamp": 54603.69999998808,
+              "epochMs": 1797687085736,
+              "receivedEpochMs": 1797687085754.6,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 7683.700000017881,
+              "timeStamp": 54635.69999998808,
+              "epochMs": 1797687085768,
+              "receivedEpochMs": 1797687085787.9001,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 7698.800000011921,
+              "timeStamp": 54667.69999998808,
+              "epochMs": 1797687085800,
+              "receivedEpochMs": 1797687085803,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 7734,
+              "timeStamp": 54700.69999998808,
+              "epochMs": 1797687085833,
+              "receivedEpochMs": 1797687085838.2,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 7768.800000011921,
+              "timeStamp": 54731.69999998808,
+              "epochMs": 1797687085864,
+              "receivedEpochMs": 1797687085873,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 7809.5,
+              "timeStamp": 54763.69999998808,
+              "epochMs": 1797687085896,
+              "receivedEpochMs": 1797687085913.7,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 8709.800000011921,
+              "timeStamp": 55679.69999998808,
+              "epochMs": 1797687086812,
+              "receivedEpochMs": 1797687086814,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 8743.700000017881,
+              "timeStamp": 55711.69999998808,
+              "epochMs": 1797687086844,
+              "receivedEpochMs": 1797687086847.9001,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 8776.600000023842,
+              "timeStamp": 55743.69999998808,
+              "epochMs": 1797687086876,
+              "receivedEpochMs": 1797687086880.8,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 8809.100000023842,
+              "timeStamp": 55775.69999998808,
+              "epochMs": 1797687086908,
+              "receivedEpochMs": 1797687086913.3,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 8857.5,
+              "timeStamp": 55807.69999998808,
+              "epochMs": 1797687086940,
+              "receivedEpochMs": 1797687086961.7,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 8886.800000011921,
+              "timeStamp": 55840.69999998808,
+              "epochMs": 1797687086973,
+              "receivedEpochMs": 1797687086991,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 8902.300000011921,
+              "timeStamp": 55871.69999998808,
+              "epochMs": 1797687087004,
+              "receivedEpochMs": 1797687087006.5,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 8948.100000023842,
+              "timeStamp": 55904.69999998808,
+              "epochMs": 1797687087037,
+              "receivedEpochMs": 1797687087052.3,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 8992.700000017881,
+              "timeStamp": 55935.69999998808,
+              "epochMs": 1797687087068,
+              "receivedEpochMs": 1797687087097,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 9009.700000017881,
+              "timeStamp": 55967.69999998808,
+              "epochMs": 1797687087100,
+              "receivedEpochMs": 1797687087113.9001,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 9038.700000017881,
+              "timeStamp": 55999.69999998808,
+              "epochMs": 1797687087132,
+              "receivedEpochMs": 1797687087142.9001,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 9077.100000023842,
+              "timeStamp": 56031.69999998808,
+              "epochMs": 1797687087164,
+              "receivedEpochMs": 1797687087181.3,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 9109.800000011921,
+              "timeStamp": 56063.69999998808,
+              "epochMs": 1797687087196,
+              "receivedEpochMs": 1797687087214,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 9143,
+              "timeStamp": 56095.69999998808,
+              "epochMs": 1797687087228,
+              "receivedEpochMs": 1797687087247.2,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 9160.200000017881,
+              "timeStamp": 56128.69999998808,
+              "epochMs": 1797687087261,
+              "receivedEpochMs": 1797687087264.4001,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 9192.800000011921,
+              "timeStamp": 56159.69999998808,
+              "epochMs": 1797687087292,
+              "receivedEpochMs": 1797687087297,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 9226.5,
+              "timeStamp": 56191.69999998808,
+              "epochMs": 1797687087324,
+              "receivedEpochMs": 1797687087330.7,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 9259.600000023842,
+              "timeStamp": 56223.69999998808,
+              "epochMs": 1797687087356,
+              "receivedEpochMs": 1797687087363.8,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 9293.40000000596,
+              "timeStamp": 56255.69999998808,
+              "epochMs": 1797687087388,
+              "receivedEpochMs": 1797687087397.6,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 9326.90000000596,
+              "timeStamp": 56287.69999998808,
+              "epochMs": 1797687087420,
+              "receivedEpochMs": 1797687087431.1,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 9359.700000017881,
+              "timeStamp": 56319.69999998808,
+              "epochMs": 1797687087452,
+              "receivedEpochMs": 1797687087463.9001,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 9393.800000011921,
+              "timeStamp": 56351.69999998808,
+              "epochMs": 1797687087484,
+              "receivedEpochMs": 1797687087498,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 9426.600000023842,
+              "timeStamp": 56383.69999998808,
+              "epochMs": 1797687087516,
+              "receivedEpochMs": 1797687087530.8,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 9459.90000000596,
+              "timeStamp": 56415.69999998808,
+              "epochMs": 1797687087548,
+              "receivedEpochMs": 1797687087564.1,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 9493.40000000596,
+              "timeStamp": 56447.69999998808,
+              "epochMs": 1797687087580,
+              "receivedEpochMs": 1797687087597.6,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 9510.100000023842,
+              "timeStamp": 56479.69999998808,
+              "epochMs": 1797687087612,
+              "receivedEpochMs": 1797687087614.3,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 9543.200000017881,
+              "timeStamp": 56511.69999998808,
+              "epochMs": 1797687087644,
+              "receivedEpochMs": 1797687087647.4001,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 9593.5,
+              "timeStamp": 56544.69999998808,
+              "epochMs": 1797687087677,
+              "receivedEpochMs": 1797687087697.7,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 9610,
+              "timeStamp": 56575.69999998808,
+              "epochMs": 1797687087708,
+              "receivedEpochMs": 1797687087714.2,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 9643.100000023842,
+              "timeStamp": 56607.69999998808,
+              "epochMs": 1797687087740,
+              "receivedEpochMs": 1797687087747.3,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 9676.600000023842,
+              "timeStamp": 56639.69999998808,
+              "epochMs": 1797687087772,
+              "receivedEpochMs": 1797687087780.8,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 9704.90000000596,
+              "timeStamp": 56671.69999998808,
+              "epochMs": 1797687087804,
+              "receivedEpochMs": 1797687087809.1,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 9743.5,
+              "timeStamp": 56703.69999998808,
+              "epochMs": 1797687087836,
+              "receivedEpochMs": 1797687087847.7,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 9777.200000017881,
+              "timeStamp": 56735.69999998808,
+              "epochMs": 1797687087868,
+              "receivedEpochMs": 1797687087881.4001,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 9810.700000017881,
+              "timeStamp": 56767.69999998808,
+              "epochMs": 1797687087900,
+              "receivedEpochMs": 1797687087914.9001,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 9839.200000017881,
+              "timeStamp": 56799.69999998808,
+              "epochMs": 1797687087932,
+              "receivedEpochMs": 1797687087943.4001,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 9877.100000023842,
+              "timeStamp": 56831.69999998808,
+              "epochMs": 1797687087964,
+              "receivedEpochMs": 1797687087981.3,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 9893.90000000596,
+              "timeStamp": 56863.69999998808,
+              "epochMs": 1797687087996,
+              "receivedEpochMs": 1797687087998.1,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 10812.200000017881,
+              "timeStamp": 57779.69999998808,
+              "epochMs": 1797687088912,
+              "receivedEpochMs": 1797687088916.4001,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 10846.100000023842,
+              "timeStamp": 57811.69999998808,
+              "epochMs": 1797687088944,
+              "receivedEpochMs": 1797687088950.3,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 10878.800000011921,
+              "timeStamp": 57843.69999998808,
+              "epochMs": 1797687088976,
+              "receivedEpochMs": 1797687088983,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 10915.200000017881,
+              "timeStamp": 57875.69999998808,
+              "epochMs": 1797687089008,
+              "receivedEpochMs": 1797687089019.4001,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 10943.200000017881,
+              "timeStamp": 57907.69999998808,
+              "epochMs": 1797687089040,
+              "receivedEpochMs": 1797687089047.4001,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 10982.300000011921,
+              "timeStamp": 57939.69999998808,
+              "epochMs": 1797687089072,
+              "receivedEpochMs": 1797687089086.5,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 11013,
+              "timeStamp": 57971.69999998808,
+              "epochMs": 1797687089104,
+              "receivedEpochMs": 1797687089117.2,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 11046,
+              "timeStamp": 58003.69999998808,
+              "epochMs": 1797687089136,
+              "receivedEpochMs": 1797687089150.2,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 11079.100000023842,
+              "timeStamp": 58035.69999998808,
+              "epochMs": 1797687089168,
+              "receivedEpochMs": 1797687089183.3,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 11112.40000000596,
+              "timeStamp": 58068.69999998808,
+              "epochMs": 1797687089201,
+              "receivedEpochMs": 1797687089216.6,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 11145.100000023842,
+              "timeStamp": 58099.69999998808,
+              "epochMs": 1797687089232,
+              "receivedEpochMs": 1797687089249.3,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 11165.600000023842,
+              "timeStamp": 58132.69999998808,
+              "epochMs": 1797687089265,
+              "receivedEpochMs": 1797687089269.8,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 11196.300000011921,
+              "timeStamp": 58163.69999998808,
+              "epochMs": 1797687089296,
+              "receivedEpochMs": 1797687089300.5,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 11233.700000017881,
+              "timeStamp": 58195.69999998808,
+              "epochMs": 1797687089328,
+              "receivedEpochMs": 1797687089337.9001,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 11262.5,
+              "timeStamp": 58227.69999998808,
+              "epochMs": 1797687089360,
+              "receivedEpochMs": 1797687089366.7,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 11295.40000000596,
+              "timeStamp": 58259.69999998808,
+              "epochMs": 1797687089392,
+              "receivedEpochMs": 1797687089399.6,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 11329.40000000596,
+              "timeStamp": 58291.69999998808,
+              "epochMs": 1797687089424,
+              "receivedEpochMs": 1797687089433.6,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 11362,
+              "timeStamp": 58323.69999998808,
+              "epochMs": 1797687089456,
+              "receivedEpochMs": 1797687089466.2,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 11395.200000017881,
+              "timeStamp": 58355.69999998808,
+              "epochMs": 1797687089488,
+              "receivedEpochMs": 1797687089499.4001,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 11428.90000000596,
+              "timeStamp": 58387.69999998808,
+              "epochMs": 1797687089520,
+              "receivedEpochMs": 1797687089533.1,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 11462.90000000596,
+              "timeStamp": 58419.69999998808,
+              "epochMs": 1797687089552,
+              "receivedEpochMs": 1797687089567.1,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 11495.700000017881,
+              "timeStamp": 58451.69999998808,
+              "epochMs": 1797687089584,
+              "receivedEpochMs": 1797687089599.9001,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 11529.200000017881,
+              "timeStamp": 58483.69999998808,
+              "epochMs": 1797687089616,
+              "receivedEpochMs": 1797687089633.4001,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 11546,
+              "timeStamp": 58515.69999998808,
+              "epochMs": 1797687089648,
+              "receivedEpochMs": 1797687089650.2,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 11579.300000011921,
+              "timeStamp": 58547.69999998808,
+              "epochMs": 1797687089680,
+              "receivedEpochMs": 1797687089683.5,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 11612.40000000596,
+              "timeStamp": 58579.69999998808,
+              "epochMs": 1797687089712,
+              "receivedEpochMs": 1797687089716.6,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 11645.800000011921,
+              "timeStamp": 58611.69999998808,
+              "epochMs": 1797687089744,
+              "receivedEpochMs": 1797687089750,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 11679.5,
+              "timeStamp": 58643.69999998808,
+              "epochMs": 1797687089776,
+              "receivedEpochMs": 1797687089783.7,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 11712.800000011921,
+              "timeStamp": 58675.69999998808,
+              "epochMs": 1797687089808,
+              "receivedEpochMs": 1797687089817,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 11746.200000017881,
+              "timeStamp": 58707.69999998808,
+              "epochMs": 1797687089840,
+              "receivedEpochMs": 1797687089850.4001,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 11778.800000011921,
+              "timeStamp": 58739.69999998808,
+              "epochMs": 1797687089872,
+              "receivedEpochMs": 1797687089883,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 11812.40000000596,
+              "timeStamp": 58771.69999998808,
+              "epochMs": 1797687089904,
+              "receivedEpochMs": 1797687089916.6,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 11845.800000011921,
+              "timeStamp": 58803.69999998808,
+              "epochMs": 1797687089936,
+              "receivedEpochMs": 1797687089950,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 11879.40000000596,
+              "timeStamp": 58835.69999998808,
+              "epochMs": 1797687089968,
+              "receivedEpochMs": 1797687089983.6,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 11912.300000011921,
+              "timeStamp": 58867.69999998808,
+              "epochMs": 1797687090000,
+              "receivedEpochMs": 1797687090016.5,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 11930,
+              "timeStamp": 58899.69999998808,
+              "epochMs": 1797687090032,
+              "receivedEpochMs": 1797687090034.2,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 11962.40000000596,
+              "timeStamp": 58931.69999998808,
+              "epochMs": 1797687090064,
+              "receivedEpochMs": 1797687090066.6,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 11996,
+              "timeStamp": 58963.69999998808,
+              "epochMs": 1797687090096,
+              "receivedEpochMs": 1797687090100.2,
+              "trusted": true,
+              "deltaY": -120
+            },
+            {
+              "atMs": 12914.100000023842,
+              "timeStamp": 59879.69999998808,
+              "epochMs": 1797687091012,
+              "receivedEpochMs": 1797687091018.3,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 12946.5,
+              "timeStamp": 59911.69999998808,
+              "epochMs": 1797687091044,
+              "receivedEpochMs": 1797687091050.7,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 12980.700000017881,
+              "timeStamp": 59943.69999998808,
+              "epochMs": 1797687091076,
+              "receivedEpochMs": 1797687091084.9001,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 13015.100000023842,
+              "timeStamp": 59975.69999998808,
+              "epochMs": 1797687091108,
+              "receivedEpochMs": 1797687091119.3,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 13046.90000000596,
+              "timeStamp": 60007.69999998808,
+              "epochMs": 1797687091140,
+              "receivedEpochMs": 1797687091151.1,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 13080.100000023842,
+              "timeStamp": 60039.69999998808,
+              "epochMs": 1797687091172,
+              "receivedEpochMs": 1797687091184.3,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 13113.5,
+              "timeStamp": 60071.69999998808,
+              "epochMs": 1797687091204,
+              "receivedEpochMs": 1797687091217.7,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 13147.600000023842,
+              "timeStamp": 60103.69999998808,
+              "epochMs": 1797687091236,
+              "receivedEpochMs": 1797687091251.8,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 13180.200000017881,
+              "timeStamp": 60135.69999998808,
+              "epochMs": 1797687091268,
+              "receivedEpochMs": 1797687091284.4001,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 13198.200000017881,
+              "timeStamp": 60167.69999998808,
+              "epochMs": 1797687091300,
+              "receivedEpochMs": 1797687091302.4001,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 13230.600000023842,
+              "timeStamp": 60199.69999998808,
+              "epochMs": 1797687091332,
+              "receivedEpochMs": 1797687091334.8,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 13264.100000023842,
+              "timeStamp": 60231.69999998808,
+              "epochMs": 1797687091364,
+              "receivedEpochMs": 1797687091368.3,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 13298.100000023842,
+              "timeStamp": 60263.69999998808,
+              "epochMs": 1797687091396,
+              "receivedEpochMs": 1797687091402.3,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 13346.5,
+              "timeStamp": 60295.69999998808,
+              "epochMs": 1797687091428,
+              "receivedEpochMs": 1797687091450.8,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 13361.700000017881,
+              "timeStamp": 60327.69999998808,
+              "epochMs": 1797687091460,
+              "receivedEpochMs": 1797687091465.9001,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 13404.300000011921,
+              "timeStamp": 60359.69999998808,
+              "epochMs": 1797687091492,
+              "receivedEpochMs": 1797687091508.5,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 13440.5,
+              "timeStamp": 60392.69999998808,
+              "epochMs": 1797687091525,
+              "receivedEpochMs": 1797687091544.7,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 13465.300000011921,
+              "timeStamp": 60423.69999998808,
+              "epochMs": 1797687091556,
+              "receivedEpochMs": 1797687091569.5,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 13556.700000017881,
+              "timeStamp": 60519.69999998808,
+              "epochMs": 1797687091652,
+              "receivedEpochMs": 1797687091660.9001,
+              "trusted": true,
+              "deltaY": 360
+            },
+            {
+              "atMs": 13600,
+              "timeStamp": 60551.69999998808,
+              "epochMs": 1797687091684,
+              "receivedEpochMs": 1797687091704.2,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 13615.5,
+              "timeStamp": 60583.69999998808,
+              "epochMs": 1797687091716,
+              "receivedEpochMs": 1797687091719.7,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 13655.40000000596,
+              "timeStamp": 60615.69999998808,
+              "epochMs": 1797687091748,
+              "receivedEpochMs": 1797687091759.6,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 13683.700000017881,
+              "timeStamp": 60647.69999998808,
+              "epochMs": 1797687091780,
+              "receivedEpochMs": 1797687091787.9001,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 13718.800000011921,
+              "timeStamp": 60679.69999998808,
+              "epochMs": 1797687091812,
+              "receivedEpochMs": 1797687091823,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 13752.700000017881,
+              "timeStamp": 60711.69999998808,
+              "epochMs": 1797687091844,
+              "receivedEpochMs": 1797687091856.9001,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 13786.300000011921,
+              "timeStamp": 60743.69999998808,
+              "epochMs": 1797687091876,
+              "receivedEpochMs": 1797687091890.5,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 13817.700000017881,
+              "timeStamp": 60775.69999998808,
+              "epochMs": 1797687091908,
+              "receivedEpochMs": 1797687091921.9001,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 13847.700000017881,
+              "timeStamp": 60808.69999998808,
+              "epochMs": 1797687091941,
+              "receivedEpochMs": 1797687091951.9001,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 13888.5,
+              "timeStamp": 60839.69999998808,
+              "epochMs": 1797687091972,
+              "receivedEpochMs": 1797687091992.7,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 13905.600000023842,
+              "timeStamp": 60871.69999998808,
+              "epochMs": 1797687092004,
+              "receivedEpochMs": 1797687092009.8,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 13948.600000023842,
+              "timeStamp": 60903.69999998808,
+              "epochMs": 1797687092036,
+              "receivedEpochMs": 1797687092052.8,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 13989.100000023842,
+              "timeStamp": 60935.69999998808,
+              "epochMs": 1797687092068,
+              "receivedEpochMs": 1797687092093.3,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 14005.40000000596,
+              "timeStamp": 60967.69999998808,
+              "epochMs": 1797687092100,
+              "receivedEpochMs": 1797687092109.6,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 14031.800000011921,
+              "timeStamp": 60999.69999998808,
+              "epochMs": 1797687092132,
+              "receivedEpochMs": 1797687092136,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 14067.200000017881,
+              "timeStamp": 61031.69999998808,
+              "epochMs": 1797687092164,
+              "receivedEpochMs": 1797687092171.4001,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 14108.600000023842,
+              "timeStamp": 61063.69999998808,
+              "epochMs": 1797687092196,
+              "receivedEpochMs": 1797687092212.8,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 15016.600000023842,
+              "timeStamp": 61979.69999998808,
+              "epochMs": 1797687093112,
+              "receivedEpochMs": 1797687093120.8,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 15049.300000011921,
+              "timeStamp": 62011.69999998808,
+              "epochMs": 1797687093144,
+              "receivedEpochMs": 1797687093153.5,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 15095.40000000596,
+              "timeStamp": 62043.69999998808,
+              "epochMs": 1797687093176,
+              "receivedEpochMs": 1797687093199.6,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 15116,
+              "timeStamp": 62075.69999998808,
+              "epochMs": 1797687093208,
+              "receivedEpochMs": 1797687093220.2,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 15137.800000011921,
+              "timeStamp": 62107.69999998808,
+              "epochMs": 1797687093240,
+              "receivedEpochMs": 1797687093242,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 15169.800000011921,
+              "timeStamp": 62139.69999998808,
+              "epochMs": 1797687093272,
+              "receivedEpochMs": 1797687093274,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 15201.700000017881,
+              "timeStamp": 62171.69999998808,
+              "epochMs": 1797687093304,
+              "receivedEpochMs": 1797687093305.9001,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 15254.700000017881,
+              "timeStamp": 62203.69999998808,
+              "epochMs": 1797687093336,
+              "receivedEpochMs": 1797687093359,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 15280.200000017881,
+              "timeStamp": 62235.69999998808,
+              "epochMs": 1797687093368,
+              "receivedEpochMs": 1797687093384.4001,
+              "trusted": true,
+              "deltaY": 120
+            },
+            {
+              "atMs": 15299.800000011921,
+              "timeStamp": 62267.69999998808,
+              "epochMs": 1797687093400,
+              "receivedEpochMs": 1797687093404,
+              "trusted": true,
+              "deltaY": 120
+            }
+          ],
+          "scroll": {
+            "events": 148,
+            "startTop": 0,
+            "endTop": 2349,
+            "minTop": 0,
+            "maxTop": 9120,
+            "movement": 18291,
+            "maximum": 176538,
+            "clientWidth": 758,
+            "clientHeight": 902,
+            "windowWidth": 1440,
+            "windowHeight": 1000,
+            "scrollHeight": 177440
+          },
+          "timeOrigin": 1797687031132.3,
+          "firstScrollMovement": {
+            "atMs": 579.2000000178814,
+            "timeStamp": 47549,
+            "epochMs": 1797687078681.3,
+            "receivedEpochMs": 1797687078683.4001,
+            "top": 442,
+            "movement": 442,
+            "frameEpochMs": 1797687078655.3,
+            "frameCallbackEpochMs": 1797687078684.8,
+            "nextFrameEpochMs": 1797687078705.3,
+            "nextFrameCallbackEpochMs": 1797687078764.3
+          }
+        },
+        "frameStats": {
+          "count": 727,
+          "meanMs": 21.3,
+          "p50Ms": 16.69999999999709,
+          "p95Ms": 33.5,
+          "p99Ms": 116.80000000000291,
+          "maxMs": 400.40000000000146,
+          "gapsOver32Ms": 66,
+          "gapsOver50Ms": 30,
+          "active": {
+            "count": 485,
+            "meanMs": 22,
+            "p50Ms": 16.69999999999709,
+            "p95Ms": 50,
+            "p99Ms": 116.90000000000146,
+            "maxMs": 400.40000000000146,
+            "gapsOver32Ms": 52,
+            "gapsOver50Ms": 22
+          }
+        },
+        "thumbnails": {
+          "cards": 181,
+          "images": 181,
+          "cardsWithoutImages": 0,
+          "incomplete": 0,
+          "naturalWidthZero": 0,
+          "blankOrIncomplete": 0
+        },
+        "externalInput": {
+          "expectedSteps": 276,
+          "graceMs": 5000,
+          "elapsedMs": 15011.4,
+          "inputWaitMs": 547.6
+        },
+        "expectedEndTop": 14880,
+        "xtest": {
+          "steps": 276,
+          "events": 276,
+          "reversals": 4,
+          "input": {
+            "pattern": "realistic-xtest",
+            "implementation": "ctypes XTestFakeMotionEvent/XTestFakeButtonEvent/XTestFakeKeyEvent",
+            "inputX": 500,
+            "inputY": 500,
+            "steps": 276,
+            "physicalClicks": 276,
+            "logicalPixelsPerStep": 120,
+            "startedEpochMs": 1797687078412.0515,
+            "elapsedMs": 14988.500249019125,
+            "events": [
+              {
+                "index": 0,
+                "burstIndex": 0,
+                "direction": -1,
+                "scheduledOffsetMs": 0,
+                "timeMs": 1797687078414.7148,
+                "epochMs": 1797687078414.7148,
+                "latenessMs": 2.666571002919227
+              },
+              {
+                "index": 1,
+                "burstIndex": 0,
+                "direction": -1,
+                "scheduledOffsetMs": 32,
+                "timeMs": 1797687078447.7847,
+                "epochMs": 1797687078447.7847,
+                "latenessMs": 3.7377960172016174
+              },
+              {
+                "index": 2,
+                "burstIndex": 0,
+                "direction": -1,
+                "scheduledOffsetMs": 64,
+                "timeMs": 1797687078476.4312,
+                "epochMs": 1797687078476.4312,
+                "latenessMs": 0.3830900080502033
+              },
+              {
+                "index": 3,
+                "burstIndex": 0,
+                "direction": -1,
+                "scheduledOffsetMs": 96,
+                "timeMs": 1797687078511.6084,
+                "epochMs": 1797687078511.6084,
+                "latenessMs": 3.560175003716722
+              },
+              {
+                "index": 4,
+                "burstIndex": 0,
+                "direction": -1,
+                "scheduledOffsetMs": 128,
+                "timeMs": 1797687078545.7603,
+                "epochMs": 1797687078545.7603,
+                "latenessMs": 5.712331997230649
+              },
+              {
+                "index": 5,
+                "burstIndex": 0,
+                "direction": -1,
+                "scheduledOffsetMs": 160,
+                "timeMs": 1797687078577.642,
+                "epochMs": 1797687078577.642,
+                "latenessMs": 5.593951009213924
+              },
+              {
+                "index": 6,
+                "burstIndex": 0,
+                "direction": -1,
+                "scheduledOffsetMs": 192,
+                "timeMs": 1797687078613.7192,
+                "epochMs": 1797687078613.7192,
+                "latenessMs": 9.671296992572024
+              },
+              {
+                "index": 7,
+                "burstIndex": 0,
+                "direction": -1,
+                "scheduledOffsetMs": 224,
+                "timeMs": 1797687078640.7786,
+                "epochMs": 1797687078640.7786,
+                "latenessMs": 4.7305509962607175
+              },
+              {
+                "index": 8,
+                "burstIndex": 0,
+                "direction": -1,
+                "scheduledOffsetMs": 256,
+                "timeMs": 1797687078668.1042,
+                "epochMs": 1797687078668.1042,
+                "latenessMs": 0.05603400617837906
+              },
+              {
+                "index": 9,
+                "burstIndex": 0,
+                "direction": -1,
+                "scheduledOffsetMs": 288,
+                "timeMs": 1797687078700.3694,
+                "epochMs": 1797687078700.3694,
+                "latenessMs": 0.3212990127503872
+              },
+              {
+                "index": 10,
+                "burstIndex": 0,
+                "direction": -1,
+                "scheduledOffsetMs": 320,
+                "timeMs": 1797687078732.068,
+                "epochMs": 1797687078732.068,
+                "latenessMs": 0.020005019614472985
+              },
+              {
+                "index": 11,
+                "burstIndex": 0,
+                "direction": -1,
+                "scheduledOffsetMs": 352,
+                "timeMs": 1797687078764.0845,
+                "epochMs": 1797687078764.0845,
+                "latenessMs": 0.036427007988095284
+              },
+              {
+                "index": 12,
+                "burstIndex": 0,
+                "direction": -1,
+                "scheduledOffsetMs": 384,
+                "timeMs": 1797687078796.3193,
+                "epochMs": 1797687078796.3193,
+                "latenessMs": 0.27121599670499563
+              },
+              {
+                "index": 13,
+                "burstIndex": 0,
+                "direction": -1,
+                "scheduledOffsetMs": 416,
+                "timeMs": 1797687078828.601,
+                "epochMs": 1797687078828.601,
+                "latenessMs": 0.5529070014599711
+              },
+              {
+                "index": 14,
+                "burstIndex": 0,
+                "direction": -1,
+                "scheduledOffsetMs": 448,
+                "timeMs": 1797687078860.1047,
+                "epochMs": 1797687078860.1047,
+                "latenessMs": 0.05649900808930397
+              },
+              {
+                "index": 15,
+                "burstIndex": 0,
+                "direction": -1,
+                "scheduledOffsetMs": 480,
+                "timeMs": 1797687078892.0886,
+                "epochMs": 1797687078892.0886,
+                "latenessMs": 0.04058300284668803
+              },
+              {
+                "index": 16,
+                "burstIndex": 0,
+                "direction": -1,
+                "scheduledOffsetMs": 512,
+                "timeMs": 1797687078925.5881,
+                "epochMs": 1797687078925.5881,
+                "latenessMs": 1.5401299921795726
+              },
+              {
+                "index": 17,
+                "burstIndex": 0,
+                "direction": -1,
+                "scheduledOffsetMs": 544,
+                "timeMs": 1797687078956.0964,
+                "epochMs": 1797687078956.0964,
+                "latenessMs": 0.04831901774741709
+              },
+              {
+                "index": 18,
+                "burstIndex": 0,
+                "direction": -1,
+                "scheduledOffsetMs": 576,
+                "timeMs": 1797687078998.7046,
+                "epochMs": 1797687078998.7046,
+                "latenessMs": 10.656535015208647
+              },
+              {
+                "index": 19,
+                "burstIndex": 0,
+                "direction": -1,
+                "scheduledOffsetMs": 608,
+                "timeMs": 1797687079020.09,
+                "epochMs": 1797687079020.09,
+                "latenessMs": 0.04229500354267657
+              },
+              {
+                "index": 20,
+                "burstIndex": 0,
+                "direction": -1,
+                "scheduledOffsetMs": 640,
+                "timeMs": 1797687079052.0894,
+                "epochMs": 1797687079052.0894,
+                "latenessMs": 0.041391015984117985
+              },
+              {
+                "index": 21,
+                "burstIndex": 0,
+                "direction": -1,
+                "scheduledOffsetMs": 672,
+                "timeMs": 1797687079084.0723,
+                "epochMs": 1797687079084.0723,
+                "latenessMs": 0.0241330040153116
+              },
+              {
+                "index": 22,
+                "burstIndex": 0,
+                "direction": -1,
+                "scheduledOffsetMs": 704,
+                "timeMs": 1797687079116.0972,
+                "epochMs": 1797687079116.0972,
+                "latenessMs": 0.04899699497036636
+              },
+              {
+                "index": 23,
+                "burstIndex": 0,
+                "direction": -1,
+                "scheduledOffsetMs": 736,
+                "timeMs": 1797687079148.098,
+                "epochMs": 1797687079148.098,
+                "latenessMs": 0.049816012382507324
+              },
+              {
+                "index": 24,
+                "burstIndex": 0,
+                "direction": -1,
+                "scheduledOffsetMs": 768,
+                "timeMs": 1797687079180.0847,
+                "epochMs": 1797687079180.0847,
+                "latenessMs": 0.036323017440736294
+              },
+              {
+                "index": 25,
+                "burstIndex": 0,
+                "direction": -1,
+                "scheduledOffsetMs": 800,
+                "timeMs": 1797687079213.6392,
+                "epochMs": 1797687079213.6392,
+                "latenessMs": 1.5908730158116668
+              },
+              {
+                "index": 26,
+                "burstIndex": 0,
+                "direction": -1,
+                "scheduledOffsetMs": 832,
+                "timeMs": 1797687079244.0537,
+                "epochMs": 1797687079244.0537,
+                "latenessMs": 0.005522010149434209
+              },
+              {
+                "index": 27,
+                "burstIndex": 0,
+                "direction": -1,
+                "scheduledOffsetMs": 864,
+                "timeMs": 1797687079278.4883,
+                "epochMs": 1797687079278.4883,
+                "latenessMs": 2.440203011734411
+              },
+              {
+                "index": 28,
+                "burstIndex": 0,
+                "direction": -1,
+                "scheduledOffsetMs": 896,
+                "timeMs": 1797687079308.4514,
+                "epochMs": 1797687079308.4514,
+                "latenessMs": 0.40342400525696576
+              },
+              {
+                "index": 29,
+                "burstIndex": 0,
+                "direction": -1,
+                "scheduledOffsetMs": 928,
+                "timeMs": 1797687079341.633,
+                "epochMs": 1797687079341.633,
+                "latenessMs": 1.5854750089347363
+              },
+              {
+                "index": 30,
+                "burstIndex": 0,
+                "direction": -1,
+                "scheduledOffsetMs": 960,
+                "timeMs": 1797687079372.054,
+                "epochMs": 1797687079372.054,
+                "latenessMs": 0.005602013552561402
+              },
+              {
+                "index": 31,
+                "burstIndex": 0,
+                "direction": -1,
+                "scheduledOffsetMs": 992,
+                "timeMs": 1797687079404.0886,
+                "epochMs": 1797687079404.0886,
+                "latenessMs": 0.04051200649701059
+              },
+              {
+                "index": 32,
+                "burstIndex": 0,
+                "direction": -1,
+                "scheduledOffsetMs": 1024,
+                "timeMs": 1797687079437.3037,
+                "epochMs": 1797687079437.3037,
+                "latenessMs": 1.2555719926021993
+              },
+              {
+                "index": 33,
+                "burstIndex": 0,
+                "direction": -1,
+                "scheduledOffsetMs": 1056,
+                "timeMs": 1797687079468.523,
+                "epochMs": 1797687079468.523,
+                "latenessMs": 0.47509900154545903
+              },
+              {
+                "index": 34,
+                "burstIndex": 0,
+                "direction": -1,
+                "scheduledOffsetMs": 1088,
+                "timeMs": 1797687079504.7295,
+                "epochMs": 1797687079504.7295,
+                "latenessMs": 4.681637994246557
+              },
+              {
+                "index": 35,
+                "burstIndex": 0,
+                "direction": -1,
+                "scheduledOffsetMs": 1120,
+                "timeMs": 1797687079532.2114,
+                "epochMs": 1797687079532.2114,
+                "latenessMs": 0.16306500299833715
+              },
+              {
+                "index": 36,
+                "burstIndex": 0,
+                "direction": -1,
+                "scheduledOffsetMs": 1152,
+                "timeMs": 1797687079564.1023,
+                "epochMs": 1797687079564.1023,
+                "latenessMs": 0.05417899414896965
+              },
+              {
+                "index": 37,
+                "burstIndex": 0,
+                "direction": -1,
+                "scheduledOffsetMs": 1184,
+                "timeMs": 1797687079596.0537,
+                "epochMs": 1797687079596.0537,
+                "latenessMs": 0.005043003708124161
+              },
+              {
+                "index": 38,
+                "burstIndex": 1,
+                "direction": -1,
+                "scheduledOffsetMs": 2100,
+                "timeMs": 1797687080512.807,
+                "epochMs": 1797687080512.807,
+                "latenessMs": 0.7588030188344419
+              },
+              {
+                "index": 39,
+                "burstIndex": 1,
+                "direction": -1,
+                "scheduledOffsetMs": 2132,
+                "timeMs": 1797687080547.6184,
+                "epochMs": 1797687080547.6184,
+                "latenessMs": 3.5700890126172453
+              },
+              {
+                "index": 40,
+                "burstIndex": 1,
+                "direction": -1,
+                "scheduledOffsetMs": 2164,
+                "timeMs": 1797687080581.6934,
+                "epochMs": 1797687080581.6934,
+                "latenessMs": 5.645501009654254
+              },
+              {
+                "index": 41,
+                "burstIndex": 1,
+                "direction": -1,
+                "scheduledOffsetMs": 2196,
+                "timeMs": 1797687080608.7026,
+                "epochMs": 1797687080608.7026,
+                "latenessMs": 0.6547690099105239
+              },
+              {
+                "index": 42,
+                "burstIndex": 1,
+                "direction": -1,
+                "scheduledOffsetMs": 2228,
+                "timeMs": 1797687080641.6453,
+                "epochMs": 1797687080641.6453,
+                "latenessMs": 1.5974410080816597
+              },
+              {
+                "index": 43,
+                "burstIndex": 1,
+                "direction": -1,
+                "scheduledOffsetMs": 2260,
+                "timeMs": 1797687080673.7112,
+                "epochMs": 1797687080673.7112,
+                "latenessMs": 1.663308017887175
+              },
+              {
+                "index": 44,
+                "burstIndex": 1,
+                "direction": -1,
+                "scheduledOffsetMs": 2292,
+                "timeMs": 1797687080705.3237,
+                "epochMs": 1797687080705.3237,
+                "latenessMs": 1.2760340045206249
+              },
+              {
+                "index": 45,
+                "burstIndex": 1,
+                "direction": -1,
+                "scheduledOffsetMs": 2324,
+                "timeMs": 1797687080739.8289,
+                "epochMs": 1797687080739.8289,
+                "latenessMs": 3.7806100086309016
+              },
+              {
+                "index": 46,
+                "burstIndex": 1,
+                "direction": -1,
+                "scheduledOffsetMs": 2356,
+                "timeMs": 1797687080772.7534,
+                "epochMs": 1797687080772.7534,
+                "latenessMs": 4.705244995187968
+              },
+              {
+                "index": 47,
+                "burstIndex": 1,
+                "direction": -1,
+                "scheduledOffsetMs": 2388,
+                "timeMs": 1797687080801.4353,
+                "epochMs": 1797687080801.4353,
+                "latenessMs": 1.3872630142141134
+              },
+              {
+                "index": 48,
+                "burstIndex": 1,
+                "direction": -1,
+                "scheduledOffsetMs": 2420,
+                "timeMs": 1797687080839.7144,
+                "epochMs": 1797687080839.7144,
+                "latenessMs": 7.666622999822721
+              },
+              {
+                "index": 49,
+                "burstIndex": 1,
+                "direction": -1,
+                "scheduledOffsetMs": 2452,
+                "timeMs": 1797687080864.2456,
+                "epochMs": 1797687080864.2456,
+                "latenessMs": 0.19762300257571042
+              },
+              {
+                "index": 50,
+                "burstIndex": 1,
+                "direction": -1,
+                "scheduledOffsetMs": 2484,
+                "timeMs": 1797687080900.8765,
+                "epochMs": 1797687080900.8765,
+                "latenessMs": 4.828549016034231
+              },
+              {
+                "index": 51,
+                "burstIndex": 1,
+                "direction": -1,
+                "scheduledOffsetMs": 2516,
+                "timeMs": 1797687080931.66,
+                "epochMs": 1797687080931.66,
+                "latenessMs": 3.6120110049378127
+              },
+              {
+                "index": 52,
+                "burstIndex": 1,
+                "direction": -1,
+                "scheduledOffsetMs": 2548,
+                "timeMs": 1797687080967.097,
+                "epochMs": 1797687080967.097,
+                "latenessMs": 7.048906011506915
+              },
+              {
+                "index": 53,
+                "burstIndex": 1,
+                "direction": -1,
+                "scheduledOffsetMs": 2580,
+                "timeMs": 1797687080995.352,
+                "epochMs": 1797687080995.352,
+                "latenessMs": 3.303924009669572
+              },
+              {
+                "index": 54,
+                "burstIndex": 1,
+                "direction": -1,
+                "scheduledOffsetMs": 2612,
+                "timeMs": 1797687081024.0952,
+                "epochMs": 1797687081024.0952,
+                "latenessMs": 0.04731499310582876
+              },
+              {
+                "index": 55,
+                "burstIndex": 1,
+                "direction": -1,
+                "scheduledOffsetMs": 2644,
+                "timeMs": 1797687081056.647,
+                "epochMs": 1797687081056.647,
+                "latenessMs": 0.5990700158290565
+              },
+              {
+                "index": 56,
+                "burstIndex": 1,
+                "direction": -1,
+                "scheduledOffsetMs": 2676,
+                "timeMs": 1797687081088.0835,
+                "epochMs": 1797687081088.0835,
+                "latenessMs": 0.03537201648578048
+              },
+              {
+                "index": 57,
+                "burstIndex": 1,
+                "direction": -1,
+                "scheduledOffsetMs": 2708,
+                "timeMs": 1797687081120.0593,
+                "epochMs": 1797687081120.0593,
+                "latenessMs": 0.011492999503389001
+              },
+              {
+                "index": 58,
+                "burstIndex": 1,
+                "direction": -1,
+                "scheduledOffsetMs": 2740,
+                "timeMs": 1797687081152.4375,
+                "epochMs": 1797687081152.4375,
+                "latenessMs": 0.3896579926367849
+              },
+              {
+                "index": 59,
+                "burstIndex": 1,
+                "direction": -1,
+                "scheduledOffsetMs": 2772,
+                "timeMs": 1797687081184.0754,
+                "epochMs": 1797687081184.0754,
+                "latenessMs": 0.027491999324411154
+              },
+              {
+                "index": 60,
+                "burstIndex": 1,
+                "direction": -1,
+                "scheduledOffsetMs": 2804,
+                "timeMs": 1797687081216.0886,
+                "epochMs": 1797687081216.0886,
+                "latenessMs": 0.040399001678451896
+              },
+              {
+                "index": 61,
+                "burstIndex": 1,
+                "direction": -1,
+                "scheduledOffsetMs": 2836,
+                "timeMs": 1797687081248.078,
+                "epochMs": 1797687081248.078,
+                "latenessMs": 0.029719997895881534
+              },
+              {
+                "index": 62,
+                "burstIndex": 1,
+                "direction": -1,
+                "scheduledOffsetMs": 2868,
+                "timeMs": 1797687081280.075,
+                "epochMs": 1797687081280.075,
+                "latenessMs": 0.026723008370026946
+              },
+              {
+                "index": 63,
+                "burstIndex": 1,
+                "direction": -1,
+                "scheduledOffsetMs": 2900,
+                "timeMs": 1797687081312.0903,
+                "epochMs": 1797687081312.0903,
+                "latenessMs": 0.042865017894655466
+              },
+              {
+                "index": 64,
+                "burstIndex": 1,
+                "direction": -1,
+                "scheduledOffsetMs": 2932,
+                "timeMs": 1797687081344.0833,
+                "epochMs": 1797687081344.0833,
+                "latenessMs": 0.03517101937904954
+              },
+              {
+                "index": 65,
+                "burstIndex": 1,
+                "direction": -1,
+                "scheduledOffsetMs": 2964,
+                "timeMs": 1797687081376.1135,
+                "epochMs": 1797687081376.1135,
+                "latenessMs": 0.0655039984267205
+              },
+              {
+                "index": 66,
+                "burstIndex": 1,
+                "direction": -1,
+                "scheduledOffsetMs": 2996,
+                "timeMs": 1797687081408.1572,
+                "epochMs": 1797687081408.1572,
+                "latenessMs": 0.1100580112542957
+              },
+              {
+                "index": 67,
+                "burstIndex": 1,
+                "direction": -1,
+                "scheduledOffsetMs": 3028,
+                "timeMs": 1797687081440.22,
+                "epochMs": 1797687081440.22,
+                "latenessMs": 0.17181800492107868
+              },
+              {
+                "index": 68,
+                "burstIndex": 1,
+                "direction": -1,
+                "scheduledOffsetMs": 3060,
+                "timeMs": 1797687081472.0876,
+                "epochMs": 1797687081472.0876,
+                "latenessMs": 0.039347008569166064
+              },
+              {
+                "index": 69,
+                "burstIndex": 1,
+                "direction": -1,
+                "scheduledOffsetMs": 3092,
+                "timeMs": 1797687081504.1033,
+                "epochMs": 1797687081504.1033,
+                "latenessMs": 0.05513799679465592
+              },
+              {
+                "index": 70,
+                "burstIndex": 1,
+                "direction": -1,
+                "scheduledOffsetMs": 3124,
+                "timeMs": 1797687081537.833,
+                "epochMs": 1797687081537.833,
+                "latenessMs": 1.7849910180084407
+              },
+              {
+                "index": 71,
+                "burstIndex": 1,
+                "direction": -1,
+                "scheduledOffsetMs": 3156,
+                "timeMs": 1797687081568.097,
+                "epochMs": 1797687081568.097,
+                "latenessMs": 0.04892300325445831
+              },
+              {
+                "index": 72,
+                "burstIndex": 1,
+                "direction": -1,
+                "scheduledOffsetMs": 3188,
+                "timeMs": 1797687081600.102,
+                "epochMs": 1797687081600.102,
+                "latenessMs": 0.053838006453588605
+              },
+              {
+                "index": 73,
+                "burstIndex": 1,
+                "direction": -1,
+                "scheduledOffsetMs": 3220,
+                "timeMs": 1797687081632.1912,
+                "epochMs": 1797687081632.1912,
+                "latenessMs": 0.14317000866867602
+              },
+              {
+                "index": 74,
+                "burstIndex": 1,
+                "direction": -1,
+                "scheduledOffsetMs": 3252,
+                "timeMs": 1797687081664.29,
+                "epochMs": 1797687081664.29,
+                "latenessMs": 0.24216599599458277
+              },
+              {
+                "index": 75,
+                "burstIndex": 1,
+                "direction": -1,
+                "scheduledOffsetMs": 3284,
+                "timeMs": 1797687081696.081,
+                "epochMs": 1797687081696.081,
+                "latenessMs": 0.03294901363551617
+              },
+              {
+                "index": 76,
+                "burstIndex": 2,
+                "direction": 1,
+                "scheduledOffsetMs": 4200,
+                "timeMs": 1797687082613.1526,
+                "epochMs": 1797687082613.1526,
+                "latenessMs": 1.1044959945138544
+              },
+              {
+                "index": 77,
+                "burstIndex": 2,
+                "direction": 1,
+                "scheduledOffsetMs": 4232,
+                "timeMs": 1797687082645.0515,
+                "epochMs": 1797687082645.0515,
+                "latenessMs": 1.0036619969177991
+              },
+              {
+                "index": 78,
+                "burstIndex": 2,
+                "direction": 1,
+                "scheduledOffsetMs": 4264,
+                "timeMs": 1797687082676.0598,
+                "epochMs": 1797687082676.0598,
+                "latenessMs": 0.011571009177714586
+              },
+              {
+                "index": 79,
+                "burstIndex": 2,
+                "direction": 1,
+                "scheduledOffsetMs": 4296,
+                "timeMs": 1797687082708.1023,
+                "epochMs": 1797687082708.1023,
+                "latenessMs": 0.05425300542265177
+              },
+              {
+                "index": 80,
+                "burstIndex": 2,
+                "direction": 1,
+                "scheduledOffsetMs": 4328,
+                "timeMs": 1797687082740.137,
+                "epochMs": 1797687082740.137,
+                "latenessMs": 0.0887420114595443
+              },
+              {
+                "index": 81,
+                "burstIndex": 2,
+                "direction": 1,
+                "scheduledOffsetMs": 4360,
+                "timeMs": 1797687082772.074,
+                "epochMs": 1797687082772.074,
+                "latenessMs": 0.026276001008227468
+              },
+              {
+                "index": 82,
+                "burstIndex": 2,
+                "direction": 1,
+                "scheduledOffsetMs": 4392,
+                "timeMs": 1797687082804.1045,
+                "epochMs": 1797687082804.1045,
+                "latenessMs": 0.05621799919754267
+              },
+              {
+                "index": 83,
+                "burstIndex": 2,
+                "direction": 1,
+                "scheduledOffsetMs": 4424,
+                "timeMs": 1797687082836.077,
+                "epochMs": 1797687082836.077,
+                "latenessMs": 0.028654000721871853
+              },
+              {
+                "index": 84,
+                "burstIndex": 2,
+                "direction": 1,
+                "scheduledOffsetMs": 4456,
+                "timeMs": 1797687082868.0637,
+                "epochMs": 1797687082868.0637,
+                "latenessMs": 0.015761999879032373
+              },
+              {
+                "index": 85,
+                "burstIndex": 2,
+                "direction": 1,
+                "scheduledOffsetMs": 4488,
+                "timeMs": 1797687082900.1062,
+                "epochMs": 1797687082900.1062,
+                "latenessMs": 0.05841401917859912
+              },
+              {
+                "index": 86,
+                "burstIndex": 2,
+                "direction": 1,
+                "scheduledOffsetMs": 4520,
+                "timeMs": 1797687082932.082,
+                "epochMs": 1797687082932.082,
+                "latenessMs": 0.03418499953113496
+              },
+              {
+                "index": 87,
+                "burstIndex": 2,
+                "direction": 1,
+                "scheduledOffsetMs": 4552,
+                "timeMs": 1797687082964.064,
+                "epochMs": 1797687082964.064,
+                "latenessMs": 0.015944995218887925
+              },
+              {
+                "index": 88,
+                "burstIndex": 2,
+                "direction": 1,
+                "scheduledOffsetMs": 4584,
+                "timeMs": 1797687082996.0596,
+                "epochMs": 1797687082996.0596,
+                "latenessMs": 0.011566010303795338
+              },
+              {
+                "index": 89,
+                "burstIndex": 2,
+                "direction": 1,
+                "scheduledOffsetMs": 4616,
+                "timeMs": 1797687083028.0735,
+                "epochMs": 1797687083028.0735,
+                "latenessMs": 0.02517301798798144
+              },
+              {
+                "index": 90,
+                "burstIndex": 2,
+                "direction": 1,
+                "scheduledOffsetMs": 4648,
+                "timeMs": 1797687083060.1006,
+                "epochMs": 1797687083060.1006,
+                "latenessMs": 0.05303301545791328
+              },
+              {
+                "index": 91,
+                "burstIndex": 2,
+                "direction": 1,
+                "scheduledOffsetMs": 4680,
+                "timeMs": 1797687083092.0955,
+                "epochMs": 1797687083092.0955,
+                "latenessMs": 0.04752200795337558
+              },
+              {
+                "index": 92,
+                "burstIndex": 2,
+                "direction": 1,
+                "scheduledOffsetMs": 4712,
+                "timeMs": 1797687083124.0813,
+                "epochMs": 1797687083124.0813,
+                "latenessMs": 0.033478019293397665
+              },
+              {
+                "index": 93,
+                "burstIndex": 2,
+                "direction": 1,
+                "scheduledOffsetMs": 4744,
+                "timeMs": 1797687083157.626,
+                "epochMs": 1797687083157.626,
+                "latenessMs": 1.5778029980137944
+              },
+              {
+                "index": 94,
+                "burstIndex": 2,
+                "direction": 1,
+                "scheduledOffsetMs": 4776,
+                "timeMs": 1797687083188.06,
+                "epochMs": 1797687083188.06,
+                "latenessMs": 0.012021000497043133
+              },
+              {
+                "index": 95,
+                "burstIndex": 2,
+                "direction": 1,
+                "scheduledOffsetMs": 4808,
+                "timeMs": 1797687083220.1375,
+                "epochMs": 1797687083220.1375,
+                "latenessMs": 0.08918399270623922
+              },
+              {
+                "index": 96,
+                "burstIndex": 2,
+                "direction": 1,
+                "scheduledOffsetMs": 4840,
+                "timeMs": 1797687083252.0989,
+                "epochMs": 1797687083252.0989,
+                "latenessMs": 0.0509640050586313
+              },
+              {
+                "index": 97,
+                "burstIndex": 2,
+                "direction": 1,
+                "scheduledOffsetMs": 4872,
+                "timeMs": 1797687083284.1218,
+                "epochMs": 1797687083284.1218,
+                "latenessMs": 0.07362600020132959
+              },
+              {
+                "index": 98,
+                "burstIndex": 2,
+                "direction": 1,
+                "scheduledOffsetMs": 4904,
+                "timeMs": 1797687083316.1106,
+                "epochMs": 1797687083316.1106,
+                "latenessMs": 0.06281701871193945
+              },
+              {
+                "index": 99,
+                "burstIndex": 2,
+                "direction": 1,
+                "scheduledOffsetMs": 4936,
+                "timeMs": 1797687083348.0947,
+                "epochMs": 1797687083348.0947,
+                "latenessMs": 0.04642001446336508
+              },
+              {
+                "index": 100,
+                "burstIndex": 2,
+                "direction": 1,
+                "scheduledOffsetMs": 4968,
+                "timeMs": 1797687083380.0845,
+                "epochMs": 1797687083380.0845,
+                "latenessMs": 0.03612200892530382
+              },
+              {
+                "index": 101,
+                "burstIndex": 2,
+                "direction": 1,
+                "scheduledOffsetMs": 5000,
+                "timeMs": 1797687083412.095,
+                "epochMs": 1797687083412.095,
+                "latenessMs": 0.04693499067798257
+              },
+              {
+                "index": 102,
+                "burstIndex": 2,
+                "direction": 1,
+                "scheduledOffsetMs": 5032,
+                "timeMs": 1797687083444.0823,
+                "epochMs": 1797687083444.0823,
+                "latenessMs": 0.034183997893705964
+              },
+              {
+                "index": 103,
+                "burstIndex": 2,
+                "direction": 1,
+                "scheduledOffsetMs": 5064,
+                "timeMs": 1797687083476.0725,
+                "epochMs": 1797687083476.0725,
+                "latenessMs": 0.02478701784275472
+              },
+              {
+                "index": 104,
+                "burstIndex": 2,
+                "direction": 1,
+                "scheduledOffsetMs": 5096,
+                "timeMs": 1797687083508.1025,
+                "epochMs": 1797687083508.1025,
+                "latenessMs": 0.05481999460607767
+              },
+              {
+                "index": 105,
+                "burstIndex": 2,
+                "direction": 1,
+                "scheduledOffsetMs": 5128,
+                "timeMs": 1797687083540.0557,
+                "epochMs": 1797687083540.0557,
+                "latenessMs": 0.008016996318474412
+              },
+              {
+                "index": 106,
+                "burstIndex": 2,
+                "direction": 1,
+                "scheduledOffsetMs": 5160,
+                "timeMs": 1797687083572.094,
+                "epochMs": 1797687083572.094,
+                "latenessMs": 0.04590099328197539
+              },
+              {
+                "index": 107,
+                "burstIndex": 2,
+                "direction": 1,
+                "scheduledOffsetMs": 5192,
+                "timeMs": 1797687083604.0967,
+                "epochMs": 1797687083604.0967,
+                "latenessMs": 0.048833006992936134
+              },
+              {
+                "index": 108,
+                "burstIndex": 2,
+                "direction": 1,
+                "scheduledOffsetMs": 5224,
+                "timeMs": 1797687083636.0771,
+                "epochMs": 1797687083636.0771,
+                "latenessMs": 0.029081000480800867
+              },
+              {
+                "index": 109,
+                "burstIndex": 2,
+                "direction": 1,
+                "scheduledOffsetMs": 5256,
+                "timeMs": 1797687083668.1235,
+                "epochMs": 1797687083668.1235,
+                "latenessMs": 0.07524701626971364
+              },
+              {
+                "index": 110,
+                "burstIndex": 2,
+                "direction": 1,
+                "scheduledOffsetMs": 5288,
+                "timeMs": 1797687083700.234,
+                "epochMs": 1797687083700.234,
+                "latenessMs": 0.18611099268309772
+              },
+              {
+                "index": 111,
+                "burstIndex": 2,
+                "direction": 1,
+                "scheduledOffsetMs": 5320,
+                "timeMs": 1797687083732.1016,
+                "epochMs": 1797687083732.1016,
+                "latenessMs": 0.05348001257516444
+              },
+              {
+                "index": 112,
+                "burstIndex": 2,
+                "direction": 1,
+                "scheduledOffsetMs": 5352,
+                "timeMs": 1797687083764.0688,
+                "epochMs": 1797687083764.0688,
+                "latenessMs": 0.020818012533709407
+              },
+              {
+                "index": 113,
+                "burstIndex": 2,
+                "direction": 1,
+                "scheduledOffsetMs": 5384,
+                "timeMs": 1797687083796.1467,
+                "epochMs": 1797687083796.1467,
+                "latenessMs": 0.09877201775088906
+              },
+              {
+                "index": 114,
+                "burstIndex": 3,
+                "direction": -1,
+                "scheduledOffsetMs": 6300,
+                "timeMs": 1797687084712.4802,
+                "epochMs": 1797687084712.4802,
+                "latenessMs": 0.43214201577939093
+              },
+              {
+                "index": 115,
+                "burstIndex": 3,
+                "direction": -1,
+                "scheduledOffsetMs": 6332,
+                "timeMs": 1797687084744.0745,
+                "epochMs": 1797687084744.0745,
+                "latenessMs": 0.026399992173537612
+              },
+              {
+                "index": 116,
+                "burstIndex": 3,
+                "direction": -1,
+                "scheduledOffsetMs": 6364,
+                "timeMs": 1797687084776.0815,
+                "epochMs": 1797687084776.0815,
+                "latenessMs": 0.03349900501780212
+              },
+              {
+                "index": 117,
+                "burstIndex": 3,
+                "direction": -1,
+                "scheduledOffsetMs": 6396,
+                "timeMs": 1797687084808.105,
+                "epochMs": 1797687084808.105,
+                "latenessMs": 0.056650992250069976
+              },
+              {
+                "index": 118,
+                "burstIndex": 3,
+                "direction": -1,
+                "scheduledOffsetMs": 6428,
+                "timeMs": 1797687084840.098,
+                "epochMs": 1797687084840.098,
+                "latenessMs": 0.04959800560027361
+              },
+              {
+                "index": 119,
+                "burstIndex": 3,
+                "direction": -1,
+                "scheduledOffsetMs": 6460,
+                "timeMs": 1797687084872.0571,
+                "epochMs": 1797687084872.0571,
+                "latenessMs": 0.009124013595283031
+              },
+              {
+                "index": 120,
+                "burstIndex": 3,
+                "direction": -1,
+                "scheduledOffsetMs": 6492,
+                "timeMs": 1797687084904.0881,
+                "epochMs": 1797687084904.0881,
+                "latenessMs": 0.04024800565093756
+              },
+              {
+                "index": 121,
+                "burstIndex": 3,
+                "direction": -1,
+                "scheduledOffsetMs": 6524,
+                "timeMs": 1797687084937.0854,
+                "epochMs": 1797687084937.0854,
+                "latenessMs": 1.0375420146156102
+              },
+              {
+                "index": 122,
+                "burstIndex": 3,
+                "direction": -1,
+                "scheduledOffsetMs": 6556,
+                "timeMs": 1797687084968.0854,
+                "epochMs": 1797687084968.0854,
+                "latenessMs": 0.03758900542743504
+              },
+              {
+                "index": 123,
+                "burstIndex": 3,
+                "direction": -1,
+                "scheduledOffsetMs": 6588,
+                "timeMs": 1797687085000.379,
+                "epochMs": 1797687085000.379,
+                "latenessMs": 0.33099700859747827
+              },
+              {
+                "index": 124,
+                "burstIndex": 3,
+                "direction": -1,
+                "scheduledOffsetMs": 6620,
+                "timeMs": 1797687085032.0872,
+                "epochMs": 1797687085032.0872,
+                "latenessMs": 0.039317000191658735
+              },
+              {
+                "index": 125,
+                "burstIndex": 3,
+                "direction": -1,
+                "scheduledOffsetMs": 6652,
+                "timeMs": 1797687085064.0652,
+                "epochMs": 1797687085064.0652,
+                "latenessMs": 0.017170999897643924
+              },
+              {
+                "index": 126,
+                "burstIndex": 3,
+                "direction": -1,
+                "scheduledOffsetMs": 6684,
+                "timeMs": 1797687085096.8628,
+                "epochMs": 1797687085096.8628,
+                "latenessMs": 0.8148349963594228
+              },
+              {
+                "index": 127,
+                "burstIndex": 3,
+                "direction": -1,
+                "scheduledOffsetMs": 6716,
+                "timeMs": 1797687085128.0935,
+                "epochMs": 1797687085128.0935,
+                "latenessMs": 0.04563901200890541
+              },
+              {
+                "index": 128,
+                "burstIndex": 3,
+                "direction": -1,
+                "scheduledOffsetMs": 6748,
+                "timeMs": 1797687085160.2573,
+                "epochMs": 1797687085160.2573,
+                "latenessMs": 0.20920199272222817
+              },
+              {
+                "index": 129,
+                "burstIndex": 3,
+                "direction": -1,
+                "scheduledOffsetMs": 6780,
+                "timeMs": 1797687085192.0576,
+                "epochMs": 1797687085192.0576,
+                "latenessMs": 0.009548994712531567
+              },
+              {
+                "index": 130,
+                "burstIndex": 3,
+                "direction": -1,
+                "scheduledOffsetMs": 6812,
+                "timeMs": 1797687085224.0862,
+                "epochMs": 1797687085224.0862,
+                "latenessMs": 0.03816001652739942
+              },
+              {
+                "index": 131,
+                "burstIndex": 3,
+                "direction": -1,
+                "scheduledOffsetMs": 6844,
+                "timeMs": 1797687085256.1003,
+                "epochMs": 1797687085256.1003,
+                "latenessMs": 0.05222799978218973
+              },
+              {
+                "index": 132,
+                "burstIndex": 3,
+                "direction": -1,
+                "scheduledOffsetMs": 6876,
+                "timeMs": 1797687085288.0842,
+                "epochMs": 1797687085288.0842,
+                "latenessMs": 0.03613201645202935
+              },
+              {
+                "index": 133,
+                "burstIndex": 3,
+                "direction": -1,
+                "scheduledOffsetMs": 6908,
+                "timeMs": 1797687085320.0894,
+                "epochMs": 1797687085320.0894,
+                "latenessMs": 0.04142699926160276
+              },
+              {
+                "index": 134,
+                "burstIndex": 3,
+                "direction": -1,
+                "scheduledOffsetMs": 6940,
+                "timeMs": 1797687085352.095,
+                "epochMs": 1797687085352.095,
+                "latenessMs": 0.04689299617893994
+              },
+              {
+                "index": 135,
+                "burstIndex": 3,
+                "direction": -1,
+                "scheduledOffsetMs": 6972,
+                "timeMs": 1797687085384.0664,
+                "epochMs": 1797687085384.0664,
+                "latenessMs": 0.01795701403170824
+              },
+              {
+                "index": 136,
+                "burstIndex": 3,
+                "direction": -1,
+                "scheduledOffsetMs": 7004,
+                "timeMs": 1797687085416.084,
+                "epochMs": 1797687085416.084,
+                "latenessMs": 0.035560006741434336
+              },
+              {
+                "index": 137,
+                "burstIndex": 3,
+                "direction": -1,
+                "scheduledOffsetMs": 7036,
+                "timeMs": 1797687085448.0894,
+                "epochMs": 1797687085448.0894,
+                "latenessMs": 0.04163700947538018
+              },
+              {
+                "index": 138,
+                "burstIndex": 3,
+                "direction": -1,
+                "scheduledOffsetMs": 7068,
+                "timeMs": 1797687085480.0884,
+                "epochMs": 1797687085480.0884,
+                "latenessMs": 0.040623009437695146
+              },
+              {
+                "index": 139,
+                "burstIndex": 3,
+                "direction": -1,
+                "scheduledOffsetMs": 7100,
+                "timeMs": 1797687085512.0955,
+                "epochMs": 1797687085512.0955,
+                "latenessMs": 0.047179992543533444
+              },
+              {
+                "index": 140,
+                "burstIndex": 3,
+                "direction": -1,
+                "scheduledOffsetMs": 7132,
+                "timeMs": 1797687085544.0767,
+                "epochMs": 1797687085544.0767,
+                "latenessMs": 0.028730004094541073
+              },
+              {
+                "index": 141,
+                "burstIndex": 3,
+                "direction": -1,
+                "scheduledOffsetMs": 7164,
+                "timeMs": 1797687085576.074,
+                "epochMs": 1797687085576.074,
+                "latenessMs": 0.025573001708835363
+              },
+              {
+                "index": 142,
+                "burstIndex": 3,
+                "direction": -1,
+                "scheduledOffsetMs": 7196,
+                "timeMs": 1797687085608.072,
+                "epochMs": 1797687085608.072,
+                "latenessMs": 0.023657015757635236
+              },
+              {
+                "index": 143,
+                "burstIndex": 3,
+                "direction": -1,
+                "scheduledOffsetMs": 7228,
+                "timeMs": 1797687085640.0967,
+                "epochMs": 1797687085640.0967,
+                "latenessMs": 0.0487219977658242
+              },
+              {
+                "index": 144,
+                "burstIndex": 3,
+                "direction": -1,
+                "scheduledOffsetMs": 7260,
+                "timeMs": 1797687085672.0837,
+                "epochMs": 1797687085672.0837,
+                "latenessMs": 0.036001011030748487
+              },
+              {
+                "index": 145,
+                "burstIndex": 3,
+                "direction": -1,
+                "scheduledOffsetMs": 7292,
+                "timeMs": 1797687085704.066,
+                "epochMs": 1797687085704.066,
+                "latenessMs": 0.017610016046091914
+              },
+              {
+                "index": 146,
+                "burstIndex": 3,
+                "direction": -1,
+                "scheduledOffsetMs": 7324,
+                "timeMs": 1797687085736.093,
+                "epochMs": 1797687085736.093,
+                "latenessMs": 0.044698994839563966
+              },
+              {
+                "index": 147,
+                "burstIndex": 3,
+                "direction": -1,
+                "scheduledOffsetMs": 7356,
+                "timeMs": 1797687085768.0571,
+                "epochMs": 1797687085768.0571,
+                "latenessMs": 0.008972012205049396
+              },
+              {
+                "index": 148,
+                "burstIndex": 3,
+                "direction": -1,
+                "scheduledOffsetMs": 7388,
+                "timeMs": 1797687085800.089,
+                "epochMs": 1797687085800.089,
+                "latenessMs": 0.04111801437102258
+              },
+              {
+                "index": 149,
+                "burstIndex": 3,
+                "direction": -1,
+                "scheduledOffsetMs": 7420,
+                "timeMs": 1797687085832.9424,
+                "epochMs": 1797687085832.9424,
+                "latenessMs": 0.8948470186442137
+              },
+              {
+                "index": 150,
+                "burstIndex": 3,
+                "direction": -1,
+                "scheduledOffsetMs": 7452,
+                "timeMs": 1797687085864.0715,
+                "epochMs": 1797687085864.0715,
+                "latenessMs": 0.0232760114595294
+              },
+              {
+                "index": 151,
+                "burstIndex": 3,
+                "direction": -1,
+                "scheduledOffsetMs": 7484,
+                "timeMs": 1797687085896.0793,
+                "epochMs": 1797687085896.0793,
+                "latenessMs": 0.03145599877461791
+              },
+              {
+                "index": 152,
+                "burstIndex": 4,
+                "direction": -1,
+                "scheduledOffsetMs": 8400,
+                "timeMs": 1797687086812.098,
+                "epochMs": 1797687086812.098,
+                "latenessMs": 0.04976300406269729
+              },
+              {
+                "index": 153,
+                "burstIndex": 4,
+                "direction": -1,
+                "scheduledOffsetMs": 8432,
+                "timeMs": 1797687086844.0906,
+                "epochMs": 1797687086844.0906,
+                "latenessMs": 0.04248900292441249
+              },
+              {
+                "index": 154,
+                "burstIndex": 4,
+                "direction": -1,
+                "scheduledOffsetMs": 8464,
+                "timeMs": 1797687086876.0854,
+                "epochMs": 1797687086876.0854,
+                "latenessMs": 0.03703800751827657
+              },
+              {
+                "index": 155,
+                "burstIndex": 4,
+                "direction": -1,
+                "scheduledOffsetMs": 8496,
+                "timeMs": 1797687086908.061,
+                "epochMs": 1797687086908.061,
+                "latenessMs": 0.012629009783267975
+              },
+              {
+                "index": 156,
+                "burstIndex": 4,
+                "direction": -1,
+                "scheduledOffsetMs": 8528,
+                "timeMs": 1797687086940.0688,
+                "epochMs": 1797687086940.0688,
+                "latenessMs": 0.02087899181060493
+              },
+              {
+                "index": 157,
+                "burstIndex": 4,
+                "direction": -1,
+                "scheduledOffsetMs": 8560,
+                "timeMs": 1797687086973.5952,
+                "epochMs": 1797687086973.5952,
+                "latenessMs": 1.5470870106946677
+              },
+              {
+                "index": 158,
+                "burstIndex": 4,
+                "direction": -1,
+                "scheduledOffsetMs": 8592,
+                "timeMs": 1797687087004.0942,
+                "epochMs": 1797687087004.0942,
+                "latenessMs": 0.04592101741582155
+              },
+              {
+                "index": 159,
+                "burstIndex": 4,
+                "direction": -1,
+                "scheduledOffsetMs": 8624,
+                "timeMs": 1797687087037.8262,
+                "epochMs": 1797687087037.8262,
+                "latenessMs": 1.778237998019904
+              },
+              {
+                "index": 160,
+                "burstIndex": 4,
+                "direction": -1,
+                "scheduledOffsetMs": 8656,
+                "timeMs": 1797687087068.0935,
+                "epochMs": 1797687087068.0935,
+                "latenessMs": 0.04531500139273703
+              },
+              {
+                "index": 161,
+                "burstIndex": 4,
+                "direction": -1,
+                "scheduledOffsetMs": 8688,
+                "timeMs": 1797687087100.1206,
+                "epochMs": 1797687087100.1206,
+                "latenessMs": 0.07269399985671043
+              },
+              {
+                "index": 162,
+                "burstIndex": 4,
+                "direction": -1,
+                "scheduledOffsetMs": 8720,
+                "timeMs": 1797687087132.0767,
+                "epochMs": 1797687087132.0767,
+                "latenessMs": 0.02841500216163695
+              },
+              {
+                "index": 163,
+                "burstIndex": 4,
+                "direction": -1,
+                "scheduledOffsetMs": 8752,
+                "timeMs": 1797687087164.073,
+                "epochMs": 1797687087164.073,
+                "latenessMs": 0.025157009484246373
+              },
+              {
+                "index": 164,
+                "burstIndex": 4,
+                "direction": -1,
+                "scheduledOffsetMs": 8784,
+                "timeMs": 1797687087196.1057,
+                "epochMs": 1797687087196.1057,
+                "latenessMs": 0.057503013173118234
+              },
+              {
+                "index": 165,
+                "burstIndex": 4,
+                "direction": -1,
+                "scheduledOffsetMs": 8816,
+                "timeMs": 1797687087228.0898,
+                "epochMs": 1797687087228.0898,
+                "latenessMs": 0.04176701512187719
+              },
+              {
+                "index": 166,
+                "burstIndex": 4,
+                "direction": -1,
+                "scheduledOffsetMs": 8848,
+                "timeMs": 1797687087260.137,
+                "epochMs": 1797687087260.137,
+                "latenessMs": 0.08867500396445394
+              },
+              {
+                "index": 167,
+                "burstIndex": 4,
+                "direction": -1,
+                "scheduledOffsetMs": 8880,
+                "timeMs": 1797687087292.075,
+                "epochMs": 1797687087292.075,
+                "latenessMs": 0.026869999710470438
+              },
+              {
+                "index": 168,
+                "burstIndex": 4,
+                "direction": -1,
+                "scheduledOffsetMs": 8912,
+                "timeMs": 1797687087324.1038,
+                "epochMs": 1797687087324.1038,
+                "latenessMs": 0.056100991321727633
+              },
+              {
+                "index": 169,
+                "burstIndex": 4,
+                "direction": -1,
+                "scheduledOffsetMs": 8944,
+                "timeMs": 1797687087356.0557,
+                "epochMs": 1797687087356.0557,
+                "latenessMs": 0.007835991214960814
+              },
+              {
+                "index": 170,
+                "burstIndex": 4,
+                "direction": -1,
+                "scheduledOffsetMs": 8976,
+                "timeMs": 1797687087388.0767,
+                "epochMs": 1797687087388.0767,
+                "latenessMs": 0.028684992343187332
+              },
+              {
+                "index": 171,
+                "burstIndex": 4,
+                "direction": -1,
+                "scheduledOffsetMs": 9008,
+                "timeMs": 1797687087420.1016,
+                "epochMs": 1797687087420.1016,
+                "latenessMs": 0.05358000798150897
+              },
+              {
+                "index": 172,
+                "burstIndex": 4,
+                "direction": -1,
+                "scheduledOffsetMs": 9040,
+                "timeMs": 1797687087452.0894,
+                "epochMs": 1797687087452.0894,
+                "latenessMs": 0.04125899518840015
+              },
+              {
+                "index": 173,
+                "burstIndex": 4,
+                "direction": -1,
+                "scheduledOffsetMs": 9072,
+                "timeMs": 1797687087484.0842,
+                "epochMs": 1797687087484.0842,
+                "latenessMs": 0.03600800130516291
+              },
+              {
+                "index": 174,
+                "burstIndex": 4,
+                "direction": -1,
+                "scheduledOffsetMs": 9104,
+                "timeMs": 1797687087516.0903,
+                "epochMs": 1797687087516.0903,
+                "latenessMs": 0.042465012753382325
+              },
+              {
+                "index": 175,
+                "burstIndex": 4,
+                "direction": -1,
+                "scheduledOffsetMs": 9136,
+                "timeMs": 1797687087548.1106,
+                "epochMs": 1797687087548.1106,
+                "latenessMs": 0.06255300692282617
+              },
+              {
+                "index": 176,
+                "burstIndex": 4,
+                "direction": -1,
+                "scheduledOffsetMs": 9168,
+                "timeMs": 1797687087580.0686,
+                "epochMs": 1797687087580.0686,
+                "latenessMs": 0.021118006436154246
+              },
+              {
+                "index": 177,
+                "burstIndex": 4,
+                "direction": -1,
+                "scheduledOffsetMs": 9200,
+                "timeMs": 1797687087612.0579,
+                "epochMs": 1797687087612.0579,
+                "latenessMs": 0.009849009802564979
+              },
+              {
+                "index": 178,
+                "burstIndex": 4,
+                "direction": -1,
+                "scheduledOffsetMs": 9232,
+                "timeMs": 1797687087644.0955,
+                "epochMs": 1797687087644.0955,
+                "latenessMs": 0.04732200247235596
+              },
+              {
+                "index": 179,
+                "burstIndex": 4,
+                "direction": -1,
+                "scheduledOffsetMs": 9264,
+                "timeMs": 1797687087677.2825,
+                "epochMs": 1797687087677.2825,
+                "latenessMs": 1.2349620184395462
+              },
+              {
+                "index": 180,
+                "burstIndex": 4,
+                "direction": -1,
+                "scheduledOffsetMs": 9296,
+                "timeMs": 1797687087708.0852,
+                "epochMs": 1797687087708.0852,
+                "latenessMs": 0.03722199681214988
+              },
+              {
+                "index": 181,
+                "burstIndex": 4,
+                "direction": -1,
+                "scheduledOffsetMs": 9328,
+                "timeMs": 1797687087740.0706,
+                "epochMs": 1797687087740.0706,
+                "latenessMs": 0.022436995524913073
+              },
+              {
+                "index": 182,
+                "burstIndex": 4,
+                "direction": -1,
+                "scheduledOffsetMs": 9360,
+                "timeMs": 1797687087772.0828,
+                "epochMs": 1797687087772.0828,
+                "latenessMs": 0.03468299168162048
+              },
+              {
+                "index": 183,
+                "burstIndex": 4,
+                "direction": -1,
+                "scheduledOffsetMs": 9392,
+                "timeMs": 1797687087804.0994,
+                "epochMs": 1797687087804.0994,
+                "latenessMs": 0.05122500425204635
+              },
+              {
+                "index": 184,
+                "burstIndex": 4,
+                "direction": -1,
+                "scheduledOffsetMs": 9424,
+                "timeMs": 1797687087836.0906,
+                "epochMs": 1797687087836.0906,
+                "latenessMs": 0.04263999196700752
+              },
+              {
+                "index": 185,
+                "burstIndex": 4,
+                "direction": -1,
+                "scheduledOffsetMs": 9456,
+                "timeMs": 1797687087868.088,
+                "epochMs": 1797687087868.088,
+                "latenessMs": 0.039973010774701834
+              },
+              {
+                "index": 186,
+                "burstIndex": 4,
+                "direction": -1,
+                "scheduledOffsetMs": 9488,
+                "timeMs": 1797687087900.1067,
+                "epochMs": 1797687087900.1067,
+                "latenessMs": 0.05862900917418301
+              },
+              {
+                "index": 187,
+                "burstIndex": 4,
+                "direction": -1,
+                "scheduledOffsetMs": 9520,
+                "timeMs": 1797687087932.0732,
+                "epochMs": 1797687087932.0732,
+                "latenessMs": 0.02531601465307176
+              },
+              {
+                "index": 188,
+                "burstIndex": 4,
+                "direction": -1,
+                "scheduledOffsetMs": 9552,
+                "timeMs": 1797687087964.084,
+                "epochMs": 1797687087964.084,
+                "latenessMs": 0.035889995750039816
+              },
+              {
+                "index": 189,
+                "burstIndex": 4,
+                "direction": -1,
+                "scheduledOffsetMs": 9584,
+                "timeMs": 1797687087996.07,
+                "epochMs": 1797687087996.07,
+                "latenessMs": 0.02180601842701435
+              },
+              {
+                "index": 190,
+                "burstIndex": 5,
+                "direction": 1,
+                "scheduledOffsetMs": 10500,
+                "timeMs": 1797687088912.1653,
+                "epochMs": 1797687088912.1653,
+                "latenessMs": 0.11689800885505974
+              },
+              {
+                "index": 191,
+                "burstIndex": 5,
+                "direction": 1,
+                "scheduledOffsetMs": 10532,
+                "timeMs": 1797687088944.1042,
+                "epochMs": 1797687088944.1042,
+                "latenessMs": 0.05598401837050915
+              },
+              {
+                "index": 192,
+                "burstIndex": 5,
+                "direction": 1,
+                "scheduledOffsetMs": 10564,
+                "timeMs": 1797687088976.0823,
+                "epochMs": 1797687088976.0823,
+                "latenessMs": 0.034489012556150556
+              },
+              {
+                "index": 193,
+                "burstIndex": 5,
+                "direction": 1,
+                "scheduledOffsetMs": 10596,
+                "timeMs": 1797687089008.085,
+                "epochMs": 1797687089008.085,
+                "latenessMs": 0.03688999777659774
+              },
+              {
+                "index": 194,
+                "burstIndex": 5,
+                "direction": 1,
+                "scheduledOffsetMs": 10628,
+                "timeMs": 1797687089040.0752,
+                "epochMs": 1797687089040.0752,
+                "latenessMs": 0.0271330033428967
+              },
+              {
+                "index": 195,
+                "burstIndex": 5,
+                "direction": 1,
+                "scheduledOffsetMs": 10660,
+                "timeMs": 1797687089072.0828,
+                "epochMs": 1797687089072.0828,
+                "latenessMs": 0.03459101193584502
+              },
+              {
+                "index": 196,
+                "burstIndex": 5,
+                "direction": 1,
+                "scheduledOffsetMs": 10692,
+                "timeMs": 1797687089104.0857,
+                "epochMs": 1797687089104.0857,
+                "latenessMs": 0.03770399326458573
+              },
+              {
+                "index": 197,
+                "burstIndex": 5,
+                "direction": 1,
+                "scheduledOffsetMs": 10724,
+                "timeMs": 1797687089136.0898,
+                "epochMs": 1797687089136.0898,
+                "latenessMs": 0.04185699997469783
+              },
+              {
+                "index": 198,
+                "burstIndex": 5,
+                "direction": 1,
+                "scheduledOffsetMs": 10756,
+                "timeMs": 1797687089168.0974,
+                "epochMs": 1797687089168.0974,
+                "latenessMs": 0.04954600566998124
+              },
+              {
+                "index": 199,
+                "burstIndex": 5,
+                "direction": 1,
+                "scheduledOffsetMs": 10788,
+                "timeMs": 1797687089201.3123,
+                "epochMs": 1797687089201.3123,
+                "latenessMs": 1.2644370149355382
+              },
+              {
+                "index": 200,
+                "burstIndex": 5,
+                "direction": 1,
+                "scheduledOffsetMs": 10820,
+                "timeMs": 1797687089232.081,
+                "epochMs": 1797687089232.081,
+                "latenessMs": 0.032445015385746956
+              },
+              {
+                "index": 201,
+                "burstIndex": 5,
+                "direction": 1,
+                "scheduledOffsetMs": 10852,
+                "timeMs": 1797687089264.9688,
+                "epochMs": 1797687089264.9688,
+                "latenessMs": 0.9207959945779294
+              },
+              {
+                "index": 202,
+                "burstIndex": 5,
+                "direction": 1,
+                "scheduledOffsetMs": 10884,
+                "timeMs": 1797687089296.0764,
+                "epochMs": 1797687089296.0764,
+                "latenessMs": 0.028564003529027104
+              },
+              {
+                "index": 203,
+                "burstIndex": 5,
+                "direction": 1,
+                "scheduledOffsetMs": 10916,
+                "timeMs": 1797687089328.0881,
+                "epochMs": 1797687089328.0881,
+                "latenessMs": 0.040350013645365834
+              },
+              {
+                "index": 204,
+                "burstIndex": 5,
+                "direction": 1,
+                "scheduledOffsetMs": 10948,
+                "timeMs": 1797687089360.0984,
+                "epochMs": 1797687089360.0984,
+                "latenessMs": 0.04999101324938238
+              },
+              {
+                "index": 205,
+                "burstIndex": 5,
+                "direction": 1,
+                "scheduledOffsetMs": 10980,
+                "timeMs": 1797687089392.0708,
+                "epochMs": 1797687089392.0708,
+                "latenessMs": 0.022336996626108885
+              },
+              {
+                "index": 206,
+                "burstIndex": 5,
+                "direction": 1,
+                "scheduledOffsetMs": 11012,
+                "timeMs": 1797687089424.0962,
+                "epochMs": 1797687089424.0962,
+                "latenessMs": 0.04776301165111363
+              },
+              {
+                "index": 207,
+                "burstIndex": 5,
+                "direction": 1,
+                "scheduledOffsetMs": 11044,
+                "timeMs": 1797687089456.1028,
+                "epochMs": 1797687089456.1028,
+                "latenessMs": 0.054921017959713936
+              },
+              {
+                "index": 208,
+                "burstIndex": 5,
+                "direction": 1,
+                "scheduledOffsetMs": 11076,
+                "timeMs": 1797687089488.0764,
+                "epochMs": 1797687089488.0764,
+                "latenessMs": 0.02814800338819623
+              },
+              {
+                "index": 209,
+                "burstIndex": 5,
+                "direction": 1,
+                "scheduledOffsetMs": 11108,
+                "timeMs": 1797687089520.0552,
+                "epochMs": 1797687089520.0552,
+                "latenessMs": 0.006964001106098294
+              },
+              {
+                "index": 210,
+                "burstIndex": 5,
+                "direction": 1,
+                "scheduledOffsetMs": 11140,
+                "timeMs": 1797687089552.1028,
+                "epochMs": 1797687089552.1028,
+                "latenessMs": 0.05454300786368549
+              },
+              {
+                "index": 211,
+                "burstIndex": 5,
+                "direction": 1,
+                "scheduledOffsetMs": 11172,
+                "timeMs": 1797687089584.0608,
+                "epochMs": 1797687089584.0608,
+                "latenessMs": 0.012758004711940885
+              },
+              {
+                "index": 212,
+                "burstIndex": 5,
+                "direction": 1,
+                "scheduledOffsetMs": 11204,
+                "timeMs": 1797687089616.0942,
+                "epochMs": 1797687089616.0942,
+                "latenessMs": 0.046055005164816976
+              },
+              {
+                "index": 213,
+                "burstIndex": 5,
+                "direction": 1,
+                "scheduledOffsetMs": 11236,
+                "timeMs": 1797687089648.096,
+                "epochMs": 1797687089648.096,
+                "latenessMs": 0.047554994001984596
+              },
+              {
+                "index": 214,
+                "burstIndex": 5,
+                "direction": 1,
+                "scheduledOffsetMs": 11268,
+                "timeMs": 1797687089680.0579,
+                "epochMs": 1797687089680.0579,
+                "latenessMs": 0.009605002589523792
+              },
+              {
+                "index": 215,
+                "burstIndex": 5,
+                "direction": 1,
+                "scheduledOffsetMs": 11300,
+                "timeMs": 1797687089712.0918,
+                "epochMs": 1797687089712.0918,
+                "latenessMs": 0.04337301943451166
+              },
+              {
+                "index": 216,
+                "burstIndex": 5,
+                "direction": 1,
+                "scheduledOffsetMs": 11332,
+                "timeMs": 1797687089744.0544,
+                "epochMs": 1797687089744.0544,
+                "latenessMs": 0.006265001837164164
+              },
+              {
+                "index": 217,
+                "burstIndex": 5,
+                "direction": 1,
+                "scheduledOffsetMs": 11364,
+                "timeMs": 1797687089776.0593,
+                "epochMs": 1797687089776.0593,
+                "latenessMs": 0.011380006559193134
+              },
+              {
+                "index": 218,
+                "burstIndex": 5,
+                "direction": 1,
+                "scheduledOffsetMs": 11396,
+                "timeMs": 1797687089808.0593,
+                "epochMs": 1797687089808.0593,
+                "latenessMs": 0.011157019529491663
+              },
+              {
+                "index": 219,
+                "burstIndex": 5,
+                "direction": 1,
+                "scheduledOffsetMs": 11428,
+                "timeMs": 1797687089840.0823,
+                "epochMs": 1797687089840.0823,
+                "latenessMs": 0.03378900862298906
+              },
+              {
+                "index": 220,
+                "burstIndex": 5,
+                "direction": 1,
+                "scheduledOffsetMs": 11460,
+                "timeMs": 1797687089872.0583,
+                "epochMs": 1797687089872.0583,
+                "latenessMs": 0.010101000079885125
+              },
+              {
+                "index": 221,
+                "burstIndex": 5,
+                "direction": 1,
+                "scheduledOffsetMs": 11492,
+                "timeMs": 1797687089904.0793,
+                "epochMs": 1797687089904.0793,
+                "latenessMs": 0.03118000878021121
+              },
+              {
+                "index": 222,
+                "burstIndex": 5,
+                "direction": 1,
+                "scheduledOffsetMs": 11524,
+                "timeMs": 1797687089936.072,
+                "epochMs": 1797687089936.072,
+                "latenessMs": 0.024056008784100413
+              },
+              {
+                "index": 223,
+                "burstIndex": 5,
+                "direction": 1,
+                "scheduledOffsetMs": 11556,
+                "timeMs": 1797687089968.078,
+                "epochMs": 1797687089968.078,
+                "latenessMs": 0.029972998658195138
+              },
+              {
+                "index": 224,
+                "burstIndex": 5,
+                "direction": 1,
+                "scheduledOffsetMs": 11588,
+                "timeMs": 1797687090000.078,
+                "epochMs": 1797687090000.078,
+                "latenessMs": 0.030159997288137674
+              },
+              {
+                "index": 225,
+                "burstIndex": 5,
+                "direction": 1,
+                "scheduledOffsetMs": 11620,
+                "timeMs": 1797687090032.0872,
+                "epochMs": 1797687090032.0872,
+                "latenessMs": 0.03896100213751197
+              },
+              {
+                "index": 226,
+                "burstIndex": 5,
+                "direction": 1,
+                "scheduledOffsetMs": 11652,
+                "timeMs": 1797687090064.082,
+                "epochMs": 1797687090064.082,
+                "latenessMs": 0.03402101178653538
+              },
+              {
+                "index": 227,
+                "burstIndex": 5,
+                "direction": 1,
+                "scheduledOffsetMs": 11684,
+                "timeMs": 1797687090096.0833,
+                "epochMs": 1797687090096.0833,
+                "latenessMs": 0.03515999671071768
+              },
+              {
+                "index": 228,
+                "burstIndex": 6,
+                "direction": -1,
+                "scheduledOffsetMs": 12600,
+                "timeMs": 1797687091012.0945,
+                "epochMs": 1797687091012.0945,
+                "latenessMs": 0.04656700766645372
+              },
+              {
+                "index": 229,
+                "burstIndex": 6,
+                "direction": -1,
+                "scheduledOffsetMs": 12632,
+                "timeMs": 1797687091044.065,
+                "epochMs": 1797687091044.065,
+                "latenessMs": 0.017099997028708458
+              },
+              {
+                "index": 230,
+                "burstIndex": 6,
+                "direction": -1,
+                "scheduledOffsetMs": 12664,
+                "timeMs": 1797687091076.0967,
+                "epochMs": 1797687091076.0967,
+                "latenessMs": 0.04874500585719943
+              },
+              {
+                "index": 231,
+                "burstIndex": 6,
+                "direction": -1,
+                "scheduledOffsetMs": 12696,
+                "timeMs": 1797687091108.0703,
+                "epochMs": 1797687091108.0703,
+                "latenessMs": 0.022393007297068834
+              },
+              {
+                "index": 232,
+                "burstIndex": 6,
+                "direction": -1,
+                "scheduledOffsetMs": 12728,
+                "timeMs": 1797687091140.0808,
+                "epochMs": 1797687091140.0808,
+                "latenessMs": 0.03236500476486981
+              },
+              {
+                "index": 233,
+                "burstIndex": 6,
+                "direction": -1,
+                "scheduledOffsetMs": 12760,
+                "timeMs": 1797687091172.074,
+                "epochMs": 1797687091172.074,
+                "latenessMs": 0.025572002632543445
+              },
+              {
+                "index": 234,
+                "burstIndex": 6,
+                "direction": -1,
+                "scheduledOffsetMs": 12792,
+                "timeMs": 1797687091204.0667,
+                "epochMs": 1797687091204.0667,
+                "latenessMs": 0.01850900426506996
+              },
+              {
+                "index": 235,
+                "burstIndex": 6,
+                "direction": -1,
+                "scheduledOffsetMs": 12824,
+                "timeMs": 1797687091236.0703,
+                "epochMs": 1797687091236.0703,
+                "latenessMs": 0.022412009071558714
+              },
+              {
+                "index": 236,
+                "burstIndex": 6,
+                "direction": -1,
+                "scheduledOffsetMs": 12856,
+                "timeMs": 1797687091268.0996,
+                "epochMs": 1797687091268.0996,
+                "latenessMs": 0.051743990974500775
+              },
+              {
+                "index": 237,
+                "burstIndex": 6,
+                "direction": -1,
+                "scheduledOffsetMs": 12888,
+                "timeMs": 1797687091300.075,
+                "epochMs": 1797687091300.075,
+                "latenessMs": 0.02692401804961264
+              },
+              {
+                "index": 238,
+                "burstIndex": 6,
+                "direction": -1,
+                "scheduledOffsetMs": 12920,
+                "timeMs": 1797687091332.0613,
+                "epochMs": 1797687091332.0613,
+                "latenessMs": 0.013602008111774921
+              },
+              {
+                "index": 239,
+                "burstIndex": 6,
+                "direction": -1,
+                "scheduledOffsetMs": 12952,
+                "timeMs": 1797687091364.054,
+                "epochMs": 1797687091364.054,
+                "latenessMs": 0.006147999782115221
+              },
+              {
+                "index": 240,
+                "burstIndex": 6,
+                "direction": -1,
+                "scheduledOffsetMs": 12984,
+                "timeMs": 1797687091396.104,
+                "epochMs": 1797687091396.104,
+                "latenessMs": 0.056109999073669314
+              },
+              {
+                "index": 241,
+                "burstIndex": 6,
+                "direction": -1,
+                "scheduledOffsetMs": 13016,
+                "timeMs": 1797687091428.1035,
+                "epochMs": 1797687091428.1035,
+                "latenessMs": 0.05533601832576096
+              },
+              {
+                "index": 242,
+                "burstIndex": 6,
+                "direction": -1,
+                "scheduledOffsetMs": 13048,
+                "timeMs": 1797687091460.1038,
+                "epochMs": 1797687091460.1038,
+                "latenessMs": 0.05562400724738836
+              },
+              {
+                "index": 243,
+                "burstIndex": 6,
+                "direction": -1,
+                "scheduledOffsetMs": 13080,
+                "timeMs": 1797687091492.0916,
+                "epochMs": 1797687091492.0916,
+                "latenessMs": 0.0435040146112442
+              },
+              {
+                "index": 244,
+                "burstIndex": 6,
+                "direction": -1,
+                "scheduledOffsetMs": 13112,
+                "timeMs": 1797687091525.0654,
+                "epochMs": 1797687091525.0654,
+                "latenessMs": 1.0175529979169369
+              },
+              {
+                "index": 245,
+                "burstIndex": 6,
+                "direction": -1,
+                "scheduledOffsetMs": 13144,
+                "timeMs": 1797687091556.0713,
+                "epochMs": 1797687091556.0713,
+                "latenessMs": 0.02329799486324191
+              },
+              {
+                "index": 246,
+                "burstIndex": 6,
+                "direction": -1,
+                "scheduledOffsetMs": 13176,
+                "timeMs": 1797687091589.5012,
+                "epochMs": 1797687091589.5012,
+                "latenessMs": 1.453051001066342
+              },
+              {
+                "index": 247,
+                "burstIndex": 6,
+                "direction": -1,
+                "scheduledOffsetMs": 13208,
+                "timeMs": 1797687091620.1038,
+                "epochMs": 1797687091620.1038,
+                "latenessMs": 0.055922004859894514
+              },
+              {
+                "index": 248,
+                "burstIndex": 6,
+                "direction": -1,
+                "scheduledOffsetMs": 13240,
+                "timeMs": 1797687091652.0608,
+                "epochMs": 1797687091652.0608,
+                "latenessMs": 0.012805006699636579
+              },
+              {
+                "index": 249,
+                "burstIndex": 6,
+                "direction": -1,
+                "scheduledOffsetMs": 13272,
+                "timeMs": 1797687091684.0872,
+                "epochMs": 1797687091684.0872,
+                "latenessMs": 0.03942200867459178
+              },
+              {
+                "index": 250,
+                "burstIndex": 6,
+                "direction": -1,
+                "scheduledOffsetMs": 13304,
+                "timeMs": 1797687091716.0767,
+                "epochMs": 1797687091716.0767,
+                "latenessMs": 0.02838301961310208
+              },
+              {
+                "index": 251,
+                "burstIndex": 6,
+                "direction": -1,
+                "scheduledOffsetMs": 13336,
+                "timeMs": 1797687091748.1016,
+                "epochMs": 1797687091748.1016,
+                "latenessMs": 0.053348000859841704
+              },
+              {
+                "index": 252,
+                "burstIndex": 6,
+                "direction": -1,
+                "scheduledOffsetMs": 13368,
+                "timeMs": 1797687091780.0618,
+                "epochMs": 1797687091780.0618,
+                "latenessMs": 0.013455008622258902
+              },
+              {
+                "index": 253,
+                "burstIndex": 6,
+                "direction": -1,
+                "scheduledOffsetMs": 13400,
+                "timeMs": 1797687091812.0974,
+                "epochMs": 1797687091812.0974,
+                "latenessMs": 0.04898601910099387
+              },
+              {
+                "index": 254,
+                "burstIndex": 6,
+                "direction": -1,
+                "scheduledOffsetMs": 13432,
+                "timeMs": 1797687091844.074,
+                "epochMs": 1797687091844.074,
+                "latenessMs": 0.025959016755223274
+              },
+              {
+                "index": 255,
+                "burstIndex": 6,
+                "direction": -1,
+                "scheduledOffsetMs": 13464,
+                "timeMs": 1797687091876.765,
+                "epochMs": 1797687091876.765,
+                "latenessMs": 0.716632995987311
+              },
+              {
+                "index": 256,
+                "burstIndex": 6,
+                "direction": -1,
+                "scheduledOffsetMs": 13496,
+                "timeMs": 1797687091908.0923,
+                "epochMs": 1797687091908.0923,
+                "latenessMs": 0.04419100796803832
+              },
+              {
+                "index": 257,
+                "burstIndex": 6,
+                "direction": -1,
+                "scheduledOffsetMs": 13528,
+                "timeMs": 1797687091941.5886,
+                "epochMs": 1797687091941.5886,
+                "latenessMs": 1.5410749968141317
+              },
+              {
+                "index": 258,
+                "burstIndex": 6,
+                "direction": -1,
+                "scheduledOffsetMs": 13560,
+                "timeMs": 1797687091972.2952,
+                "epochMs": 1797687091972.2952,
+                "latenessMs": 0.24749099742621183
+              },
+              {
+                "index": 259,
+                "burstIndex": 6,
+                "direction": -1,
+                "scheduledOffsetMs": 13592,
+                "timeMs": 1797687092004.0906,
+                "epochMs": 1797687092004.0906,
+                "latenessMs": 0.04234101343899965
+              },
+              {
+                "index": 260,
+                "burstIndex": 6,
+                "direction": -1,
+                "scheduledOffsetMs": 13624,
+                "timeMs": 1797687092036.0986,
+                "epochMs": 1797687092036.0986,
+                "latenessMs": 0.050951009849086404
+              },
+              {
+                "index": 261,
+                "burstIndex": 6,
+                "direction": -1,
+                "scheduledOffsetMs": 13656,
+                "timeMs": 1797687092068.0588,
+                "epochMs": 1797687092068.0588,
+                "latenessMs": 0.010258011519908905
+              },
+              {
+                "index": 262,
+                "burstIndex": 6,
+                "direction": -1,
+                "scheduledOffsetMs": 13688,
+                "timeMs": 1797687092100.0815,
+                "epochMs": 1797687092100.0815,
+                "latenessMs": 0.03296901751309633
+              },
+              {
+                "index": 263,
+                "burstIndex": 6,
+                "direction": -1,
+                "scheduledOffsetMs": 13720,
+                "timeMs": 1797687092132.0642,
+                "epochMs": 1797687092132.0642,
+                "latenessMs": 0.01583100063726306
+              },
+              {
+                "index": 264,
+                "burstIndex": 6,
+                "direction": -1,
+                "scheduledOffsetMs": 13752,
+                "timeMs": 1797687092164.4668,
+                "epochMs": 1797687092164.4668,
+                "latenessMs": 0.4187230155803263
+              },
+              {
+                "index": 265,
+                "burstIndex": 6,
+                "direction": -1,
+                "scheduledOffsetMs": 13784,
+                "timeMs": 1797687092196.0757,
+                "epochMs": 1797687092196.0757,
+                "latenessMs": 0.027763991616666317
+              },
+              {
+                "index": 266,
+                "burstIndex": 7,
+                "direction": -1,
+                "scheduledOffsetMs": 14700,
+                "timeMs": 1797687093112.0752,
+                "epochMs": 1797687093112.0752,
+                "latenessMs": 0.026801001513376832
+              },
+              {
+                "index": 267,
+                "burstIndex": 7,
+                "direction": -1,
+                "scheduledOffsetMs": 14732,
+                "timeMs": 1797687093144.066,
+                "epochMs": 1797687093144.066,
+                "latenessMs": 0.017805014038458467
+              },
+              {
+                "index": 268,
+                "burstIndex": 7,
+                "direction": -1,
+                "scheduledOffsetMs": 14764,
+                "timeMs": 1797687093176.1162,
+                "epochMs": 1797687093176.1162,
+                "latenessMs": 0.06819801195524633
+              },
+              {
+                "index": 269,
+                "burstIndex": 7,
+                "direction": -1,
+                "scheduledOffsetMs": 14796,
+                "timeMs": 1797687093208.0735,
+                "epochMs": 1797687093208.0735,
+                "latenessMs": 0.02518101455643773
+              },
+              {
+                "index": 270,
+                "burstIndex": 7,
+                "direction": -1,
+                "scheduledOffsetMs": 14828,
+                "timeMs": 1797687093240.0566,
+                "epochMs": 1797687093240.0566,
+                "latenessMs": 0.008693992160260677
+              },
+              {
+                "index": 271,
+                "burstIndex": 7,
+                "direction": -1,
+                "scheduledOffsetMs": 14860,
+                "timeMs": 1797687093272.0576,
+                "epochMs": 1797687093272.0576,
+                "latenessMs": 0.009171999990940094
+              },
+              {
+                "index": 272,
+                "burstIndex": 7,
+                "direction": -1,
+                "scheduledOffsetMs": 14892,
+                "timeMs": 1797687093304.0632,
+                "epochMs": 1797687093304.0632,
+                "latenessMs": 0.015318997437134385
+              },
+              {
+                "index": 273,
+                "burstIndex": 7,
+                "direction": -1,
+                "scheduledOffsetMs": 14924,
+                "timeMs": 1797687093336.0676,
+                "epochMs": 1797687093336.0676,
+                "latenessMs": 0.019311991287395358
+              },
+              {
+                "index": 274,
+                "burstIndex": 7,
+                "direction": -1,
+                "scheduledOffsetMs": 14956,
+                "timeMs": 1797687093368.059,
+                "epochMs": 1797687093368.059,
+                "latenessMs": 0.010857014916837215
+              },
+              {
+                "index": 275,
+                "burstIndex": 7,
+                "direction": -1,
+                "scheduledOffsetMs": 14988,
+                "timeMs": 1797687093400.4487,
+                "epochMs": 1797687093400.4487,
+                "latenessMs": 0.4007390064653009
+              }
+            ],
+            "interactiveKeyEvents": [
+              {
+                "action": "key",
+                "key": "Enter",
+                "timeMs": 1797687080614.127,
+                "epochMs": 1797687080614.127,
+                "scheduledOffsetMs": 2200,
+                "latenessMs": 2.0783979969564825
+              },
+              {
+                "action": "key",
+                "key": "ArrowRight",
+                "timeMs": 1797687083412.337,
+                "epochMs": 1797687083412.337,
+                "scheduledOffsetMs": 5000,
+                "latenessMs": 0.2880970132537186
+              },
+              {
+                "action": "key",
+                "key": "ArrowRight",
+                "timeMs": 1797687086912.0586,
+                "epochMs": 1797687086912.0586,
+                "scheduledOffsetMs": 8500,
+                "latenessMs": 0.010668009053915739
+              },
+              {
+                "action": "key",
+                "key": "Escape",
+                "timeMs": 1797687091412.0835,
+                "epochMs": 1797687091412.0835,
+                "scheduledOffsetMs": 13000,
+                "latenessMs": 0.0353780051227659
+              }
+            ],
+            "resizeEvents": [
+              {
+                "scheduledOffsetMs": 3500,
+                "timeMs": 1797687081912.0847,
+                "epochMs": 1797687081912.0847,
+                "width": 1200,
+                "height": 900,
+                "actualWidth": 1200,
+                "actualHeight": 900,
+                "settled": true
+              },
+              {
+                "scheduledOffsetMs": 7000,
+                "timeMs": 1797687085412.058,
+                "epochMs": 1797687085412.058,
+                "width": 1440,
+                "height": 1000,
+                "actualWidth": 1440,
+                "actualHeight": 1000,
+                "settled": true
+              },
+              {
+                "scheduledOffsetMs": 10500,
+                "timeMs": 1797687088912.0657,
+                "epochMs": 1797687088912.0657,
+                "width": 1100,
+                "height": 850,
+                "actualWidth": 1100,
+                "actualHeight": 850,
+                "settled": true
+              },
+              {
+                "scheduledOffsetMs": 13500,
+                "timeMs": 1797687091912.0793,
+                "epochMs": 1797687091912.0793,
+                "width": 1440,
+                "height": 1000,
+                "actualWidth": 1440,
+                "actualHeight": 1000,
+                "settled": true
+              }
+            ],
+            "reversals": 4,
+            "maxLatenessMs": 10.656535015208647,
+            "p95LatenessMs": 3.5700890126172453,
+            "meanLatenessMs": 0.5251110672252253
+          }
+        },
+        "interactiveKeyEvents": [
+          {
+            "action": "key",
+            "key": "Enter",
+            "timeMs": 1797687080614.127,
+            "epochMs": 1797687080614.127,
+            "scheduledOffsetMs": 2200,
+            "latenessMs": 2.0783979969564825
+          },
+          {
+            "action": "key",
+            "key": "ArrowRight",
+            "timeMs": 1797687083412.337,
+            "epochMs": 1797687083412.337,
+            "scheduledOffsetMs": 5000,
+            "latenessMs": 0.2880970132537186
+          },
+          {
+            "action": "key",
+            "key": "ArrowRight",
+            "timeMs": 1797687086912.0586,
+            "epochMs": 1797687086912.0586,
+            "scheduledOffsetMs": 8500,
+            "latenessMs": 0.010668009053915739
+          },
+          {
+            "action": "key",
+            "key": "Escape",
+            "timeMs": 1797687091412.0835,
+            "epochMs": 1797687091412.0835,
+            "scheduledOffsetMs": 13000,
+            "latenessMs": 0.0353780051227659
+          }
+        ],
+        "resizeEvents": [
+          {
+            "scheduledOffsetMs": 3500,
+            "timeMs": 1797687081912.0847,
+            "epochMs": 1797687081912.0847,
+            "width": 1200,
+            "height": 900,
+            "actualWidth": 1200,
+            "actualHeight": 900,
+            "settled": true
+          },
+          {
+            "scheduledOffsetMs": 7000,
+            "timeMs": 1797687085412.058,
+            "epochMs": 1797687085412.058,
+            "width": 1440,
+            "height": 1000,
+            "actualWidth": 1440,
+            "actualHeight": 1000,
+            "settled": true
+          },
+          {
+            "scheduledOffsetMs": 10500,
+            "timeMs": 1797687088912.0657,
+            "epochMs": 1797687088912.0657,
+            "width": 1100,
+            "height": 850,
+            "actualWidth": 1100,
+            "actualHeight": 850,
+            "settled": true
+          },
+          {
+            "scheduledOffsetMs": 13500,
+            "timeMs": 1797687091912.0793,
+            "epochMs": 1797687091912.0793,
+            "width": 1440,
+            "height": 1000,
+            "actualWidth": 1440,
+            "actualHeight": 1000,
+            "settled": true
+          }
+        ],
+        "scrollSettle": {
+          "stable": true,
+          "timedOut": false,
+          "elapsedMs": 113.7,
+          "stableMs": 100,
+          "samples": 8,
+          "startTop": 2349,
+          "endTop": 2349,
+          "maximum": 176538
+        },
+        "paginationWarmup": {
+          "complete": true,
+          "timedOut": false,
+          "countComplete": true,
+          "expectedCount": 5000,
+          "maxResultPosition": 5000,
+          "resultSetSize": 5000,
+          "elapsedMs": 5592.3,
+          "stableMs": 1000,
+          "jumps": 50,
+          "extentChanges": 18,
+          "start": {
+            "cards": 100,
+            "positionedCards": 100,
+            "maxResultPosition": 100,
+            "resultSetSize": 5000,
+            "incompleteImages": 0,
+            "zeroWidthImages": 0,
+            "top": 0,
+            "maximum": 6316,
+            "clientWidth": 758,
+            "clientHeight": 902,
+            "windowWidth": 1440,
+            "windowHeight": 1000,
+            "scrollHeight": 7218
+          },
+          "end": {
+            "cards": 98,
+            "positionedCards": 98,
+            "maxResultPosition": 5000,
+            "resultSetSize": 5000,
+            "incompleteImages": 16,
+            "zeroWidthImages": 15,
+            "top": 176538,
+            "maximum": 176538,
+            "clientWidth": 758,
+            "clientHeight": 902,
+            "windowWidth": 1440,
+            "windowHeight": 1000,
+            "scrollHeight": 177440
+          }
+        },
+        "geometry": {
+          "stable": true,
+          "timedOut": false,
+          "elapsedMs": 893.1,
+          "stableMs": 750,
+          "samples": 16,
+          "start": {
+            "cards": 98,
+            "positionedCards": 98,
+            "maxResultPosition": 5000,
+            "resultSetSize": 5000,
+            "incompleteImages": 8,
+            "zeroWidthImages": 8,
+            "top": 0,
+            "maximum": 176538,
+            "clientWidth": 758,
+            "clientHeight": 902,
+            "windowWidth": 1440,
+            "windowHeight": 1000,
+            "scrollHeight": 177440
+          },
+          "end": {
+            "cards": 100,
+            "positionedCards": 100,
+            "maxResultPosition": 100,
+            "resultSetSize": 5000,
+            "incompleteImages": 0,
+            "zeroWidthImages": 0,
+            "top": 0,
+            "maximum": 176538,
+            "clientWidth": 758,
+            "clientHeight": 902,
+            "windowWidth": 1440,
+            "windowHeight": 1000,
+            "scrollHeight": 177440
+          }
+        },
+        "interactivePrelude": {
+          "implementation": "ctypes XTestFakeButtonEvent/XTestFakeKeyEvent",
+          "inputX": 500,
+          "inputY": 500,
+          "selectionClicks": 2,
+          "keyboardNavigationEvents": 2,
+          "detailsOpenCloseCycles": 1,
+          "events": [
+            {
+              "action": "click",
+              "timeMs": 1797687076451.5447,
+              "epochMs": 1797687076451.5447,
+              "x": 500,
+              "y": 500
+            },
+            {
+              "action": "doubleClick",
+              "timeMs": 1797687076580.1204,
+              "epochMs": 1797687076580.1204,
+              "x": 500,
+              "y": 500
+            },
+            {
+              "action": "key",
+              "timeMs": 1797687077330.6206,
+              "epochMs": 1797687077330.6206,
+              "key": "ArrowRight"
+            },
+            {
+              "action": "key",
+              "timeMs": 1797687077454.556,
+              "epochMs": 1797687077454.556,
+              "key": "ArrowRight"
+            },
+            {
+              "action": "key",
+              "timeMs": 1797687077805.678,
+              "epochMs": 1797687077805.678,
+              "key": "Escape"
+            }
+          ]
+        },
+        "interaction": {
+          "selectionEvents": 2,
+          "selectionChanges": 5,
+          "cursorEvents": 5,
+          "keyboardSelectionEvents": 4,
+          "detailsOpened": 2,
+          "detailsClosed": 2,
+          "resizeEvents": 4,
+          "inputEvents": [
+            {
+              "type": "click",
+              "atMs": 135.1,
+              "timeStamp": 45318.69999998808,
+              "epochMs": 1797687076451,
+              "receivedEpochMs": 1797687076503.7,
+              "clickCount": 1
+            },
+            {
+              "type": "click",
+              "atMs": 314.6,
+              "timeStamp": 45447.69999998808,
+              "epochMs": 1797687076580,
+              "receivedEpochMs": 1797687076683.2,
+              "clickCount": 2
+            },
+            {
+              "type": "keydown",
+              "atMs": 982.7,
+              "timeStamp": 46197.69999998808,
+              "epochMs": 1797687077330,
+              "receivedEpochMs": 1797687077351.4001,
+              "key": "ArrowRight"
+            },
+            {
+              "type": "keydown",
+              "atMs": 1175.3,
+              "timeStamp": 46321.69999998808,
+              "epochMs": 1797687077454,
+              "receivedEpochMs": 1797687077543.9001,
+              "key": "ArrowRight"
+            },
+            {
+              "type": "keydown",
+              "atMs": 1460.6,
+              "timeStamp": 46673.69999998808,
+              "epochMs": 1797687077806,
+              "receivedEpochMs": 1797687077829.2,
+              "key": "Escape"
+            },
+            {
+              "type": "keydown",
+              "atMs": 4325.1,
+              "timeStamp": 49481.69999998808,
+              "epochMs": 1797687080614,
+              "receivedEpochMs": 1797687080693.7,
+              "key": "Enter"
+            },
+            {
+              "type": "resize",
+              "atMs": 5649.7,
+              "timeStamp": 50841.89999997616,
+              "epochMs": 1797687081974.2,
+              "receivedEpochMs": 1797687082018.3,
+              "width": 1200,
+              "height": 900
+            },
+            {
+              "type": "keydown",
+              "atMs": 7050.5,
+              "timeStamp": 52279.69999998808,
+              "epochMs": 1797687083412,
+              "receivedEpochMs": 1797687083419.1,
+              "key": "ArrowRight"
+            },
+            {
+              "type": "resize",
+              "atMs": 9062.3,
+              "timeStamp": 54292.5,
+              "epochMs": 1797687085424.8,
+              "receivedEpochMs": 1797687085430.9001,
+              "width": 1440,
+              "height": 1000
+            },
+            {
+              "type": "keydown",
+              "atMs": 10544.9,
+              "timeStamp": 55779.69999998808,
+              "epochMs": 1797687086912,
+              "receivedEpochMs": 1797687086913.5,
+              "key": "ArrowRight"
+            },
+            {
+              "type": "resize",
+              "atMs": 12566.1,
+              "timeStamp": 57790.5,
+              "epochMs": 1797687088922.8,
+              "receivedEpochMs": 1797687088934.8,
+              "width": 1100,
+              "height": 850
+            },
+            {
+              "type": "keydown",
+              "atMs": 15044.4,
+              "timeStamp": 60279.69999998808,
+              "epochMs": 1797687091412,
+              "receivedEpochMs": 1797687091413.1,
+              "key": "Escape"
+            },
+            {
+              "type": "resize",
+              "atMs": 15590.5,
+              "timeStamp": 60801.09999999404,
+              "epochMs": 1797687091933.4001,
+              "receivedEpochMs": 1797687091959.1,
+              "width": 1440,
+              "height": 1000
+            }
+          ],
+          "log": [
+            {
+              "action": "clickSelection",
+              "atMs": 135.2,
+              "observedEpochMs": 1797687076503.8,
+              "id": "01MA6V1MDHSHW748XSWJ5RTV20",
+              "clickCount": 1,
+              "frameEpochMs": 1797687076669.922,
+              "frameCallbackEpochMs": 1797687076807.6,
+              "nextFrameEpochMs": 1797687076820.3,
+              "nextFrameCallbackEpochMs": 1797687076912.9001
+            },
+            {
+              "action": "selection",
+              "atMs": 309.1,
+              "observedEpochMs": 1797687076677.7,
+              "id": "01MA6V1MDHSHW748XSWJ5RTV20",
+              "frameEpochMs": 1797687076669.922,
+              "frameCallbackEpochMs": 1797687076815,
+              "nextFrameEpochMs": 1797687076820.3,
+              "nextFrameCallbackEpochMs": 1797687076913
+            },
+            {
+              "action": "cursor",
+              "atMs": 309.1,
+              "observedEpochMs": 1797687076677.7,
+              "id": "01MA6V1MDHSHW748XSWJ5RTV20",
+              "frameEpochMs": 1797687076669.922,
+              "frameCallbackEpochMs": 1797687076815,
+              "nextFrameEpochMs": 1797687076820.3,
+              "nextFrameCallbackEpochMs": 1797687076913
+            },
+            {
+              "action": "clickSelection",
+              "atMs": 314.6,
+              "observedEpochMs": 1797687076683.2,
+              "id": "01MA6V1MDHSHW748XSWJ5RTV20",
+              "clickCount": 2,
+              "frameEpochMs": 1797687076669.922,
+              "frameCallbackEpochMs": 1797687076815.1,
+              "nextFrameEpochMs": 1797687076820.3,
+              "nextFrameCallbackEpochMs": 1797687076913
+            },
+            {
+              "action": "detailsTarget",
+              "atMs": 423.7,
+              "observedEpochMs": 1797687076792.3,
+              "label": "Benchmark 24",
+              "frameEpochMs": 1797687076669.922,
+              "frameCallbackEpochMs": 1797687076815.1,
+              "nextFrameEpochMs": 1797687076820.3,
+              "nextFrameCallbackEpochMs": 1797687076913
+            },
+            {
+              "action": "detailsOpen",
+              "atMs": 423.7,
+              "observedEpochMs": 1797687076792.3,
+              "frameEpochMs": 1797687076669.922,
+              "frameCallbackEpochMs": 1797687076815.1,
+              "nextFrameEpochMs": 1797687076820.3,
+              "nextFrameCallbackEpochMs": 1797687076913
+            },
+            {
+              "action": "selection",
+              "atMs": 1009.4,
+              "observedEpochMs": 1797687077378,
+              "id": "01MA6SNP5H3362EEC50VC5ADXB",
+              "frameEpochMs": 1797687077570.72,
+              "frameCallbackEpochMs": 1797687077635.8,
+              "nextFrameEpochMs": 1797687077637.7,
+              "nextFrameCallbackEpochMs": 1797687077678.5
+            },
+            {
+              "action": "keyboardSelection",
+              "atMs": 1009.4,
+              "observedEpochMs": 1797687077378,
+              "id": "01MA6SNP5H3362EEC50VC5ADXB",
+              "key": "ArrowRight",
+              "frameEpochMs": 1797687077570.72,
+              "frameCallbackEpochMs": 1797687077637,
+              "nextFrameEpochMs": 1797687077637.7,
+              "nextFrameCallbackEpochMs": 1797687077678.5
+            },
+            {
+              "action": "selection",
+              "atMs": 1197.1,
+              "observedEpochMs": 1797687077565.7,
+              "id": "01MA6R9QXHBFGTEPTSXK5FT6BC",
+              "frameEpochMs": 1797687077570.72,
+              "frameCallbackEpochMs": 1797687077637,
+              "nextFrameEpochMs": 1797687077637.7,
+              "nextFrameCallbackEpochMs": 1797687077678.5
+            },
+            {
+              "action": "keyboardSelection",
+              "atMs": 1197.2,
+              "observedEpochMs": 1797687077565.8,
+              "id": "01MA6R9QXHBFGTEPTSXK5FT6BC",
+              "key": "ArrowRight",
+              "frameEpochMs": 1797687077570.72,
+              "frameCallbackEpochMs": 1797687077637.1,
+              "nextFrameEpochMs": 1797687077637.7,
+              "nextFrameCallbackEpochMs": 1797687077678.5
+            },
+            {
+              "action": "detailsClose",
+              "atMs": 1590.4,
+              "observedEpochMs": 1797687077959,
+              "frameEpochMs": 1797687077954.354,
+              "frameCallbackEpochMs": 1797687077968.4001,
+              "nextFrameEpochMs": 1797687077988,
+              "nextFrameCallbackEpochMs": 1797687078068.3
+            },
+            {
+              "action": "detailsOpen",
+              "atMs": 4669.8,
+              "observedEpochMs": 1797687081038.4001,
+              "frameEpochMs": 1797687080723.9001,
+              "frameCallbackEpochMs": 1797687081104.6,
+              "nextFrameEpochMs": 1797687081124.3,
+              "nextFrameCallbackEpochMs": 1797687081210.1
+            },
+            {
+              "action": "windowResize",
+              "atMs": 5649.7,
+              "observedEpochMs": 1797687082018.3,
+              "width": 1200,
+              "height": 900,
+              "frameEpochMs": 1797687081991.7,
+              "frameCallbackEpochMs": 1797687082018.5,
+              "nextFrameEpochMs": 1797687082025.1,
+              "nextFrameCallbackEpochMs": 1797687082070.4001
+            },
+            {
+              "action": "selection",
+              "atMs": 7055.6,
+              "observedEpochMs": 1797687083424.2,
+              "id": "01MA6PXSNH4TS8JRQ83QR528AW",
+              "frameEpochMs": 1797687083426.3,
+              "frameCallbackEpochMs": 1797687083470.6,
+              "nextFrameEpochMs": 1797687083476.5,
+              "nextFrameCallbackEpochMs": 1797687083481.9001
+            },
+            {
+              "action": "keyboardSelection",
+              "atMs": 7055.6,
+              "observedEpochMs": 1797687083424.2,
+              "id": "01MA6PXSNH4TS8JRQ83QR528AW",
+              "key": "ArrowRight",
+              "frameEpochMs": 1797687083426.3,
+              "frameCallbackEpochMs": 1797687083470.6,
+              "nextFrameEpochMs": 1797687083476.5,
+              "nextFrameCallbackEpochMs": 1797687083481.9001
+            },
+            {
+              "action": "windowResize",
+              "atMs": 9062.3,
+              "observedEpochMs": 1797687085430.9001,
+              "width": 1440,
+              "height": 1000,
+              "frameEpochMs": 1797687085428.2,
+              "frameCallbackEpochMs": 1797687085431,
+              "nextFrameEpochMs": 1797687085444.9001,
+              "nextFrameCallbackEpochMs": 1797687085448.4001
+            },
+            {
+              "action": "selection",
+              "atMs": 10550.3,
+              "observedEpochMs": 1797687086918.9001,
+              "id": "01MA6NHVDH7F3ZCPVMJWJFRS94",
+              "frameEpochMs": 1797687086912.9001,
+              "frameCallbackEpochMs": 1797687086962.1,
+              "nextFrameEpochMs": 1797687086963,
+              "nextFrameCallbackEpochMs": 1797687086972.5
+            },
+            {
+              "action": "keyboardSelection",
+              "atMs": 10550.3,
+              "observedEpochMs": 1797687086918.9001,
+              "id": "01MA6NHVDH7F3ZCPVMJWJFRS94",
+              "key": "ArrowRight",
+              "frameEpochMs": 1797687086912.9001,
+              "frameCallbackEpochMs": 1797687086962.1,
+              "nextFrameEpochMs": 1797687086963,
+              "nextFrameCallbackEpochMs": 1797687086972.5
+            },
+            {
+              "action": "windowResize",
+              "atMs": 12566.2,
+              "observedEpochMs": 1797687088934.8,
+              "width": 1100,
+              "height": 850,
+              "frameEpochMs": 1797687088931.4001,
+              "frameCallbackEpochMs": 1797687088934.9001,
+              "nextFrameEpochMs": 1797687088948.1,
+              "nextFrameCallbackEpochMs": 1797687088950.6
+            },
+            {
+              "action": "detailsClose",
+              "atMs": 15078.5,
+              "observedEpochMs": 1797687091447.1,
+              "frameEpochMs": 1797687091417,
+              "frameCallbackEpochMs": 1797687091451.5,
+              "nextFrameEpochMs": 1797687091450.4001,
+              "nextFrameCallbackEpochMs": 1797687091466
+            },
+            {
+              "action": "windowResize",
+              "atMs": 15590.5,
+              "observedEpochMs": 1797687091959.1,
+              "width": 1440,
+              "height": 1000,
+              "frameEpochMs": 1797687091934.2,
+              "frameCallbackEpochMs": 1797687091959.1,
+              "nextFrameEpochMs": 1797687091950.9001,
+              "nextFrameCallbackEpochMs": 1797687091967.4001
+            }
+          ],
+          "selectionIdAtEnd": "01MA6NHVDH7F3ZCPVMJWJFRS94",
+          "cursorIdAtEnd": "01MA6NHVDH7F3ZCPVMJWJFRS94",
+          "detailsOpenAtEnd": false,
+          "unmatchedNavigationKeys": []
+        },
+        "interactionLatency": {
+          "implementation": "renderer mutation/scroll/resize observation bracketed by requestAnimationFrame pre-paint callbacks; the following callback is a conservative rendered-frame proxy, not display input-to-photon latency",
+          "totalInputs": 13,
+          "count": 13,
+          "rendererInputCount": 13,
+          "unmatchedInputs": [],
+          "inputToRendererMs": {
+            "count": 13,
+            "meanMs": 44.04,
+            "p95Ms": 106.22,
+            "maxMs": 106.22,
+            "minMs": 1.02
+          },
+          "rendererEventAgeMs": {
+            "count": 13,
+            "meanMs": 35.98,
+            "p95Ms": 103.2,
+            "maxMs": 103.2,
+            "minMs": 1.1
+          },
+          "inputToEffectMs": {
+            "count": 13,
+            "meanMs": 109.47,
+            "p95Ms": 424.27,
+            "maxMs": 424.27,
+            "minMs": 6.84
+          },
+          "rendererToEffectMs": {
+            "count": 13,
+            "meanMs": 65.43,
+            "p95Ms": 344.7,
+            "maxMs": 344.7,
+            "minMs": 0
+          },
+          "inputToFrameCallbackMs": {
+            "count": 13,
+            "meanMs": 160.27,
+            "p95Ms": 490.47,
+            "maxMs": 490.47,
+            "minMs": 18.94
+          },
+          "inputToNextFrameCallbackMs": {
+            "count": 13,
+            "meanMs": 207.48,
+            "p95Ms": 595.97,
+            "maxMs": 595.97,
+            "minMs": 36.34
+          },
+          "effectToFrameCallbackMs": {
+            "count": 13,
+            "meanMs": 50.8,
+            "p95Ms": 259,
+            "maxMs": 259,
+            "minMs": 0
+          },
+          "effectToNextFrameCallbackMs": {
+            "count": 13,
+            "meanMs": 98.01,
+            "p95Ms": 300.5,
+            "maxMs": 300.5,
+            "minMs": 8.3
+          },
+          "byEffect": {
+            "click->selection": {
+              "count": 1,
+              "meanMs": 461.46,
+              "p95Ms": 461.46,
+              "maxMs": 461.46,
+              "minMs": 461.46
+            },
+            "doubleClick->detailsOpen": {
+              "count": 1,
+              "meanMs": 332.88,
+              "p95Ms": 332.88,
+              "maxMs": 332.88,
+              "minMs": 332.88
+            },
+            "key:ArrowRight->keyboardSelection": {
+              "count": 4,
+              "meanMs": 175.46,
+              "p95Ms": 347.88,
+              "maxMs": 347.88,
+              "minMs": 60.44
+            },
+            "key:Escape->detailsClose": {
+              "count": 2,
+              "meanMs": 158.27,
+              "p95Ms": 262.62,
+              "maxMs": 262.62,
+              "minMs": 53.92
+            },
+            "key:Enter->detailsOpen": {
+              "count": 1,
+              "meanMs": 595.97,
+              "p95Ms": 595.97,
+              "maxMs": 595.97,
+              "minMs": 595.97
+            },
+            "resize->windowResize": {
+              "count": 4,
+              "meanMs": 72.13,
+              "p95Ms": 158.32,
+              "maxMs": 158.32,
+              "minMs": 36.34
+            }
+          },
+          "scroll": {
+            "complete": true,
+            "firstInputEpochMs": 1797687078414.7148,
+            "wheelEventEpochMs": 1797687078414,
+            "wheelReceivedEpochMs": 1797687078650.1,
+            "scrollReceivedEpochMs": 1797687078683.4001,
+            "scrollFrameCallbackEpochMs": 1797687078684.8,
+            "scrollNextFrameCallbackEpochMs": 1797687078764.3,
+            "inputToRendererMs": 235.39,
+            "wheelEventAgeMs": 236.1,
+            "inputToScrollEventMs": 268.69,
+            "inputToScrollFrameCallbackMs": 270.09,
+            "inputToScrollNextFrameCallbackMs": 349.59,
+            "scrollEventToFrameCallbackMs": 1.4,
+            "scrollEventToNextFrameCallbackMs": 80.9
+          },
+          "events": [
+            {
+              "action": "click",
+              "key": null,
+              "scheduledOffsetMs": null,
+              "inputEpochMs": 1797687076451.5447,
+              "effectAction": "selection",
+              "rendererEventEpochMs": 1797687076451,
+              "rendererReceivedEpochMs": 1797687076503.7,
+              "effectObservedEpochMs": 1797687076677.7,
+              "effectFrameCallbackEpochMs": 1797687076815,
+              "effectNextFrameCallbackEpochMs": 1797687076913,
+              "inputToRendererMs": 52.16,
+              "rendererEventAgeMs": 52.7,
+              "inputToEffectMs": 226.16,
+              "rendererToEffectMs": 174,
+              "inputToFrameCallbackMs": 363.46,
+              "inputToNextFrameCallbackMs": 461.46,
+              "effectToFrameCallbackMs": 137.3,
+              "effectToNextFrameCallbackMs": 235.3
+            },
+            {
+              "action": "doubleClick",
+              "key": null,
+              "scheduledOffsetMs": null,
+              "inputEpochMs": 1797687076580.1204,
+              "effectAction": "detailsOpen",
+              "rendererEventEpochMs": 1797687076580,
+              "rendererReceivedEpochMs": 1797687076683.2,
+              "effectObservedEpochMs": 1797687076792.3,
+              "effectFrameCallbackEpochMs": 1797687076815.1,
+              "effectNextFrameCallbackEpochMs": 1797687076913,
+              "inputToRendererMs": 103.08,
+              "rendererEventAgeMs": 103.2,
+              "inputToEffectMs": 212.18,
+              "rendererToEffectMs": 109.1,
+              "inputToFrameCallbackMs": 234.98,
+              "inputToNextFrameCallbackMs": 332.88,
+              "effectToFrameCallbackMs": 22.8,
+              "effectToNextFrameCallbackMs": 120.7
+            },
+            {
+              "action": "key",
+              "key": "ArrowRight",
+              "scheduledOffsetMs": null,
+              "inputEpochMs": 1797687077330.6206,
+              "effectAction": "keyboardSelection",
+              "rendererEventEpochMs": 1797687077330,
+              "rendererReceivedEpochMs": 1797687077351.4001,
+              "effectObservedEpochMs": 1797687077378,
+              "effectFrameCallbackEpochMs": 1797687077637,
+              "effectNextFrameCallbackEpochMs": 1797687077678.5,
+              "inputToRendererMs": 20.78,
+              "rendererEventAgeMs": 21.4,
+              "inputToEffectMs": 47.38,
+              "rendererToEffectMs": 26.6,
+              "inputToFrameCallbackMs": 306.38,
+              "inputToNextFrameCallbackMs": 347.88,
+              "effectToFrameCallbackMs": 259,
+              "effectToNextFrameCallbackMs": 300.5
+            },
+            {
+              "action": "key",
+              "key": "ArrowRight",
+              "scheduledOffsetMs": null,
+              "inputEpochMs": 1797687077454.556,
+              "effectAction": "keyboardSelection",
+              "rendererEventEpochMs": 1797687077454,
+              "rendererReceivedEpochMs": 1797687077543.9001,
+              "effectObservedEpochMs": 1797687077565.8,
+              "effectFrameCallbackEpochMs": 1797687077637.1,
+              "effectNextFrameCallbackEpochMs": 1797687077678.5,
+              "inputToRendererMs": 89.34,
+              "rendererEventAgeMs": 89.9,
+              "inputToEffectMs": 111.24,
+              "rendererToEffectMs": 21.9,
+              "inputToFrameCallbackMs": 182.54,
+              "inputToNextFrameCallbackMs": 223.94,
+              "effectToFrameCallbackMs": 71.3,
+              "effectToNextFrameCallbackMs": 112.7
+            },
+            {
+              "action": "key",
+              "key": "Escape",
+              "scheduledOffsetMs": null,
+              "inputEpochMs": 1797687077805.678,
+              "effectAction": "detailsClose",
+              "rendererEventEpochMs": 1797687077806,
+              "rendererReceivedEpochMs": 1797687077829.2,
+              "effectObservedEpochMs": 1797687077959,
+              "effectFrameCallbackEpochMs": 1797687077968.4001,
+              "effectNextFrameCallbackEpochMs": 1797687078068.3,
+              "inputToRendererMs": 23.52,
+              "rendererEventAgeMs": 23.2,
+              "inputToEffectMs": 153.32,
+              "rendererToEffectMs": 129.8,
+              "inputToFrameCallbackMs": 162.72,
+              "inputToNextFrameCallbackMs": 262.62,
+              "effectToFrameCallbackMs": 9.4,
+              "effectToNextFrameCallbackMs": 109.3
+            },
+            {
+              "action": "key",
+              "key": "Enter",
+              "scheduledOffsetMs": 2200,
+              "inputEpochMs": 1797687080614.127,
+              "effectAction": "detailsOpen",
+              "rendererEventEpochMs": 1797687080614,
+              "rendererReceivedEpochMs": 1797687080693.7,
+              "effectObservedEpochMs": 1797687081038.4001,
+              "effectFrameCallbackEpochMs": 1797687081104.6,
+              "effectNextFrameCallbackEpochMs": 1797687081210.1,
+              "inputToRendererMs": 79.57,
+              "rendererEventAgeMs": 79.7,
+              "inputToEffectMs": 424.27,
+              "rendererToEffectMs": 344.7,
+              "inputToFrameCallbackMs": 490.47,
+              "inputToNextFrameCallbackMs": 595.97,
+              "effectToFrameCallbackMs": 66.2,
+              "effectToNextFrameCallbackMs": 171.7
+            },
+            {
+              "action": "resize",
+              "key": null,
+              "scheduledOffsetMs": 3500,
+              "inputEpochMs": 1797687081912.0847,
+              "effectAction": "windowResize",
+              "rendererEventEpochMs": 1797687081974.2,
+              "rendererReceivedEpochMs": 1797687082018.3,
+              "effectObservedEpochMs": 1797687082018.3,
+              "effectFrameCallbackEpochMs": 1797687082018.5,
+              "effectNextFrameCallbackEpochMs": 1797687082070.4001,
+              "inputToRendererMs": 106.22,
+              "rendererEventAgeMs": 44.1,
+              "inputToEffectMs": 106.22,
+              "rendererToEffectMs": 0,
+              "inputToFrameCallbackMs": 106.42,
+              "inputToNextFrameCallbackMs": 158.32,
+              "effectToFrameCallbackMs": 0.2,
+              "effectToNextFrameCallbackMs": 52.1
+            },
+            {
+              "action": "key",
+              "key": "ArrowRight",
+              "scheduledOffsetMs": 5000,
+              "inputEpochMs": 1797687083412.337,
+              "effectAction": "keyboardSelection",
+              "rendererEventEpochMs": 1797687083412,
+              "rendererReceivedEpochMs": 1797687083419.1,
+              "effectObservedEpochMs": 1797687083424.2,
+              "effectFrameCallbackEpochMs": 1797687083470.6,
+              "effectNextFrameCallbackEpochMs": 1797687083481.9001,
+              "inputToRendererMs": 6.76,
+              "rendererEventAgeMs": 7.1,
+              "inputToEffectMs": 11.86,
+              "rendererToEffectMs": 5.1,
+              "inputToFrameCallbackMs": 58.26,
+              "inputToNextFrameCallbackMs": 69.56,
+              "effectToFrameCallbackMs": 46.4,
+              "effectToNextFrameCallbackMs": 57.7
+            },
+            {
+              "action": "resize",
+              "key": null,
+              "scheduledOffsetMs": 7000,
+              "inputEpochMs": 1797687085412.058,
+              "effectAction": "windowResize",
+              "rendererEventEpochMs": 1797687085424.8,
+              "rendererReceivedEpochMs": 1797687085430.9001,
+              "effectObservedEpochMs": 1797687085430.9001,
+              "effectFrameCallbackEpochMs": 1797687085431,
+              "effectNextFrameCallbackEpochMs": 1797687085448.4001,
+              "inputToRendererMs": 18.84,
+              "rendererEventAgeMs": 6.1,
+              "inputToEffectMs": 18.84,
+              "rendererToEffectMs": 0,
+              "inputToFrameCallbackMs": 18.94,
+              "inputToNextFrameCallbackMs": 36.34,
+              "effectToFrameCallbackMs": 0.1,
+              "effectToNextFrameCallbackMs": 17.5
+            },
+            {
+              "action": "key",
+              "key": "ArrowRight",
+              "scheduledOffsetMs": 8500,
+              "inputEpochMs": 1797687086912.0586,
+              "effectAction": "keyboardSelection",
+              "rendererEventEpochMs": 1797687086912,
+              "rendererReceivedEpochMs": 1797687086913.5,
+              "effectObservedEpochMs": 1797687086918.9001,
+              "effectFrameCallbackEpochMs": 1797687086962.1,
+              "effectNextFrameCallbackEpochMs": 1797687086972.5,
+              "inputToRendererMs": 1.44,
+              "rendererEventAgeMs": 1.5,
+              "inputToEffectMs": 6.84,
+              "rendererToEffectMs": 5.4,
+              "inputToFrameCallbackMs": 50.04,
+              "inputToNextFrameCallbackMs": 60.44,
+              "effectToFrameCallbackMs": 43.2,
+              "effectToNextFrameCallbackMs": 53.6
+            },
+            {
+              "action": "resize",
+              "key": null,
+              "scheduledOffsetMs": 10500,
+              "inputEpochMs": 1797687088912.0657,
+              "effectAction": "windowResize",
+              "rendererEventEpochMs": 1797687088922.8,
+              "rendererReceivedEpochMs": 1797687088934.8,
+              "effectObservedEpochMs": 1797687088934.8,
+              "effectFrameCallbackEpochMs": 1797687088934.9001,
+              "effectNextFrameCallbackEpochMs": 1797687088950.6,
+              "inputToRendererMs": 22.73,
+              "rendererEventAgeMs": 12,
+              "inputToEffectMs": 22.73,
+              "rendererToEffectMs": 0,
+              "inputToFrameCallbackMs": 22.83,
+              "inputToNextFrameCallbackMs": 38.53,
+              "effectToFrameCallbackMs": 0.1,
+              "effectToNextFrameCallbackMs": 15.8
+            },
+            {
+              "action": "key",
+              "key": "Escape",
+              "scheduledOffsetMs": 13000,
+              "inputEpochMs": 1797687091412.0835,
+              "effectAction": "detailsClose",
+              "rendererEventEpochMs": 1797687091412,
+              "rendererReceivedEpochMs": 1797687091413.1,
+              "effectObservedEpochMs": 1797687091447.1,
+              "effectFrameCallbackEpochMs": 1797687091451.5,
+              "effectNextFrameCallbackEpochMs": 1797687091466,
+              "inputToRendererMs": 1.02,
+              "rendererEventAgeMs": 1.1,
+              "inputToEffectMs": 35.02,
+              "rendererToEffectMs": 34,
+              "inputToFrameCallbackMs": 39.42,
+              "inputToNextFrameCallbackMs": 53.92,
+              "effectToFrameCallbackMs": 4.4,
+              "effectToNextFrameCallbackMs": 18.9
+            },
+            {
+              "action": "resize",
+              "key": null,
+              "scheduledOffsetMs": 13500,
+              "inputEpochMs": 1797687091912.0793,
+              "effectAction": "windowResize",
+              "rendererEventEpochMs": 1797687091933.4001,
+              "rendererReceivedEpochMs": 1797687091959.1,
+              "effectObservedEpochMs": 1797687091959.1,
+              "effectFrameCallbackEpochMs": 1797687091959.1,
+              "effectNextFrameCallbackEpochMs": 1797687091967.4001,
+              "inputToRendererMs": 47.02,
+              "rendererEventAgeMs": 25.7,
+              "inputToEffectMs": 47.02,
+              "rendererToEffectMs": 0,
+              "inputToFrameCallbackMs": 47.02,
+              "inputToNextFrameCallbackMs": 55.32,
+              "effectToFrameCallbackMs": 0,
+              "effectToNextFrameCallbackMs": 8.3
+            }
+          ]
+        }
+      },
+      "previews": {
+        "memoryMB": 1381,
+        "cpuPercent": 89.5,
+        "count": 12,
+        "ids": [
+          "01MA6NHVDH7F3ZCPVMJWJFRS94",
+          "01MA6M5X5HXTRM66AMQ9PFQFEW",
+          "01MA6JSYXH4T59CPN7P6Y72W1Q",
+          "01MA6HE0NHBA6AK68JKBJ7624F",
+          "01MA6G22DHD4B5T9AX80W4C8PW",
+          "01MA6EP45H59BM4PD1R45Q7G6R",
+          "01MA6DA5XH3969XTCYD0BNM0V7",
+          "01MA6BY7NHAK81FZDV5W4XQ5WT",
+          "01MA6AJ9DHPB68KH9CVKWBNJTQ",
+          "01MA696B5H2W818680T00BYGW4",
+          "01MA67TCXH46K62SB4PZMTSGGE",
+          "01MA66EENHGTFYCYYB64C8HT4W"
+        ]
+      },
+      "window-closed": {
+        "memoryMB": 505.4,
+        "cpuPercent": 0.5
+      }
+    },
+    "validityWarnings": [],
+    "measureRun": 1
+  }
+]

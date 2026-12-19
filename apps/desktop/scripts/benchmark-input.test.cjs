@@ -619,6 +619,56 @@ void test("browsingInputWarnings reports missing interactive effects", () => {
   );
 });
 
+void test("browsingInputWarnings requires pagination loaded-result proof", () => {
+  const detail = browsingDetail();
+  detail.paginationWarmup = {
+    complete: true,
+    expectedCount: 5000,
+    maxResultPosition: 5000,
+    end: { maxResultPosition: 5000, resultSetSize: 5000 },
+  };
+  assert.deepEqual(
+    browsingInputWarnings(detail, {
+      windowMs: 3000,
+      expectedTrusted: false,
+      expectedResults: 5000,
+    }),
+    [],
+  );
+
+  detail.paginationWarmup.maxResultPosition = 1200;
+  detail.paginationWarmup.end.maxResultPosition = 1200;
+  const warnings = browsingInputWarnings(detail, {
+    windowMs: 3000,
+    expectedTrusted: false,
+    expectedResults: 5000,
+  });
+  assert.ok(
+    warnings.some((warning) =>
+      /materialized 1200 of 5000 results/.test(warning),
+    ),
+    `missing loaded-count warning in ${warnings.join("; ")}`,
+  );
+
+  delete detail.paginationWarmup.maxResultPosition;
+  delete detail.paginationWarmup.end.maxResultPosition;
+  assert.ok(
+    browsingInputWarnings(detail, {
+      windowMs: 3000,
+      expectedTrusted: false,
+      expectedResults: 5000,
+    }).some((warning) => /position telemetry/.test(warning)),
+  );
+
+  detail.paginationWarmup = { complete: true, end: {} };
+  assert.ok(
+    browsingInputWarnings(detail, {
+      windowMs: 3000,
+      expectedTrusted: false,
+    }).some((warning) => /expected-result count telemetry/.test(warning)),
+  );
+});
+
 void test("browsingInputWarnings reports unstable geometry and commanded-position drift", () => {
   const detail = {
     ...browsingDetail(),

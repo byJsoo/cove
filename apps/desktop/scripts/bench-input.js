@@ -406,16 +406,34 @@
 
   function gridGeometryReport(scroller) {
     const cards = [...document.querySelectorAll(CARD_SELECTOR)];
+    const positionedOptions = [
+      ...document.querySelectorAll(`${CARD_SELECTOR} [aria-posinset]`),
+    ];
     let incompleteImages = 0;
     let zeroWidthImages = 0;
+    let maxResultPosition = 0;
+    let resultSetSize = 0;
     for (const card of cards) {
       for (const image of card.querySelectorAll("img")) {
         if (!image.complete) incompleteImages += 1;
         if (image.naturalWidth === 0) zeroWidthImages += 1;
       }
     }
+    for (const option of positionedOptions) {
+      const position = Number(option.getAttribute("aria-posinset"));
+      const setSize = Number(option.getAttribute("aria-setsize"));
+      if (Number.isFinite(position)) {
+        maxResultPosition = Math.max(maxResultPosition, position);
+      }
+      if (Number.isFinite(setSize)) {
+        resultSetSize = Math.max(resultSetSize, setSize);
+      }
+    }
     return {
       cards: cards.length,
+      positionedCards: positionedOptions.length,
+      maxResultPosition,
+      resultSetSize,
       incompleteImages,
       zeroWidthImages,
       top: scroller.scrollTop,
@@ -431,6 +449,9 @@
   function geometrySignature(report) {
     return [
       report.cards,
+      report.positionedCards,
+      report.maxResultPosition,
+      report.resultSetSize,
       report.incompleteImages,
       report.zeroWidthImages,
       report.maximum,
@@ -533,15 +554,33 @@
     };
   }
 
+  function paginationTargetCount(report, expectedCount) {
+    if (Number.isFinite(expectedCount) && expectedCount > 0) {
+      return expectedCount;
+    }
+    return report.resultSetSize;
+  }
+
+  function paginationCountComplete(report, expectedCount) {
+    const target = paginationTargetCount(report, expectedCount);
+    return target > 0 && report.maxResultPosition >= target;
+  }
+
   /**
    * Scrolls the virtual grid through its lazy result pages before measurement.
    * The measured pass then starts from the same fully materialized scroll extent in every shell.
+   * A stable extent alone is not enough: the final card's contiguous aria position must reach
+   * the expected result count. Moving several viewports away before each bottom jump also
+   * re-arms the grid's near-end pagination trigger instead of repeatedly parking inside it.
    */
   async function warmGridPagination(options = {}) {
     const scroller = options.scroller ?? findGridScroller();
     const stableMs = options.stableMs ?? 1000;
     const timeoutMs = options.timeoutMs ?? 60_000;
     const sampleMs = options.sampleMs ?? 100;
+    const expectedCount = Number.isFinite(options.expectedCount)
+      ? options.expectedCount
+      : null;
     const started = performance.now();
     const start = gridGeometryReport(scroller);
     const priorScrollBehavior = scroller.style.scrollBehavior;
@@ -557,7 +596,7 @@
         latest = gridGeometryReport(scroller);
         scroller.scrollTop = Math.max(
           0,
-          latest.maximum - latest.clientHeight * 2,
+          latest.maximum - latest.clientHeight * 8,
         );
         jumps += 1;
         await animationFrames(2);
@@ -572,7 +611,10 @@
           if (lastExtent !== null) extentChanges += 1;
           lastExtent = extent;
           stableSince = now;
-        } else if (now - stableSince >= stableMs) {
+        } else if (
+          now - stableSince >= stableMs &&
+          paginationCountComplete(latest, expectedCount)
+        ) {
           complete = true;
           break;
         }
@@ -585,6 +627,10 @@
     return {
       complete,
       timedOut: !complete,
+      countComplete: paginationCountComplete(latest, expectedCount),
+      expectedCount,
+      maxResultPosition: latest.maxResultPosition,
+      resultSetSize: latest.resultSetSize,
       elapsedMs: roundMs(performance.now() - started),
       stableMs,
       jumps,

@@ -715,8 +715,35 @@ function browsingInputWarnings(detail = {}, options = {}) {
       "the grid was scrollable but the browsing input produced no commanded scroll movement",
     );
   }
-  if (detail.paginationWarmup?.complete === false) {
+  const warmup = detail.paginationWarmup;
+  if (warmup?.complete === false) {
     warnings.push("grid pagination did not finish warming before browsing");
+  }
+  if (warmup) {
+    const end = warmup.end ?? {};
+    const expectedResults = Number.isInteger(options.expectedResults)
+      ? options.expectedResults
+      : Number.isInteger(warmup.expectedCount)
+        ? warmup.expectedCount
+        : Number.isInteger(end.resultSetSize)
+          ? end.resultSetSize
+          : null;
+    const loadedResults = Number.isFinite(warmup.maxResultPosition)
+      ? warmup.maxResultPosition
+      : end.maxResultPosition;
+    if (expectedResults === null || expectedResults <= 0) {
+      warnings.push(
+        "grid pagination warm-up did not expose expected-result count telemetry",
+      );
+    } else if (!Number.isFinite(loadedResults) || loadedResults <= 0) {
+      warnings.push(
+        "grid pagination warm-up did not expose loaded-result position telemetry",
+      );
+    } else if (loadedResults < expectedResults) {
+      warnings.push(
+        `grid pagination warm-up materialized ${loadedResults} of ${expectedResults} results`,
+      );
+    }
   }
   if (detail.geometry?.stable === false) {
     warnings.push(

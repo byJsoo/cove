@@ -130,6 +130,7 @@ get_window_owner = find_process_symbol("SLSGetWindowOwner")
 get_connection_psn = find_process_symbol("SLSGetConnectionPSN")
 get_front_process = find_process_symbol("_SLPSGetFrontProcess")
 get_process_for_pid = find_process_symbol("GetProcessForPID")
+get_process_pid = find_process_symbol("GetProcessPID")
 post_event_record_to = find_process_symbol("SLPSPostEventRecordTo")
 
 if main_connection_id is not None:
@@ -156,6 +157,12 @@ if get_process_for_pid is not None:
     get_process_for_pid.argtypes = [
         ctypes.c_int32,
         ctypes.POINTER(ProcessSerialNumber),
+    ]
+if get_process_pid is not None:
+    get_process_pid.restype = ctypes.c_int32
+    get_process_pid.argtypes = [
+        ctypes.POINTER(ProcessSerialNumber),
+        ctypes.POINTER(ctypes.c_int32),
     ]
 if post_event_record_to is not None:
     post_event_record_to.restype = ctypes.c_int32
@@ -206,14 +213,24 @@ def focus_without_raise():
     record[0x08] = 0x0D
     struct.pack_into("<I", record, 0x3C, window_id)
     record[0x8A] = 0x01
-    accepted = (
-        post_event_record_to(
-            ctypes.byref(target),
-            ctypes.cast(record, ctypes.POINTER(ctypes.c_uint8)),
-        )
-        == 0
+    status = post_event_record_to(
+        ctypes.byref(target),
+        ctypes.cast(record, ctypes.POINTER(ctypes.c_uint8)),
     )
-    return accepted, "posted" if accepted else "focus record rejected"
+
+    def psn_pid(psn):
+        if get_process_pid is None:
+            return None
+        out = ctypes.c_int32(-1)
+        if get_process_pid(ctypes.byref(psn), ctypes.byref(out)) != 0:
+            return None
+        return out.value
+
+    detail = (
+        f"frontPid={psn_pid(front)} targetPid={psn_pid(target)} "
+        f"postStatus={status}"
+    )
+    return status == 0, f"posted: {detail}" if status == 0 else f"focus record rejected: {detail}"
 
 
 def stamp_routing(event, local_x, local_y):

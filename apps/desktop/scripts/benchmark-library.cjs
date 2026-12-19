@@ -12,6 +12,7 @@ const {
   mkdirSync,
   readdirSync,
   readFileSync,
+  renameSync,
   writeFileSync,
 } = require("node:fs");
 const nodePath = require("node:path");
@@ -638,29 +639,66 @@ async function runAgentScreenInput() {
   const inputAt = direct
     ? agentDirectInputPoint(metadata)
     : agentLocalInputPoint();
-  const helper = direct ? directInputHelper() : null;
-  const script = direct
-    ? null
-    : nodePath.join(__dirname, "agent-screen-input.cjs");
-  const command = direct ? helper : process.execPath;
+
+  if (direct) {
+    const helper = directInputHelper();
+    const errorOutput = `${inputOutput}.error`;
+    const token = randomBytes(8).toString("hex");
+    const requestPath = nodePath.join(
+      sandbox,
+      "agent-screen-input-request.json",
+    );
+    const temporaryRequest = `${requestPath}.${token}.tmp`;
+    writeFileSync(
+      temporaryRequest,
+      `${JSON.stringify({
+        token,
+        helperPath: helper,
+        outputPath: inputOutput,
+        errorPath: errorOutput,
+        pid: metadata.pid,
+        windowId: metadata.windowId,
+        windowX: metadata.x ?? 0,
+        windowY: metadata.y ?? 0,
+        windowWidth: metadata.width ?? 0,
+        windowHeight: metadata.height ?? 0,
+        inputX: inputAt.x,
+        inputY: inputAt.y,
+        scale: Number(process.env.POND_BENCH_AGENT_SCALE ?? 1),
+        windowMs: WINDOW_MS,
+      })}\n`,
+    );
+    renameSync(temporaryRequest, requestPath);
+
+    const deadline = Date.now() + WINDOW_MS + 20_000;
+    while (Date.now() < deadline) {
+      if (existsSync(errorOutput)) {
+        throw new Error(readFileSync(errorOutput, "utf8").trim());
+      }
+      if (existsSync(inputOutput)) {
+        try {
+          return JSON.parse(readFileSync(inputOutput, "utf8"));
+        } catch {
+          await sleep(25);
+          continue;
+        }
+      }
+      await sleep(25);
+    }
+    throw new Error("externally launched direct input did not finish");
+  }
+
+  const script = nodePath.join(__dirname, "agent-screen-input.cjs");
   const environment = {
     ...process.env,
     POND_BENCH_AGENT_INPUT_OUTPUT: inputOutput,
     POND_BENCH_AGENT_INPUT_X: String(inputAt.x),
     POND_BENCH_AGENT_INPUT_Y: String(inputAt.y),
     POND_BENCH_WINDOW_MS: String(WINDOW_MS),
+    ELECTRON_RUN_AS_NODE: "1",
   };
-  if (!direct) environment.ELECTRON_RUN_AS_NODE = "1";
-  if (metadata) {
-    environment.POND_BENCH_AGENT_PID = String(metadata.pid);
-    environment.POND_BENCH_AGENT_WINDOW_ID = String(metadata.windowId);
-    environment.POND_BENCH_AGENT_WINDOW_X = String(metadata.x ?? 0);
-    environment.POND_BENCH_AGENT_WINDOW_Y = String(metadata.y ?? 0);
-    environment.POND_BENCH_AGENT_WINDOW_WIDTH = String(metadata.width ?? 0);
-    environment.POND_BENCH_AGENT_WINDOW_HEIGHT = String(metadata.height ?? 0);
-  }
   await new Promise((resolve, reject) => {
-    const child = spawn(command, script ? [script] : [], {
+    const child = spawn(process.execPath, [script], {
       env: environment,
       stdio: ["ignore", "ignore", "pipe"],
     });

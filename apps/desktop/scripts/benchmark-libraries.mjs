@@ -104,6 +104,62 @@ async function wait(ms) {
   });
 }
 
+const agentInputChildren = new Set();
+
+function launchRequestedAgentInput(sandbox, state) {
+  if (process.env.POND_BENCH_AGENT_INPUT_BACKEND !== "direct") return;
+  const requestPath = path.join(sandbox, "agent-screen-input-request.json");
+  if (!existsSync(requestPath)) return;
+  let request;
+  try {
+    request = JSON.parse(readFileSync(requestPath, "utf8"));
+  } catch {
+    return;
+  }
+  if (!request.token || request.token === state.token) return;
+  state.token = request.token;
+  rmSync(requestPath, { force: true });
+  const child = spawn(request.helperPath, [], {
+    env: {
+      ...process.env,
+      POND_BENCH_AGENT_INPUT_OUTPUT: String(request.outputPath),
+      POND_BENCH_AGENT_PID: String(request.pid),
+      POND_BENCH_AGENT_WINDOW_ID: String(request.windowId),
+      POND_BENCH_AGENT_WINDOW_X: String(request.windowX ?? 0),
+      POND_BENCH_AGENT_WINDOW_Y: String(request.windowY ?? 0),
+      POND_BENCH_AGENT_WINDOW_WIDTH: String(request.windowWidth ?? 0),
+      POND_BENCH_AGENT_WINDOW_HEIGHT: String(request.windowHeight ?? 0),
+      POND_BENCH_AGENT_INPUT_X: String(request.inputX),
+      POND_BENCH_AGENT_INPUT_Y: String(request.inputY),
+      POND_BENCH_AGENT_SCALE: String(request.scale ?? 1),
+      POND_BENCH_WINDOW_MS: String(request.windowMs),
+    },
+    stdio: ["ignore", "ignore", "pipe"],
+  });
+  agentInputChildren.add(child);
+  let stderr = "";
+  let reported = false;
+  const reportError = (message) => {
+    if (reported || existsSync(request.outputPath)) return;
+    reported = true;
+    writeFileSync(request.errorPath, `${message}\n`);
+  };
+  child.stderr?.on("data", (chunk) => {
+    stderr = `${stderr}${chunk}`.slice(-8000);
+  });
+  child.once("error", (error) => {
+    reportError(`could not launch direct input: ${error?.message ?? error}`);
+  });
+  child.once("close", (code, signal) => {
+    agentInputChildren.delete(child);
+    if (code !== 0) {
+      reportError(
+        `direct input exited with ${code ?? signal}${stderr ? `: ${stderr}` : ""}`,
+      );
+    }
+  });
+}
+
 async function runAgentScreen(phase, saves, sandbox, output) {
   const status = path.join(
     sandbox,
@@ -169,7 +225,9 @@ async function runAgentScreen(phase, saves, sandbox, output) {
   const timeoutMs =
     Number(environment.POND_BENCH_TIMEOUT_MS ?? 1_800_000) + 30_000;
   const deadline = Date.now() + timeoutMs;
+  const inputState = { token: null };
   while (Date.now() < deadline) {
+    launchRequestedAgentInput(sandbox, inputState);
     if (existsSync(status)) {
       const finished = JSON.parse(readFileSync(status, "utf8"));
       if (finished.state === "completed") {
@@ -301,6 +359,9 @@ try {
     }
   }
 } finally {
+  for (const child of agentInputChildren) {
+    if (!child.killed) child.kill("SIGTERM");
+  }
   if (agentScreen) {
     try {
       await agentScreen.control.call(

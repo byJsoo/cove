@@ -4,7 +4,7 @@
  * and indexes them. `measure` opens that Library in a fresh process and records memory and CPU for each scenario.
  */
 const { app } = require("electron");
-const { spawn } = require("node:child_process");
+const { spawn, spawnSync } = require("node:child_process");
 const { randomBytes } = require("node:crypto");
 const {
   existsSync,
@@ -557,6 +557,53 @@ async function agentWindowMetadata() {
   throw new Error("Agent Screen window metadata did not arrive");
 }
 
+function directInputHelper() {
+  const bundle = nodePath.join(sandbox, "PondBenchInput.app");
+  const contents = nodePath.join(bundle, "Contents");
+  const macos = nodePath.join(contents, "MacOS");
+  mkdirSync(macos, { recursive: true });
+  writeFileSync(
+    nodePath.join(contents, "Info.plist"),
+    `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleExecutable</key><string>PondBenchInput</string>
+  <key>CFBundleIdentifier</key><string>dev.pond.benchmark.input</string>
+  <key>CFBundleName</key><string>PondBenchInput</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleVersion</key><string>1</string>
+</dict>
+</plist>
+`,
+  );
+  const executable = nodePath.join(macos, "PondBenchInput");
+  const source = nodePath.join(__dirname, "agent-screen-direct-input.c");
+  const built = spawnSync(
+    "clang",
+    [
+      "-O2",
+      "-Wall",
+      "-Wextra",
+      "-Werror",
+      "-framework",
+      "CoreGraphics",
+      "-framework",
+      "ApplicationServices",
+      "-o",
+      executable,
+      source,
+    ],
+    { encoding: "utf8" },
+  );
+  if (built.status !== 0) {
+    throw new Error(
+      `could not build the bundled direct-input helper: ${built.stderr || built.stdout || built.error?.message || built.status}`,
+    );
+  }
+  return executable;
+}
+
 async function runAgentScreenInput() {
   const inputOutput = nodePath.join(
     sandbox,
@@ -564,11 +611,11 @@ async function runAgentScreenInput() {
   );
   const direct = process.env.POND_BENCH_AGENT_INPUT_BACKEND === "direct";
   const metadata = direct ? await agentWindowMetadata() : null;
-  const script = nodePath.join(
-    __dirname,
-    direct ? "agent-screen-direct-input.py" : "agent-screen-input.cjs",
-  );
-  const command = direct ? "python3" : process.execPath;
+  const helper = direct ? directInputHelper() : null;
+  const script = direct
+    ? null
+    : nodePath.join(__dirname, "agent-screen-input.cjs");
+  const command = direct ? helper : process.execPath;
   const environment = {
     ...process.env,
     POND_BENCH_AGENT_INPUT_OUTPUT: inputOutput,
@@ -584,7 +631,7 @@ async function runAgentScreenInput() {
     environment.POND_BENCH_AGENT_WINDOW_HEIGHT = String(metadata.height ?? 0);
   }
   await new Promise((resolve, reject) => {
-    const child = spawn(command, [script], {
+    const child = spawn(command, script ? [script] : [], {
       env: environment,
       stdio: ["ignore", "ignore", "pipe"],
     });

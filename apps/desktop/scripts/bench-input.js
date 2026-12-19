@@ -170,6 +170,8 @@
       positive: 0,
       negative: 0,
     };
+    const wheelTiming = [];
+    const probeStarted = performance.now();
     const initial = scrollerSnapshot(scroller);
     const scroll = {
       events: 0,
@@ -201,6 +203,12 @@
       deltaY.absTotal += Math.abs(amount);
       if (amount > 0) deltaY.positive += amount;
       if (amount < 0) deltaY.negative += amount;
+      wheelTiming.push({
+        atMs: performance.now() - probeStarted,
+        timeStamp: event.timeStamp,
+        trusted: event.isTrusted,
+        deltaY: amount,
+      });
     };
 
     const sampleScroll = () => {
@@ -262,6 +270,7 @@
           trusted,
           untrusted,
           deltaY,
+          wheelTiming,
           scroll,
         };
         return finalReport;

@@ -87,6 +87,12 @@ coregraphics.CGEventGetTimestamp.argtypes = [ctypes.c_void_p]
 coregraphics.CGEventGetTimestamp.restype = ctypes.c_uint64
 coregraphics.CGEventGetIntegerValueField.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
 coregraphics.CGEventGetIntegerValueField.restype = ctypes.c_int64
+coregraphics.CGEventSetIntegerValueField.argtypes = [
+    ctypes.c_void_p,
+    ctypes.c_uint32,
+    ctypes.c_int64,
+]
+coregraphics.CGEventSetIntegerValueField.restype = None
 coregraphics.CGEventPostToPid.argtypes = [ctypes.c_int32, ctypes.c_void_p]
 coregraphics.CGEventPostToPid.restype = None
 corefoundation.CFRelease.argtypes = [ctypes.c_void_p]
@@ -249,11 +255,10 @@ def focus_without_raise():
 
 
 def stamp_routing(event, local_x, local_y):
-    if ss_set_integer is not None:
-        ss_set_integer(event, 40, pid)
-        ss_set_integer(event, 51, window_id)
-        ss_set_integer(event, 91, window_id)
-        ss_set_integer(event, 92, window_id)
+    for field, value in ((40, pid), (51, window_id), (91, window_id), (92, window_id)):
+        coregraphics.CGEventSetIntegerValueField(event, field, value)
+        if ss_set_integer is not None:
+            ss_set_integer(event, field, value)
     if ss_set_window_location is not None:
         ss_set_window_location(event, CGPoint(local_x, local_y))
 

@@ -305,7 +305,6 @@ static WakePoint wake_window(void) {
   if (group == 0) group = 1;
   move_pointer(wake_x, wake_y);
   post_mouse(kCGEventLeftMouseDown, wake_x, wake_y, 1, group);
-  sleep_seconds(0.03);
   post_mouse(kCGEventLeftMouseUp, wake_x, wake_y, 1, group);
   sleep_seconds(0.05);
   WakePoint point = {

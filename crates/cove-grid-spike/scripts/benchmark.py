@@ -234,6 +234,7 @@ class XTest:
             "pattern": self.PATTERN,
             "steps": len(plan),
             "physicalClicks": len(plan) * CLICKS_PER_STEP,
+            "macScrollSign": getattr(self, "scroll_sign", None),
             "logicalPixelsPerStep": 120,
             "startedEpochMs": started_epoch_ms,
             "elapsedMs": (finished_mono - started_mono) * 1000.0,
@@ -266,7 +267,8 @@ class MacInput:
         "Up": 126,
     }
 
-    def __init__(self):
+    def __init__(self, scroll_sign: int = -1):
+        self.scroll_sign = scroll_sign
         self.coregraphics = ctypes.CDLL("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")
         self.corefoundation = ctypes.CDLL(
             "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation"
@@ -352,9 +354,9 @@ class MacInput:
         if button == 1:
             self._left_click()
         elif button == 4:
-            self._scroll(120)
+            self._scroll(-WHEEL_DELTA * self.scroll_sign)
         elif button == 5:
-            self._scroll(-120)
+            self._scroll(WHEEL_DELTA * self.scroll_sign)
         else:
             raise RuntimeError(f"unsupported macOS synthetic button {button}")
 
@@ -945,6 +947,15 @@ def validity_report(raw: dict, process: dict, input_report: dict, window: dict) 
         warnings.append("application observed no scroll events")
     if scroll.get("movementPx", 0.0) < 1000.0:
         warnings.append("application scroll movement was implausibly small")
+    started_epoch = input_report.get("startedEpochMs")
+    first_movement = next(
+        (entry for entry in raw.get("scrollLog", []) if entry.get("top", 0.0) != 0.0),
+        None,
+    )
+    if started_epoch is not None and first_movement is not None:
+        first_movement_latency = first_movement["systemTimeMs"] - started_epoch
+        if first_movement_latency > 2500.0:
+            warnings.append("first scrolling movement started late; check input focus and macOS scroll direction")
     if raw.get("frameClockEnabled") and frames.get("count", 0) < expected:
         warnings.append("frame clock sample count is implausibly low")
     if process.get("samples", 0) < 100:
@@ -1092,7 +1103,7 @@ def run_once(args, run_index: int) -> dict:
 
         sampler = ProcessSampler(process.pid, args.sample_ms)
         sampler.start()
-        input_driver = MacInput() if sys.platform == "darwin" else XTest(args.display)
+        input_driver = MacInput(args.mac_scroll_sign) if sys.platform == "darwin" else XTest(args.display)
         resize_process = None
         resize_queue = None
         try:
@@ -1155,6 +1166,7 @@ def main() -> None:
     parser.add_argument("--display", default=":1")
     parser.add_argument("--frame-clock", action="store_true")
     parser.add_argument("--interactive", action="store_true")
+    parser.add_argument("--mac-scroll-sign", type=int, choices=(-1, 1), default=-1)
     args = parser.parse_args()
 
     runs = []

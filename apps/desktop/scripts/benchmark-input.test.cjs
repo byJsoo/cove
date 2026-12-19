@@ -109,6 +109,10 @@ void test("inputMetadata discloses the input implementation", () => {
   assert.equal(agentScreen.trusted, true);
   assert.match(agentScreen.method, /Agent Screen/);
   assert.match(agentScreen.implementation, /control socket/);
+  assert.match(
+    inputMetadata("agent-screen", "direct").implementation,
+    /CoreGraphics\/SkyLight/,
+  );
 });
 
 function browsingDetail({ trustedWheel = 0, untrustedWheel = 188 } = {}) {

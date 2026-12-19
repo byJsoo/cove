@@ -48,7 +48,10 @@ try {
   console.error(`benchmark-library: ${error?.message ?? error}`);
   process.exit(2);
 }
-const input = inputMetadata(inputMode);
+const input = inputMetadata(
+  inputMode,
+  process.env.POND_BENCH_AGENT_INPUT_BACKEND ?? "control",
+);
 const browse = browsePatternMetadata(browsePattern);
 const BENCH_INPUT_SOURCE = benchInputSource();
 /** Real imports give every copy a finished record, thumbnail and blurhash to start from. */

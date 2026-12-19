@@ -80,7 +80,7 @@ function browsePatternMetadata(pattern) {
   };
 }
 
-function inputMetadata(mode) {
+function inputMetadata(mode, agentBackend = "control") {
   return {
     mode,
     trusted: mode !== "untrusted",
@@ -91,7 +91,9 @@ function inputMetadata(mode) {
         : mode === "xtest"
           ? "xdotool XTest OS input with shared renderer telemetry"
           : mode === "agent-screen"
-            ? "Agent Screen control socket input with shared renderer telemetry"
+            ? agentBackend === "direct"
+              ? "direct process-targeted CoreGraphics/SkyLight input with shared renderer telemetry"
+              : "Agent Screen control socket input with shared renderer telemetry"
             : "shared renderer script apps/desktop/scripts/bench-input.js evaluated with executeJavaScript",
   };
 }

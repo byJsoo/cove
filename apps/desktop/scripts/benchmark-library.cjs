@@ -79,7 +79,8 @@ if (!["prepare", "measure"].includes(phase) || !(size > 0) || !sandbox) {
 }
 
 keepPainting();
-if (inputMode !== "xtest") {
+const keepWindowsOnscreen = process.env.POND_BENCH_ONSCREEN === "1";
+if (inputMode !== "xtest" && !keepWindowsOnscreen) {
   app.on("browser-window-created", (_, win) => keepOffscreen(win));
 }
 
@@ -580,6 +581,12 @@ async function main() {
     onStep,
     onReloadDomReady: phase === "measure" ? installBenchInput : undefined,
   });
+  if (keepWindowsOnscreen) {
+    win.webContents.setBackgroundThrottling(false);
+    win.setPosition(0, 0);
+    win.setContentSize(WINDOW_SIZE.width, WINDOW_SIZE.height);
+    win.showInactive();
+  }
   const ctx = driver(win, { sandbox, onStep });
   if (phase === "prepare") {
     await prepare(ctx);
@@ -597,6 +604,7 @@ async function main() {
     memory: process.platform === "darwin" ? "footprint" : "working set",
     input,
     browse,
+    windowPlacement: keepWindowsOnscreen ? "onscreen" : "offscreen",
     firstCard,
     scenarios,
     validityWarnings,

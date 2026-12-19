@@ -313,8 +313,10 @@ def sleep_until(deadline):
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             return
-        if remaining > 0.016:
-            time.sleep(remaining - 0.015)
+        if remaining > 0.03:
+            time.sleep(remaining - 0.025)
+        elif remaining > 0.002:
+            time.sleep(remaining / 2)
         else:
             time.sleep(0)
 

@@ -638,7 +638,7 @@ async function browseAgentScreen(win) {
           : "control",
       displayId: Number(process.env.POND_BENCH_AGENT_DISPLAY_ID),
       scale: Number(process.env.POND_BENCH_AGENT_SCALE ?? 1),
-      window: windowMetadata,
+      window: await windowMetadata,
       input: dose,
     },
   };

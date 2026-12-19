@@ -2,9 +2,10 @@
  * Benchmarks memory and CPU on generated Libraries of 100, 5,000 and 50,000 Saves and prints one table.
  * Each size gets its own sandbox: one Electron run builds the Library, a fresh one measures it.
  * `--sizes=100,5000` picks other sizes; `--measure-runs=3` repeats measurement after one prepare; `--json=<file>` keeps the raw numbers.
- * `--input=trusted|untrusted|xtest` chooses trusted host input, the shared renderer-input control, or Linux XTest OS input.
+ * `--input=trusted|untrusted|xtest|agent-screen` chooses trusted host input, the shared renderer-input control, Linux XTest OS input, or isolated Agent Screen input.
  */
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import {
   existsSync,
   mkdtempSync,
@@ -18,6 +19,7 @@ import path from "node:path";
 
 const require = createRequire(import.meta.url);
 const { formatTable } = require("./benchmark/report.cjs");
+const { AgentScreenControl } = require("./agent-screen-control.cjs");
 const {
   browsePatternMetadata,
   parseBenchmarkInput,
@@ -63,7 +65,127 @@ if (!Number.isInteger(measureRuns) || measureRuns < 1) {
   process.exit(1);
 }
 
+function benchmarkEnvironment(phase, saves, sandbox, output, status, display) {
+  const inherited = Object.fromEntries(
+    Object.entries(process.env).filter(
+      ([name, value]) =>
+        value !== undefined &&
+        (name.startsWith("POND_BENCH_") || name === "POND_KEEP_SANDBOX"),
+    ),
+  );
+  return {
+    ...inherited,
+    POND_SANDBOX: sandbox,
+    POND_BENCH_PHASE: phase,
+    POND_BENCH_SAVES: String(saves),
+    POND_BENCH_OUTPUT: output,
+    POND_BENCH_INPUT: inputMode,
+    POND_BENCH_BROWSE_PATTERN: browsePattern,
+    POND_BENCH_STATUS: status,
+    POND_BENCH_AGENT_DISPLAY_ID: String(display.displayId),
+    POND_BENCH_AGENT_SCALE: String(display.scale),
+    POND_BENCH_ONSCREEN: "1",
+  };
+}
+
+function processActive(pid) {
+  const result = spawnSync("ps", ["-o", "stat=", "-p", String(pid)], {
+    encoding: "utf8",
+  });
+  if (result.status !== 0) return false;
+  const state = result.stdout.trim();
+  return state.length > 0 && !state.startsWith("Z");
+}
+
+async function wait(ms) {
+  await new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+}
+
+async function runAgentScreen(phase, saves, sandbox, output) {
+  const status = path.join(
+    sandbox,
+    `${phase}-${Date.now()}-${randomUUID()}.status.json`,
+  );
+  const environment = benchmarkEnvironment(
+    phase,
+    saves,
+    sandbox,
+    output,
+    status,
+    agentScreen.display,
+  );
+  const script = path.join(here, "benchmark-library.cjs");
+  const launch = await agentScreen.control.call(
+    "launchApp",
+    {
+      displayId: agentScreen.display.displayId,
+      app: agentScreen.electronBundle,
+      arguments: [script],
+      environment,
+    },
+    60_000,
+  );
+  const pid = launch.pid;
+  if (!Number.isInteger(pid)) {
+    throw new Error(
+      `Agent Screen launch returned no benchmark pid: ${JSON.stringify(launch)}`,
+    );
+  }
+  const windowId = launch.window?.windowId;
+  if (Number.isInteger(windowId)) {
+    await agentScreen.control.call(
+      "placeWindow",
+      {
+        displayId: agentScreen.display.displayId,
+        windowId,
+        x: 0,
+        y: 0,
+        timeoutSeconds: 5,
+      },
+      8000,
+    );
+  }
+
+  const timeoutMs =
+    Number(environment.POND_BENCH_TIMEOUT_MS ?? 1_800_000) + 30_000;
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (existsSync(status)) {
+      const finished = JSON.parse(readFileSync(status, "utf8"));
+      if (finished.state === "completed") {
+        for (
+          let waited = 0;
+          waited < 10_000 && processActive(pid);
+          waited += 100
+        ) {
+          await wait(100);
+        }
+        return;
+      }
+      const message = finished.error?.message ?? "unknown benchmark failure";
+      const stack = finished.error?.stack ? `\n${finished.error.stack}` : "";
+      throw new Error(
+        `${phase} ${saves} Saves failed at ${finished.step}: ${message}${stack}`,
+      );
+    }
+    if (!processActive(pid)) {
+      await wait(500);
+      if (existsSync(status)) continue;
+      throw new Error(
+        `${phase} ${saves} Saves exited before writing its status file`,
+      );
+    }
+    await wait(200);
+  }
+  throw new Error(`${phase} ${saves} Saves timed out after ${timeoutMs} ms`);
+}
+
 function run(phase, saves, sandbox, output) {
+  if (inputMode === "agent-screen") {
+    return runAgentScreen(phase, saves, sandbox, output);
+  }
   return new Promise((resolve, reject) => {
     const child = spawn(electron, [path.join(here, "benchmark-library.cjs")], {
       env: {
@@ -90,27 +212,89 @@ function run(phase, saves, sandbox, output) {
   });
 }
 
-const runs = [];
-for (const saves of sizes) {
-  const sandbox = mkdtempSync(path.join(tmpdir(), "pond-bench-"));
-  const output = path.join(sandbox, "result.json");
-  try {
-    const started = Date.now();
-    console.error(
-      `bench:libraries: building ${saves.toLocaleString("en-US")} Saves`,
-    );
-    await run("prepare", saves, sandbox, output);
-    for (let measureRun = 1; measureRun <= measureRuns; measureRun += 1) {
-      console.error(
-        `bench:libraries: measuring ${saves.toLocaleString("en-US")} Saves, run ${measureRun}/${measureRuns} (built in ${Math.round((Date.now() - started) / 1000)} s)`,
-      );
-      await run("measure", saves, sandbox, output);
-      const measured = JSON.parse(readFileSync(output, "utf8"));
-      measured.measureRun = measureRun;
-      runs.push(measured);
+async function createAgentScreenDisplay() {
+  if (process.platform !== "darwin") {
+    throw new Error("--input=agent-screen is only available on macOS");
+  }
+  const control = new AgentScreenControl(process.env.POND_BENCH_AGENT_SOCKET);
+  let connected = false;
+  let firstError = null;
+  for (let attempt = 0; attempt < 40 && !connected; attempt += 1) {
+    try {
+      await control.connect(2000);
+      connected = true;
+    } catch (error) {
+      firstError ??= error;
+      if (attempt === 0) spawnSync("open", ["-a", "Agent Screen"]);
+      await wait(250);
     }
-  } finally {
-    rmSync(sandbox, { recursive: true, force: true });
+  }
+  if (!connected) {
+    throw new Error(
+      `could not connect to Agent Screen control socket: ${firstError?.message ?? firstError}`,
+    );
+  }
+  const width = Number(process.env.POND_BENCH_WINDOW_WIDTH ?? 1440);
+  const height = Number(process.env.POND_BENCH_WINDOW_HEIGHT ?? 1000);
+  const display = await control.call("createDisplay", {
+    sessionKey: `pond-electron-benchmark:${process.pid}:${randomUUID()}`,
+    client: "Devin",
+    title: "Pond Electron grid benchmark",
+    width: Math.min(2560, width + 40),
+    height: Math.min(1600, height + 72),
+    new: false,
+  });
+  if (!Number.isInteger(display.displayId)) {
+    throw new Error(
+      `Agent Screen did not create a display: ${JSON.stringify(display)}`,
+    );
+  }
+  const bundle = path.resolve(path.dirname(electron), "..", "..");
+  const preview = display.preview_url ?? display.previewUrl;
+  if (preview) console.error(`Agent Display preview: ${preview}`);
+  return { control, display, electronBundle: bundle };
+}
+
+const agentScreen =
+  inputMode === "agent-screen" ? await createAgentScreenDisplay() : null;
+const runs = [];
+try {
+  for (const saves of sizes) {
+    const sandbox = mkdtempSync(path.join(tmpdir(), "pond-bench-"));
+    const output = path.join(sandbox, "result.json");
+    try {
+      const started = Date.now();
+      console.error(
+        `bench:libraries: building ${saves.toLocaleString("en-US")} Saves`,
+      );
+      await run("prepare", saves, sandbox, output);
+      for (let measureRun = 1; measureRun <= measureRuns; measureRun += 1) {
+        console.error(
+          `bench:libraries: measuring ${saves.toLocaleString("en-US")} Saves, run ${measureRun}/${measureRuns} (built in ${Math.round((Date.now() - started) / 1000)} s)`,
+        );
+        await run("measure", saves, sandbox, output);
+        const measured = JSON.parse(readFileSync(output, "utf8"));
+        measured.measureRun = measureRun;
+        runs.push(measured);
+      }
+    } finally {
+      rmSync(sandbox, { recursive: true, force: true });
+    }
+  }
+} finally {
+  if (agentScreen) {
+    try {
+      await agentScreen.control.call(
+        "endDisplay",
+        { displayId: agentScreen.display.displayId },
+        5000,
+      );
+    } catch (error) {
+      console.error(
+        `bench:libraries: could not end the Agent Display cleanly: ${error?.message ?? error}`,
+      );
+    }
+    agentScreen.control.close();
   }
 }
 

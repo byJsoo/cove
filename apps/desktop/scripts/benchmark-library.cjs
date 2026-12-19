@@ -89,7 +89,8 @@ if (
 }
 
 keepPainting();
-const keepWindowsOnscreen = process.env.POND_BENCH_ONSCREEN === "1";
+const keepWindowsOnscreen =
+  process.env.POND_BENCH_ONSCREEN === "1" || inputMode === "agent-screen";
 if (inputMode !== "xtest" && !keepWindowsOnscreen) {
   app.on("browser-window-created", (_, win) => keepOffscreen(win));
 }
@@ -103,8 +104,30 @@ const deadline = setTimeout(
   Number(process.env.POND_BENCH_TIMEOUT_MS ?? 1_800_000),
 );
 
+const statusPath = process.env.POND_BENCH_STATUS;
+
+function writeStatus(state, error = null) {
+  if (!statusPath) return;
+  writeFileSync(
+    statusPath,
+    `${JSON.stringify({
+      state,
+      phase,
+      saves: size,
+      step,
+      error: error
+        ? {
+            message: error?.message ?? String(error),
+            stack: error?.stack ?? null,
+          }
+        : null,
+    })}\n`,
+  );
+}
+
 function fail(error) {
   clearTimeout(deadline);
+  writeStatus("failed", error);
   console.error(`BENCHMARK_FAILED ${phase} ${size} at ${step}`);
   console.error(error?.stack ?? error);
   app.exit(1);
@@ -487,7 +510,73 @@ async function browseXtest(win) {
   };
 }
 
+async function runAgentScreenInput() {
+  const inputOutput = nodePath.join(
+    sandbox,
+    `agent-screen-input-${process.pid}-${Date.now()}.json`,
+  );
+  const script = nodePath.join(__dirname, "agent-screen-input.cjs");
+  await new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [script], {
+      env: {
+        ...process.env,
+        ELECTRON_RUN_AS_NODE: "1",
+        POND_BENCH_AGENT_INPUT_OUTPUT: inputOutput,
+        POND_BENCH_WINDOW_MS: String(WINDOW_MS),
+      },
+      stdio: ["ignore", "ignore", "pipe"],
+    });
+    let stderr = "";
+    child.stderr.on("data", (chunk) => {
+      stderr = `${stderr}${chunk}`.slice(-8000);
+    });
+    child.once("error", reject);
+    child.once("close", (code, signal) => {
+      if (code === 0) resolve();
+      else
+        reject(
+          new Error(
+            `agent-screen input exited with ${code ?? signal}${stderr ? `: ${stderr}` : ""}`,
+          ),
+        );
+    });
+  });
+  return JSON.parse(readFileSync(inputOutput, "utf8"));
+}
+
+async function browseAgentScreen(win) {
+  const expectedSteps = realisticExpectedSteps(
+    WINDOW_MS,
+    browse.burstMs,
+    browse.pauseMs,
+    browse.eventIntervalMs,
+  );
+  const browsing = evalIn(
+    win,
+    `window.__pondBenchInput.browseGridExternal(${WINDOW_MS}, { steps: ${expectedSteps}, graceMs: 5000 })`,
+    WINDOW_MS + 10_000,
+  );
+  const dose = await runAgentScreenInput();
+  const detail = await browsing;
+  return {
+    ...detail,
+    agentScreen: {
+      displayId: Number(process.env.POND_BENCH_AGENT_DISPLAY_ID),
+      scale: Number(process.env.POND_BENCH_AGENT_SCALE ?? 1),
+      input: dose,
+    },
+  };
+}
+
 function browseMeasured(win) {
+  if (inputMode === "agent-screen") {
+    if (browsePattern !== "realistic") {
+      throw new Error(
+        "--browse-pattern=stress is not implemented for Agent Screen input",
+      );
+    }
+    return browseAgentScreen(win);
+  }
   if (inputMode === "xtest") {
     if (browsePattern !== "stress") {
       throw new Error(
@@ -597,15 +686,18 @@ async function main() {
   });
   if (keepWindowsOnscreen) {
     win.webContents.setBackgroundThrottling(false);
-    win.setPosition(0, 0);
     win.setContentSize(WINDOW_SIZE.width, WINDOW_SIZE.height);
-    win.show();
-    win.moveTop();
+    if (inputMode !== "agent-screen") {
+      win.setPosition(0, 0);
+      win.show();
+      win.moveTop();
+    }
   }
   const ctx = driver(win, { sandbox, onStep });
   if (phase === "prepare") {
     await prepare(ctx);
     clearTimeout(deadline);
+    writeStatus("completed");
     app.exit(0);
     return;
   }
@@ -625,6 +717,7 @@ async function main() {
     validityWarnings,
   };
   if (output) writeFileSync(output, JSON.stringify(run, null, 2));
+  writeStatus("completed");
   console.log(`BENCHMARK_MEASURED ${JSON.stringify(run)}`);
   app.exit(0);
 }

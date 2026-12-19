@@ -1,7 +1,7 @@
 const { readFileSync } = require("node:fs");
 const nodePath = require("node:path");
 
-const INPUT_MODES = new Set(["trusted", "untrusted", "xtest"]);
+const INPUT_MODES = new Set(["trusted", "untrusted", "xtest", "agent-screen"]);
 const BROWSE_PATTERNS = new Set(["stress", "realistic"]);
 const INPUT_METHODS = {
   trusted:
@@ -10,6 +10,8 @@ const INPUT_METHODS = {
     "untrusted DOM mouse/keyboard/wheel events plus programmatic scrollTop movement",
   xtest:
     "OS-level XTest pointer wheel input observed as trusted by the renderer",
+  "agent-screen":
+    "process-targeted Agent Screen wheel input on an isolated virtual display",
 };
 
 function inputOption(argv) {
@@ -19,7 +21,7 @@ function inputOption(argv) {
   }
   if (argv.includes("--input")) {
     throw new Error(
-      "--input must use --input=trusted, --input=untrusted, or --input=xtest",
+      "--input must use --input=trusted, --input=untrusted, --input=xtest, or --input=agent-screen",
     );
   }
   return matches[0]?.slice("--input=".length) ?? null;
@@ -29,7 +31,7 @@ function parseBenchmarkInput(argv = [], env = {}) {
   const mode = inputOption(argv) ?? env.POND_BENCH_INPUT ?? "trusted";
   if (!INPUT_MODES.has(mode)) {
     throw new Error(
-      `input mode must be trusted, untrusted, or xtest, got ${mode}`,
+      `input mode must be trusted, untrusted, xtest, or agent-screen, got ${mode}`,
     );
   }
   return mode;
@@ -88,7 +90,9 @@ function inputMetadata(mode) {
         ? "Electron main-process webContents.sendInputEvent"
         : mode === "xtest"
           ? "xdotool XTest OS input with shared renderer telemetry"
-          : "shared renderer script apps/desktop/scripts/bench-input.js evaluated with executeJavaScript",
+          : mode === "agent-screen"
+            ? "Agent Screen control socket input with shared renderer telemetry"
+            : "shared renderer script apps/desktop/scripts/bench-input.js evaluated with executeJavaScript",
   };
 }
 
@@ -106,7 +110,7 @@ function browsingInputWarnings(detail = {}, options = {}) {
       );
     }
   }
-  const externallyDriven = Boolean(detail.xtest);
+  const externallyDriven = Boolean(detail.xtest || detail.agentScreen);
   if (
     !externallyDriven &&
     Number.isInteger(detail.steps) &&

@@ -27,12 +27,16 @@ void test("parseBenchmarkInput accepts the environment and CLI untrusted control
   );
   assert.equal(parseBenchmarkInput(["--input=trusted"], {}), "trusted");
   assert.equal(parseBenchmarkInput(["--input=xtest"], {}), "xtest");
+  assert.equal(
+    parseBenchmarkInput(["--input=agent-screen"], {}),
+    "agent-screen",
+  );
 });
 
 void test("parseBenchmarkInput rejects invalid and repeated input modes", () => {
   assert.throws(
     () => parseBenchmarkInput([], { POND_BENCH_INPUT: "dom" }),
-    /trusted, untrusted, or xtest/,
+    /trusted, untrusted, xtest, or agent-screen/,
   );
   assert.throws(() => parseBenchmarkInput(["--input"], {}), /--input=trusted/);
   assert.throws(
@@ -100,6 +104,11 @@ void test("inputMetadata discloses the input implementation", () => {
   assert.equal(xtest.trusted, true);
   assert.match(xtest.method, /XTest/);
   assert.match(xtest.implementation, /xdotool/);
+  const agentScreen = inputMetadata("agent-screen");
+  assert.equal(agentScreen.mode, "agent-screen");
+  assert.equal(agentScreen.trusted, true);
+  assert.match(agentScreen.method, /Agent Screen/);
+  assert.match(agentScreen.implementation, /control socket/);
 });
 
 function browsingDetail({ trustedWheel = 0, untrustedWheel = 188 } = {}) {

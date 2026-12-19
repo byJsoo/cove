@@ -2,6 +2,7 @@
 import ctypes
 import json
 import os
+import struct
 import sys
 import time
 from pathlib import Path
@@ -11,12 +12,13 @@ duration_ms = int(os.environ.get("POND_BENCH_WINDOW_MS", "15000"))
 lines_per_step = int(os.environ.get("POND_BENCH_AGENT_LINES_PER_STEP", "3"))
 pixels_per_line = int(os.environ.get("POND_BENCH_AGENT_PIXELS_PER_LINE", "40"))
 scale = float(os.environ.get("POND_BENCH_AGENT_SCALE", "1"))
-input_x = float(os.environ.get("POND_BENCH_AGENT_INPUT_X", "500")) * scale
-input_y = float(os.environ.get("POND_BENCH_AGENT_INPUT_Y", "500")) * scale
+input_x_logical = float(os.environ.get("POND_BENCH_AGENT_INPUT_X", "500"))
+input_y_logical = float(os.environ.get("POND_BENCH_AGENT_INPUT_Y", "500"))
 pid = int(os.environ.get("POND_BENCH_AGENT_PID", "0"))
 window_id = int(os.environ.get("POND_BENCH_AGENT_WINDOW_ID", "0"))
 window_x = float(os.environ.get("POND_BENCH_AGENT_WINDOW_X", "0"))
 window_y = float(os.environ.get("POND_BENCH_AGENT_WINDOW_Y", "0"))
+window_width = float(os.environ.get("POND_BENCH_AGENT_WINDOW_WIDTH", "0"))
 burst_ms = 1200
 pause_ms = 900
 step_ms = 32
@@ -29,13 +31,33 @@ if not output or pid <= 0 or window_id <= 0:
     sys.exit(2)
 
 
+def uptime_ns():
+    clock = getattr(time, "CLOCK_UPTIME_RAW", None)
+    if clock is not None:
+        return time.clock_gettime_ns(clock)
+    return time.monotonic_ns()
+
+
 class CGPoint(ctypes.Structure):
     _fields_ = [("x", ctypes.c_double), ("y", ctypes.c_double)]
 
 
-coregraphics = ctypes.CDLL("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")
-corefoundation = ctypes.CDLL("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")
-coregraphics.CGEventCreateMouseEvent.argtypes = [ctypes.c_void_p, ctypes.c_uint32, CGPoint, ctypes.c_uint32]
+class ProcessSerialNumber(ctypes.Structure):
+    _fields_ = [("high", ctypes.c_uint32), ("low", ctypes.c_uint32)]
+
+
+coregraphics = ctypes.CDLL(
+    "/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics"
+)
+corefoundation = ctypes.CDLL(
+    "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation"
+)
+coregraphics.CGEventCreateMouseEvent.argtypes = [
+    ctypes.c_void_p,
+    ctypes.c_uint32,
+    CGPoint,
+    ctypes.c_uint32,
+]
 coregraphics.CGEventCreateMouseEvent.restype = ctypes.c_void_p
 coregraphics.CGEventCreateScrollWheelEvent2.argtypes = [
     ctypes.c_void_p,
@@ -56,7 +78,9 @@ corefoundation.CFRelease.argtypes = [ctypes.c_void_p]
 corefoundation.CFRelease.restype = None
 
 try:
-    skylight = ctypes.CDLL("/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight")
+    skylight = ctypes.CDLL(
+        "/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight"
+    )
     ss_post_to_pid = skylight.SLEventPostToPid
     ss_post_to_pid.argtypes = [ctypes.c_int32, ctypes.c_void_p]
     ss_post_to_pid.restype = None
@@ -67,6 +91,7 @@ try:
     ss_set_window_location.argtypes = [ctypes.c_void_p, CGPoint]
     ss_set_window_location.restype = None
 except (OSError, AttributeError):
+    skylight = None
     ss_post_to_pid = None
     ss_set_integer = None
     ss_set_window_location = None
@@ -74,34 +99,187 @@ except (OSError, AttributeError):
 posting_route = "skylight" if ss_post_to_pid is not None else "coregraphics"
 
 
-def post(event, x, y):
-    if not event:
-        raise RuntimeError("CoreGraphics event creation failed")
-    coregraphics.CGEventSetTimestamp(event, time.monotonic_ns())
+def process_symbols():
+    libraries = [ctypes.CDLL(None)]
+    if skylight is not None:
+        libraries.insert(0, skylight)
+    try:
+        libraries.append(
+            ctypes.CDLL(
+                "/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices"
+            )
+        )
+    except OSError:
+        pass
+
+    def find(*names):
+        for name in names:
+            for library in libraries:
+                try:
+                    return getattr(library, name)
+                except AttributeError:
+                    pass
+        return None
+
+    return find
+
+
+find_process_symbol = process_symbols()
+main_connection_id = find_process_symbol("CGSMainConnectionID", "SLSMainConnectionID")
+get_window_owner = find_process_symbol("SLSGetWindowOwner")
+get_connection_psn = find_process_symbol("SLSGetConnectionPSN")
+get_front_process = find_process_symbol("_SLPSGetFrontProcess")
+get_process_for_pid = find_process_symbol("GetProcessForPID")
+post_event_record_to = find_process_symbol("SLPSPostEventRecordTo")
+
+if main_connection_id is not None:
+    main_connection_id.restype = ctypes.c_uint32
+    main_connection_id.argtypes = []
+if get_window_owner is not None:
+    get_window_owner.restype = ctypes.c_int32
+    get_window_owner.argtypes = [
+        ctypes.c_uint32,
+        ctypes.c_uint32,
+        ctypes.POINTER(ctypes.c_uint32),
+    ]
+if get_connection_psn is not None:
+    get_connection_psn.restype = ctypes.c_int32
+    get_connection_psn.argtypes = [
+        ctypes.c_uint32,
+        ctypes.POINTER(ProcessSerialNumber),
+    ]
+if get_front_process is not None:
+    get_front_process.restype = ctypes.c_int32
+    get_front_process.argtypes = [ctypes.POINTER(ProcessSerialNumber)]
+if get_process_for_pid is not None:
+    get_process_for_pid.restype = ctypes.c_int32
+    get_process_for_pid.argtypes = [
+        ctypes.c_int32,
+        ctypes.POINTER(ProcessSerialNumber),
+    ]
+if post_event_record_to is not None:
+    post_event_record_to.restype = ctypes.c_int32
+    post_event_record_to.argtypes = [
+        ctypes.POINTER(ProcessSerialNumber),
+        ctypes.POINTER(ctypes.c_uint8),
+    ]
+
+
+def target_psn():
+    if (
+        main_connection_id is not None
+        and get_window_owner is not None
+        and get_connection_psn is not None
+    ):
+        owner = ctypes.c_uint32()
+        if (
+            get_window_owner(main_connection_id(), window_id, ctypes.byref(owner))
+            == 0
+            and owner.value != 0
+        ):
+            psn = ProcessSerialNumber()
+            if get_connection_psn(owner.value, ctypes.byref(psn)) == 0:
+                return psn
+    if get_process_for_pid is None:
+        return None
+    psn = ProcessSerialNumber()
+    if get_process_for_pid(pid, ctypes.byref(psn)) != 0:
+        return None
+    return psn
+
+
+def focus_without_raise():
+    if get_front_process is None or post_event_record_to is None:
+        return False, "focus symbols unavailable"
+    front = ProcessSerialNumber()
+    if get_front_process(ctypes.byref(front)) != 0:
+        return False, "front process unavailable"
+    target = target_psn()
+    if target is None:
+        return False, "target process serial number unavailable"
+    if ctypes.string_at(ctypes.byref(front), ctypes.sizeof(front)) == ctypes.string_at(
+        ctypes.byref(target), ctypes.sizeof(target)
+    ):
+        return False, "target is already front"
+    record = (ctypes.c_uint8 * 0xF8)()
+    record[0x04] = 0xF8
+    record[0x08] = 0x0D
+    struct.pack_into("<I", record, 0x3C, window_id)
+    record[0x8A] = 0x01
+    accepted = (
+        post_event_record_to(
+            ctypes.byref(target),
+            ctypes.cast(record, ctypes.POINTER(ctypes.c_uint8)),
+        )
+        == 0
+    )
+    return accepted, "posted" if accepted else "focus record rejected"
+
+
+def stamp_routing(event, local_x, local_y):
     if ss_set_integer is not None:
         ss_set_integer(event, 40, pid)
         ss_set_integer(event, 51, window_id)
         ss_set_integer(event, 91, window_id)
         ss_set_integer(event, 92, window_id)
-        if ss_set_window_location is not None:
-            ss_set_window_location(event, CGPoint(x - window_x, y - window_y))
+    if ss_set_window_location is not None:
+        ss_set_window_location(event, CGPoint(local_x, local_y))
+
+
+def post_created(event, local_x, local_y):
+    if not event:
+        raise RuntimeError("CoreGraphics event creation failed")
+    stamp_routing(event, local_x, local_y)
+    coregraphics.CGEventSetTimestamp(event, uptime_ns())
     if ss_post_to_pid is not None:
         ss_post_to_pid(pid, event)
     else:
         coregraphics.CGEventPostToPid(pid, event)
-    corefoundation.CFRelease(event)
+    corefoundation.CFRelease(ctypes.c_void_p(event))
+
+
+def local_point(x, y):
+    return x - window_x, y - window_y
+
+
+def post_mouse(kind, x, y, clicks, group):
+    local_x, local_y = local_point(x, y)
+    event = coregraphics.CGEventCreateMouseEvent(None, kind, CGPoint(x, y), 0)
+    if event:
+        if ss_set_integer is not None:
+            ss_set_integer(event, 1, clicks)  # kCGMouseEventClickState
+            ss_set_integer(event, 3, 0)  # kCGMouseEventButtonNumber: left
+            ss_set_integer(event, 7, 3)  # kCGMouseEventSubtype: touch
+            ss_set_integer(event, 58, group)  # click group
+    post_created(event, local_x, local_y)
 
 
 def move(x, y):
-    event = coregraphics.CGEventCreateMouseEvent(None, 5, CGPoint(x, y), 0)
-    post(event, x, y)
+    post_mouse(5, x, y, 0, 0)
 
 
 def scroll(delta_lines, x, y):
-    event = coregraphics.CGEventCreateScrollWheelEvent2(None, 1, 2, delta_lines, 0, 0)
+    local_x, local_y = local_point(x, y)
+    event = coregraphics.CGEventCreateScrollWheelEvent2(
+        None, 1, 2, delta_lines, 0, 0
+    )
     if event:
         coregraphics.CGEventSetLocation(event, CGPoint(x, y))
-    post(event, x, y)
+    post_created(event, local_x, local_y)
+
+
+def wake_window():
+    logical_window_x = window_x / scale
+    logical_window_y = window_y / scale
+    logical_width = (window_width or 1200 * scale) / scale
+    wake_x = (logical_window_x + logical_width * 0.5) * scale
+    wake_y = (logical_window_y + 6.0) * scale
+    group = (uptime_ns() & 0x7FFFFFFF) or 1
+    move(wake_x, wake_y)
+    post_mouse(1, wake_x, wake_y, 1, group)
+    post_mouse(2, wake_x, wake_y, 1, group)
+    time.sleep(0.05)
+    return {"x": wake_x / scale, "y": wake_y / scale}
 
 
 def plan(duration):
@@ -123,7 +301,10 @@ def percentile(values, p):
     if not values:
         return 0.0
     ordered = sorted(values)
-    index = min(len(ordered) - 1, max(0, int((p / 100.0) * len(ordered) + 0.999999) - 1))
+    index = min(
+        len(ordered) - 1,
+        max(0, int((p / 100.0) * len(ordered) + 0.999999) - 1),
+    )
     return ordered[index]
 
 
@@ -142,6 +323,22 @@ def main():
     steps = plan(duration_ms)
     events = []
     post_latencies = []
+    focus_started = time.monotonic()
+    focus_accepted, focus_detail = focus_without_raise()
+    focus = {
+        "accepted": focus_accepted,
+        "detail": focus_detail,
+        "elapsedMs": (time.monotonic() - focus_started) * 1000.0,
+    }
+    if focus_accepted:
+        time.sleep(0.05)
+    try:
+        focus["wake"] = wake_window()
+    except Exception as error:
+        focus["wakeError"] = str(error)
+
+    input_x = input_x_logical * scale
+    input_y = input_y_logical * scale
     move(input_x, input_y)
     started = time.monotonic()
     started_epoch_ms = time.time() * 1000.0
@@ -172,6 +369,7 @@ def main():
         "steps": len(events),
         "events": len(events),
         "expectedSteps": len(steps),
+        "focus": focus,
         "inputEvents": events,
         "logicalLinesPerStep": lines_per_step,
         "logicalPixelsPerStep": lines_per_step * pixels_per_line,
@@ -182,7 +380,9 @@ def main():
         "meanLatenessMs": sum(lateness) / len(lateness) if lateness else 0.0,
         "maxAckLatenessMs": max(post_latencies, default=0.0),
         "p95AckLatenessMs": percentile(post_latencies, 95.0),
-        "meanAckLatenessMs": sum(post_latencies) / len(post_latencies) if post_latencies else 0.0,
+        "meanAckLatenessMs": (
+            sum(post_latencies) / len(post_latencies) if post_latencies else 0.0
+        ),
     }
     Path(output).write_text(json.dumps(payload, indent=2) + "\n")
 

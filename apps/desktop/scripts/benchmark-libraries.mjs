@@ -127,6 +127,8 @@ async function runAgentScreen(phase, saves, sandbox, output) {
     },
     60_000,
   );
+  const requestedWidth = Number(process.env.POND_BENCH_WINDOW_WIDTH ?? 1440);
+  const requestedHeight = Number(process.env.POND_BENCH_WINDOW_HEIGHT ?? 1000);
   const pid = launch.pid;
   if (!Number.isInteger(pid)) {
     throw new Error(
@@ -157,6 +159,8 @@ async function runAgentScreen(phase, saves, sandbox, output) {
         windowId,
         x: placedWindow?.x ?? 0,
         y: placedWindow?.y ?? 0,
+        width: placedWindow?.width ?? requestedWidth,
+        height: placedWindow?.height ?? requestedHeight + 32,
       })}\n`,
     );
   }

@@ -555,6 +555,8 @@ async function runAgentScreenInput() {
     environment.POND_BENCH_AGENT_WINDOW_ID = String(metadata.windowId);
     environment.POND_BENCH_AGENT_WINDOW_X = String(metadata.x ?? 0);
     environment.POND_BENCH_AGENT_WINDOW_Y = String(metadata.y ?? 0);
+    environment.POND_BENCH_AGENT_WINDOW_WIDTH = String(metadata.width ?? 0);
+    environment.POND_BENCH_AGENT_WINDOW_HEIGHT = String(metadata.height ?? 0);
   }
   await new Promise((resolve, reject) => {
     const child = spawn(command, [script], {

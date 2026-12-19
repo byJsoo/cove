@@ -197,6 +197,7 @@ class InputDriver:
             "macScrollSource": getattr(self, "scroll_source_mode", None),
             "macScrollLocation": getattr(self, "scroll_location", None),
             "macScrollTap": getattr(self, "scroll_tap", None),
+            "macScrollUserData": getattr(self, "scroll_user_data", None),
             "logicalPixelsPerStep": WHEEL_DELTA,
             "startedEpochMs": started_epoch_ms,
             "elapsedMs": (finished_mono - started_mono) * 1000.0,
@@ -308,6 +309,7 @@ class MacInput(InputDriver):
         scroll_source: str = "none",
         scroll_location: bool = True,
         scroll_tap: str = "hid",
+        scroll_user_data: int = 0,
     ):
         self.scroll_sign = scroll_sign
         self.scroll_mode = scroll_mode
@@ -315,6 +317,7 @@ class MacInput(InputDriver):
         self.scroll_source_mode = scroll_source
         self.scroll_location = scroll_location
         self.scroll_tap = scroll_tap
+        self.scroll_user_data = scroll_user_data
         self.coregraphics = ctypes.CDLL("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")
         self.corefoundation = ctypes.CDLL(
             "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation"
@@ -436,6 +439,9 @@ class MacInput(InputDriver):
         if event:
             if self.scroll_location:
                 self.coregraphics.CGEventSetLocation(event, CGPoint(self.x, self.y))
+            if self.scroll_user_data:
+                # kCGEventSourceUserData is field 42.
+                self.coregraphics.CGEventSetIntegerValueField(event, 42, self.scroll_user_data)
             if self.scroll_mode == "continuous":
                 # kCGScrollWheelEventIsContinuous is field 88 and
                 # kCGScrollWheelEventScrollPhase is field 99. A nonzero
@@ -1264,6 +1270,7 @@ def run_once(args, run_index: int) -> dict:
                 scroll_source=args.mac_scroll_source,
                 scroll_location=not args.mac_scroll_no_location,
                 scroll_tap=args.mac_scroll_tap,
+                scroll_user_data=args.mac_scroll_user_data,
             )
             if sys.platform == "darwin"
             else XTest(args.display)
@@ -1355,6 +1362,7 @@ def main() -> None:
     parser.add_argument("--mac-scroll-source", choices=("none", "hid", "private"), default="none")
     parser.add_argument("--mac-scroll-no-location", action="store_true")
     parser.add_argument("--mac-scroll-tap", choices=("hid", "session"), default="hid")
+    parser.add_argument("--mac-scroll-user-data", type=lambda value: int(value, 0), default=0)
     parser.add_argument("--window-width", type=int, default=WINDOW_WIDTH)
     parser.add_argument("--window-height", type=int, default=WINDOW_HEIGHT)
     args = parser.parse_args()

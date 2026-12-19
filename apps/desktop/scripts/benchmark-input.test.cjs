@@ -6,8 +6,11 @@ const {
   browsePatternMetadata,
   browsingInputWarnings,
   inputMetadata,
+  interactionMetadata,
   parseBenchmarkInput,
   parseBrowsePattern,
+  parseInteractive,
+  trustedKeyCode,
 } = require("./benchmark-input.cjs");
 
 void test("parseBenchmarkInput defaults to the published trusted-input baseline", () => {
@@ -43,6 +46,57 @@ void test("parseBenchmarkInput rejects invalid and repeated input modes", () => 
     () => parseBenchmarkInput(["--input=trusted", "--input=untrusted"], {}),
     /passed twice/,
   );
+});
+
+void test("parseInteractive defaults off and accepts CLI and environment booleans", () => {
+  assert.equal(parseInteractive([], {}), false);
+  assert.equal(parseInteractive(["--interactive"], {}), true);
+  assert.equal(parseInteractive(["--interactive=false"], {}), false);
+  assert.equal(parseInteractive([], { POND_BENCH_INTERACTIVE: "1" }), true);
+  assert.equal(
+    parseInteractive(["--interactive=false"], {
+      POND_BENCH_INTERACTIVE: "true",
+    }),
+    false,
+  );
+});
+
+void test("parseInteractive rejects invalid and repeated booleans", () => {
+  assert.throws(
+    () => parseInteractive([], { POND_BENCH_INTERACTIVE: "often" }),
+    /true or false/,
+  );
+  assert.throws(
+    () => parseInteractive(["--interactive=sometimes"], {}),
+    /true or false/,
+  );
+  assert.throws(
+    () => parseInteractive(["--interactive", "--interactive=false"], {}),
+    /passed twice/,
+  );
+});
+
+void test("trustedKeyCode translates DOM arrow names for Electron input", () => {
+  assert.equal(trustedKeyCode("ArrowRight"), "Right");
+  assert.equal(trustedKeyCode("ArrowDown"), "Down");
+  assert.equal(trustedKeyCode("Enter"), "Enter");
+});
+
+void test("interactionMetadata records the product-adapted interactive workload", () => {
+  assert.equal(interactionMetadata(false).enabled, false);
+  const metadata = interactionMetadata(true, { width: 1440, height: 1000 });
+  assert.equal(metadata.enabled, true);
+  assert.equal(metadata.prelude.keyboardNavigationEvents, 2);
+  assert.deepEqual(metadata.prelude.navigationKeys, [
+    "ArrowRight",
+    "ArrowRight",
+  ]);
+  assert.deepEqual(
+    metadata.measuredKeySchedule.map((step) => step.key),
+    ["Enter", "ArrowRight", "ArrowRight", "Escape"],
+  );
+  assert.equal(metadata.resizeSchedule.length, 4);
+  assert.match(metadata.productAdaptation, /horizontal Save-viewer stepping/);
 });
 
 void test("parseBrowsePattern defaults to stress and accepts the realistic control", () => {
@@ -292,6 +346,93 @@ void test("browsingInputWarnings reports broken dose, trust, frame, scroll, and 
   );
 });
 
+function interactiveDetail() {
+  return {
+    steps: 226,
+    events: 226,
+    expectedSteps: 226,
+    maximum: 2742,
+    endTop: 1,
+    expectedEndTop: 999,
+    scrollMovement: 2742,
+    inputProbe: {
+      events: { wheel: 226, keydown: 4 },
+      trusted: { wheel: 226 },
+      untrusted: { wheel: 0 },
+    },
+    frameStats: { count: 20 },
+    thumbnails: { cards: 10 },
+    interactivePrelude: {
+      selectionClicks: 2,
+      keyboardNavigationEvents: 2,
+      detailsOpenCloseCycles: 1,
+    },
+    interactiveKeyEvents: [
+      { key: "Enter" },
+      { key: "ArrowRight" },
+      { key: "ArrowRight" },
+      { key: "Escape" },
+    ],
+    interaction: {
+      selectionEvents: 2,
+      selectionChanges: 1,
+      keyboardSelectionEvents: 4,
+      detailsOpened: 2,
+      detailsClosed: 2,
+      detailsOpenAtEnd: false,
+    },
+    resizeEvents: [1, 2, 3, 4].map((index) => ({
+      index,
+      settled: true,
+    })),
+  };
+}
+
+void test("browsingInputWarnings validates interactive effects rather than exact scroll position", () => {
+  assert.deepEqual(
+    browsingInputWarnings(interactiveDetail(), {
+      windowMs: 3000,
+      expectedTrusted: true,
+      interactive: true,
+    }),
+    [],
+  );
+});
+
+void test("browsingInputWarnings reports missing interactive effects", () => {
+  const detail = interactiveDetail();
+  detail.inputProbe.events.keydown = 1;
+  detail.interaction.selectionEvents = 0;
+  detail.interaction.selectionChanges = 0;
+  detail.interaction.keyboardSelectionEvents = 2;
+  detail.interaction.detailsClosed = 1;
+  detail.interaction.detailsOpenAtEnd = true;
+  detail.resizeEvents[2].settled = false;
+  const warnings = browsingInputWarnings(detail, {
+    windowMs: 3000,
+    expectedTrusted: true,
+    interactive: true,
+  });
+  for (const pattern of [
+    /click selection was not observed/,
+    /click selection did not change the grid selection/,
+    /keyboard navigation was not observed/,
+    /details open\/close cycles were not observed/,
+    /details were still open/,
+    /resize steps did not settle/,
+    /keyboard input did not reach the renderer probe/,
+  ]) {
+    assert.ok(
+      warnings.some((warning) => pattern.test(warning)),
+      `missing ${pattern} in ${warnings.join("; ")}`,
+    );
+  }
+  assert.ok(
+    !warnings.some((warning) => /instead of the commanded/.test(warning)),
+    `interactive validation compared scroll positions: ${warnings.join("; ")}`,
+  );
+});
+
 void test("browsingInputWarnings reports unstable geometry and commanded-position drift", () => {
   const detail = {
     ...browsingDetail(),
@@ -339,6 +480,7 @@ void test("the shared renderer input script parses and exposes its marker API", 
     "waitForSelector",
     "startInputProbe",
     "startFrameStats",
+    "startInteractionProbe",
     "thumbnailReport",
     "settleGridGeometry",
     "warmGridPagination",

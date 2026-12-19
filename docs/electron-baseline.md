@@ -271,6 +271,19 @@ pnpm --filter @pond/desktop bench:libraries -- \
 
 The default input mode remains the legacy trusted-input baseline. For an input-controlled comparison, run the same command with `--input=untrusted`. Both modes execute the shared `apps/desktop/scripts/bench-input.js` implementation. Electron result JSON records the input implementation, first-card observation, input dose/trust split, scroll geometry/movement, frame-interval statistics, thumbnail completeness, previews, and input-validity warnings. In realistic mode, untrusted input also reports active-burst frame timing.
 
+For the interactive slice, add `--interactive` to a trusted realistic browsing run:
+
+```bash
+pnpm --filter @pond/desktop bench:libraries -- \
+  --sizes=5000 \
+  --input=trusted \
+  --browse-pattern=realistic \
+  --interactive \
+  --json="$PWD/docs/baselines/electron-linux-x64-interactive.json"
+```
+
+The interactive slice matches the native spike's schedule: two selection clicks, one pre-measurement details open/close cycle with two keyboard-navigation inputs, then a measured realistic-scroll window containing Enter, two keyboard-navigation inputs, Escape, and four viewport resize/restore steps. It records click selection, cursor or details-target movement, details open/close state, keyboard input delivery, input drain, scroll geometry, frame timing, thumbnail state, and resize settlement. Exact final-scroll-position validation is intentionally disabled in this mode because Pond's full Save viewer covers the grid while open; interactive validation is effect-based instead. The two navigation inputs are `ArrowRight` rather than the native spike's spatial Right/Down pair because plain ArrowDown is not Save-viewer navigation in the Electron product. The result JSON discloses that product adaptation.
+
 For the macOS isolated-display measurement, run from `apps/desktop` after building and use the direct Agent Screen backend:
 
 ```bash
@@ -293,6 +306,7 @@ Before production renderer optimization can be called evidence-backed, this base
 - deeper function-level renderer CPU attribution after the paint-window optimization, especially React commit, style/layout, paint, image decoding, ResizeObserver, and compositing costs;
 - controlled macOS CPU/power attribution under defined system load, building on the cold/warm repeatability probe;
 - pagination warm-up validation that proves the loaded-result count, not merely a stable scroll extent;
+- externally driven OS-level interactive input for the macOS Agent Screen comparison; the current interactive slice is validated with trusted Electron `webContents.sendInputEvent` input;
 - image-decode-settled thumbnail completeness after externally driven scrolling;
 - query/filter/search latency at the required sizes;
 - cold and warm start to first usable card, including cold pagination/hydration rather than only the pre-warmed browsing grid;

@@ -3,6 +3,18 @@ const nodePath = require("node:path");
 
 const INPUT_MODES = new Set(["trusted", "untrusted", "xtest", "agent-screen"]);
 const BROWSE_PATTERNS = new Set(["stress", "realistic"]);
+const INTERACTIVE_MEASURED_KEY_SCHEDULE = [
+  { atMs: 2200, key: "Enter" },
+  { atMs: 5000, key: "ArrowRight" },
+  { atMs: 8500, key: "ArrowRight" },
+  { atMs: 13_000, key: "Escape" },
+];
+const TRUSTED_KEY_CODES = {
+  ArrowLeft: "Left",
+  ArrowRight: "Right",
+  ArrowUp: "Up",
+  ArrowDown: "Down",
+};
 const INPUT_METHODS = {
   trusted:
     "trusted Electron webContents.sendInputEvent mouse/keyboard/wheel input",
@@ -13,6 +25,10 @@ const INPUT_METHODS = {
   "agent-screen":
     "process-targeted Agent Screen wheel input on an isolated virtual display",
 };
+
+function trustedKeyCode(key) {
+  return TRUSTED_KEY_CODES[key] ?? key;
+}
 
 function inputOption(argv) {
   const matches = argv.filter((arg) => arg.startsWith("--input="));
@@ -61,6 +77,45 @@ function parseBrowsePattern(argv = [], env = {}) {
   return pattern;
 }
 
+function interactiveOption(argv) {
+  const matches = argv.filter(
+    (arg) => arg === "--interactive" || arg.startsWith("--interactive="),
+  );
+  if (matches.length > 1) {
+    throw new Error("--interactive was passed twice");
+  }
+  if (
+    argv.some(
+      (arg) => arg.startsWith("--interactive") && !matches.includes(arg),
+    )
+  ) {
+    throw new Error(
+      "--interactive must use --interactive, --interactive=true, or --interactive=false",
+    );
+  }
+  return matches[0] ?? null;
+}
+
+function parseBooleanOption(value, name) {
+  if (["1", "true", "yes"].includes(value)) return true;
+  if (["0", "false", "no"].includes(value)) return false;
+  throw new Error(`${name} must be true or false, got ${value}`);
+}
+
+function parseInteractive(argv = [], env = {}) {
+  const option = interactiveOption(argv);
+  if (option === "--interactive") return true;
+  if (option?.startsWith("--interactive=")) {
+    return parseBooleanOption(
+      option.slice("--interactive=".length).toLowerCase(),
+      "--interactive",
+    );
+  }
+  const value = env.POND_BENCH_INTERACTIVE;
+  if (value === undefined) return false;
+  return parseBooleanOption(value.toLowerCase(), "POND_BENCH_INTERACTIVE");
+}
+
 function browsePatternMetadata(pattern) {
   if (pattern === "realistic") {
     return {
@@ -96,6 +151,112 @@ function inputMetadata(mode, agentBackend = "control") {
               : "Agent Screen control socket input with shared renderer telemetry"
             : "shared renderer script apps/desktop/scripts/bench-input.js evaluated with executeJavaScript",
   };
+}
+
+function interactiveResizeSchedule(width, height) {
+  return [
+    {
+      atMs: 3500,
+      width: Math.round((width * 5) / 6),
+      height: Math.round((height * 9) / 10),
+    },
+    { atMs: 7000, width, height },
+    {
+      atMs: 10_500,
+      width: Math.round((width * 55) / 72),
+      height: Math.round((height * 17) / 20),
+    },
+    { atMs: 13_500, width, height },
+  ];
+}
+
+function interactionMetadata(enabled, windowSize = {}) {
+  if (!enabled) return { enabled: false };
+  return {
+    enabled: true,
+    description:
+      "interactive slice: click selection, details open/close, product keyboard navigation, realistic scrolling, and timed viewport resizes",
+    productAdaptation:
+      "Electron uses horizontal Save-viewer stepping for the two keyboard-navigation inputs because plain ArrowDown does not navigate image Saves; the native spike uses spatial Right/Down navigation",
+    prelude: {
+      selectionClicks: 2,
+      keyboardNavigationEvents: 2,
+      detailsOpenCloseCycles: 1,
+      navigationKeys: ["ArrowRight", "ArrowRight"],
+    },
+    measuredKeySchedule: INTERACTIVE_MEASURED_KEY_SCHEDULE,
+    resizeSchedule:
+      windowSize.width && windowSize.height
+        ? interactiveResizeSchedule(windowSize.width, windowSize.height)
+        : [],
+  };
+}
+
+function interactiveWarnings(detail = {}) {
+  const warnings = [];
+  const prelude = detail.interactivePrelude;
+  if (!prelude) {
+    warnings.push("interactive prelude telemetry is missing");
+  } else {
+    if (prelude.selectionClicks !== 2) {
+      warnings.push(
+        "interactive prelude did not deliver the two selection clicks",
+      );
+    }
+    if (prelude.keyboardNavigationEvents !== 2) {
+      warnings.push(
+        "interactive prelude did not deliver two keyboard-navigation inputs",
+      );
+    }
+    if (prelude.detailsOpenCloseCycles !== 1) {
+      warnings.push(
+        "interactive prelude did not complete one details open/close cycle",
+      );
+    }
+  }
+  if (
+    (detail.interactiveKeyEvents ?? []).length !==
+    INTERACTIVE_MEASURED_KEY_SCHEDULE.length
+  ) {
+    warnings.push("measured interactive keyboard schedule did not complete");
+  }
+  const probe = detail.interaction;
+  if (!probe) {
+    warnings.push("interactive effect telemetry is missing");
+  } else {
+    if ((probe.selectionEvents ?? 0) < 2) {
+      warnings.push("interactive click selection was not observed");
+    }
+    if ((probe.selectionChanges ?? 0) < 1) {
+      warnings.push(
+        "interactive click selection did not change the grid selection",
+      );
+    }
+    if ((probe.keyboardSelectionEvents ?? 0) < 4) {
+      warnings.push("interactive keyboard navigation was not observed");
+    }
+    if ((probe.detailsOpened ?? 0) < 2 || (probe.detailsClosed ?? 0) < 2) {
+      warnings.push("details open/close cycles were not observed");
+    }
+    if (probe.detailsOpenAtEnd) {
+      warnings.push(
+        "details were still open when the interactive measurement ended",
+      );
+    }
+  }
+  const resizeEvents = detail.resizeEvents ?? [];
+  if (resizeEvents.length !== 4) {
+    warnings.push("interactive resize schedule did not complete");
+  } else if (!resizeEvents.every((event) => event.settled)) {
+    warnings.push("one or more interactive resize steps did not settle");
+  }
+  const keydowns = detail.inputProbe?.events?.keydown ?? 0;
+  if (keydowns < INTERACTIVE_MEASURED_KEY_SCHEDULE.length) {
+    warnings.push(
+      "measured interactive keyboard input did not reach the renderer probe",
+    );
+  }
+  return warnings;
 }
 
 function browsingInputWarnings(detail = {}, options = {}) {
@@ -206,6 +367,7 @@ function browsingInputWarnings(detail = {}, options = {}) {
     warnings.push("scrolling did not settle after the browsing input ended");
   }
   if (
+    !options.interactive &&
     Number.isFinite(detail.expectedEndTop) &&
     Number.isFinite(validationEndTop) &&
     Math.abs(validationEndTop - detail.expectedEndTop) > 1
@@ -217,6 +379,7 @@ function browsingInputWarnings(detail = {}, options = {}) {
   if ((detail.thumbnails?.cards ?? 0) === 0) {
     warnings.push("thumbnail telemetry observed no rendered Library cards");
   }
+  if (options.interactive) warnings.push(...interactiveWarnings(detail));
   return warnings;
 }
 
@@ -229,6 +392,10 @@ module.exports = {
   browsePatternMetadata,
   browsingInputWarnings,
   inputMetadata,
+  interactionMetadata,
+  interactiveResizeSchedule,
   parseBenchmarkInput,
   parseBrowsePattern,
+  parseInteractive,
+  trustedKeyCode,
 };

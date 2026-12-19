@@ -32,8 +32,12 @@ const {
   browsePatternMetadata,
   browsingInputWarnings,
   inputMetadata,
+  interactionMetadata,
+  interactiveResizeSchedule,
   parseBenchmarkInput,
   parseBrowsePattern,
+  parseInteractive,
+  trustedKeyCode,
 } = require("./benchmark-input.cjs");
 const { card, select } = require("./harness/steps.cjs");
 
@@ -43,9 +47,11 @@ const sandbox = process.env.POND_SANDBOX;
 const output = process.env.POND_BENCH_OUTPUT;
 let inputMode;
 let browsePattern;
+let interactiveMode;
 try {
   inputMode = parseBenchmarkInput(process.argv, process.env);
   browsePattern = parseBrowsePattern(process.argv, process.env);
+  interactiveMode = parseInteractive(process.argv, process.env);
 } catch (error) {
   console.error(`benchmark-library: ${error?.message ?? error}`);
   process.exit(2);
@@ -66,6 +72,7 @@ const WINDOW_SIZE = {
   width: Number(process.env.POND_BENCH_WINDOW_WIDTH ?? 1440),
   height: Number(process.env.POND_BENCH_WINDOW_HEIGHT ?? 1000),
 };
+const interaction = interactionMetadata(interactiveMode, WINDOW_SIZE);
 const PALETTE = [
   ["#0f766e", "#99f6e4"],
   ["#b45309", "#fde68a"],
@@ -80,6 +87,19 @@ const IMAGE_SIZES = [
   [1200, 1200],
   [1600, 900],
 ];
+
+if (interactiveMode && inputMode !== "trusted") {
+  console.error(
+    "benchmark-library: --interactive currently supports --input=trusted only.",
+  );
+  process.exit(2);
+}
+if (interactiveMode && browsePattern !== "realistic") {
+  console.error(
+    "benchmark-library: --interactive requires --browse-pattern=realistic.",
+  );
+  process.exit(2);
+}
 
 if (
   !["prepare", "measure"].includes(phase) ||
@@ -350,6 +370,135 @@ function realisticExpectedEndTop(
   return position;
 }
 
+function sendTrustedMouseClick(win, x, y, clickCount) {
+  win.webContents.sendInputEvent({ type: "mouseMove", x, y });
+  win.webContents.sendInputEvent({
+    type: "mouseDown",
+    x,
+    y,
+    button: "left",
+    clickCount,
+  });
+  win.webContents.sendInputEvent({
+    type: "mouseUp",
+    x,
+    y,
+    button: "left",
+    clickCount,
+  });
+}
+
+function sendTrustedKey(win, key) {
+  const keyCode = trustedKeyCode(key);
+  win.webContents.sendInputEvent({ type: "keyDown", keyCode });
+  win.webContents.sendInputEvent({ type: "keyUp", keyCode });
+}
+
+async function waitForRenderer(win, js, ms, what) {
+  const started = Date.now();
+  while (Date.now() - started < ms) {
+    if (await evalIn(win, js, 3000)) return true;
+    await sleep(50);
+  }
+  throw new Error(`${what} timed out after ${ms} ms`);
+}
+
+async function firstCardPoint(win) {
+  const point = await evalIn(
+    win,
+    `(() => {
+      const card = document.querySelector("[data-library-card][data-save-id]");
+      const option = card?.querySelector('[role="option"]');
+      if (!card || !option) return null;
+      const rect = option.getBoundingClientRect();
+      return {
+        id: card.dataset.saveId,
+        x: Math.round(rect.left + rect.width / 2),
+        y: Math.round(rect.top + rect.height / 2),
+      };
+    })()`,
+  );
+  if (!point)
+    throw new Error("interactive prelude found no visible Library card");
+  return point;
+}
+
+async function driveInteractivePrelude(win) {
+  const started = Date.now();
+  const events = [];
+  const record = (action, extra = {}) => {
+    events.push({ action, timeMs: Date.now() - started, ...extra });
+  };
+  const point = await firstCardPoint(win);
+  sendTrustedMouseClick(win, point.x, point.y, 1);
+  record("click", { x: point.x, y: point.y, saveId: point.id });
+  await sleep(120);
+  sendTrustedMouseClick(win, point.x, point.y, 2);
+  record("doubleClick", { x: point.x, y: point.y, saveId: point.id });
+  await waitForRenderer(
+    win,
+    'Boolean(document.querySelector("[data-save-details]"))',
+    5000,
+    "interactive prelude details open",
+  );
+  await sleep(350);
+  sendTrustedKey(win, "ArrowRight");
+  record("key", { key: "ArrowRight" });
+  await sleep(120);
+  sendTrustedKey(win, "ArrowRight");
+  record("key", { key: "ArrowRight" });
+  await sleep(350);
+  sendTrustedKey(win, "Escape");
+  record("key", { key: "Escape" });
+  await waitForRenderer(
+    win,
+    '!document.querySelector("[data-save-details]")',
+    5000,
+    "interactive prelude details close",
+  );
+  await sleep(200);
+  return {
+    selectionClicks: 2,
+    keyboardNavigationEvents: 2,
+    detailsOpenCloseCycles: 1,
+    events,
+  };
+}
+
+async function driveInteractiveResize(win) {
+  const schedule = interactiveResizeSchedule(
+    WINDOW_SIZE.width,
+    WINDOW_SIZE.height,
+  );
+  const started = Date.now();
+  const events = [];
+  for (const step of schedule) {
+    const waitMs = step.atMs - (Date.now() - started);
+    if (waitMs > 0) await sleep(waitMs);
+    win.setContentSize(step.width, step.height);
+    const timeMs = Date.now() - started;
+    const deadline = Date.now() + 1500;
+    let actual = win.getContentSize();
+    while (
+      Date.now() < deadline &&
+      (actual[0] !== step.width || actual[1] !== step.height)
+    ) {
+      await sleep(25);
+      actual = win.getContentSize();
+    }
+    events.push({
+      scheduledOffsetMs: step.atMs,
+      timeMs,
+      width: step.width,
+      height: step.height,
+      actualWidth: actual[0],
+      actualHeight: actual[1],
+      settled: actual[0] === step.width && actual[1] === step.height,
+    });
+  }
+  return events;
+}
+
 /** Sends trusted input in short skimming bursts separated by rendering pauses. */
 async function browseTrustedRealistic(win) {
   const x = Math.round(WINDOW_SIZE.width / 2);
@@ -366,8 +515,23 @@ async function browseTrustedRealistic(win) {
   let burstTurns = 0;
   let previousDirection = null;
   let burstCount = 0;
+  const pendingKeys = interactiveMode
+    ? interaction.measuredKeySchedule.map((step) => ({ ...step }))
+    : [];
+  const interactiveKeyEvents = [];
   while (Date.now() < end) {
     const elapsed = Math.min(WINDOW_MS, Date.now() - started);
+    while (pendingKeys.length > 0 && elapsed >= pendingKeys[0].atMs) {
+      const step = pendingKeys.shift();
+      sendTrustedKey(win, step.key);
+      interactiveKeyEvents.push({
+        action: "key",
+        key: step.key,
+        scheduledOffsetMs: step.atMs,
+        timeMs: elapsed,
+        latenessMs: elapsed - step.atMs,
+      });
+    }
     const burstIndex = Math.floor(elapsed / cycleMs);
     const burstElapsed = elapsed % cycleMs;
     if (burstElapsed < burstMs) {
@@ -408,6 +572,7 @@ async function browseTrustedRealistic(win) {
     burstMs,
     pauseMs,
     eventIntervalMs: tickMs,
+    interactiveKeyEvents,
   };
 }
 
@@ -438,12 +603,38 @@ async function browseTrusted(win) {
   return { steps: turns, events: turns, reversals };
 }
 
+async function drainInputEvents(win, expectedEvents, ms = 250) {
+  const started = Date.now();
+  let observed = 0;
+  while (Date.now() - started < ms) {
+    observed =
+      (await evalIn(
+        win,
+        "window.__pondBenchTelemetry?.inputProbe.counts().events.wheel ?? 0",
+        3000,
+      )) ?? 0;
+    if (observed >= expectedEvents) break;
+    await sleep(10);
+  }
+  return {
+    expectedEvents,
+    observedEvents: observed,
+    waitMs: Date.now() - started,
+    timedOut: observed < expectedEvents,
+  };
+}
+
 async function browseTrustedWithTelemetry(win) {
   await startBrowseTelemetry(win);
+  const resizing = interactiveMode ? driveInteractiveResize(win) : null;
   const dose = await browseTrusted(win);
+  const resizeEvents = resizing ? await resizing : null;
+  const inputDrain = interactiveMode
+    ? await drainInputEvents(win, dose.events)
+    : null;
   const telemetry = await stopBrowseTelemetry(win);
   const scroll = telemetry.inputProbe.scroll;
-  return {
+  const detail = {
     ...dose,
     startTop: scroll.startTop,
     endTop: scroll.endTop,
@@ -456,6 +647,12 @@ async function browseTrustedWithTelemetry(win) {
     scrollMovement: scroll.movement,
     ...telemetry,
   };
+  if (resizeEvents) detail.resizeEvents = resizeEvents;
+  if (inputDrain) {
+    detail.inputDrain = inputDrain;
+    detail.inputDrainMs = inputDrain.waitMs;
+  }
+  return detail;
 }
 
 function xtestDose(windowMs) {
@@ -871,12 +1068,36 @@ async function measure(ctx, win) {
     "window.__pondBenchInput.settleGridGeometry()",
     35_000,
   );
+  let interactivePrelude = null;
+  if (interactiveMode) {
+    await evalIn(
+      win,
+      `(() => {
+        window.__pondBenchInteractionProbe =
+          window.__pondBenchInput.startInteractionProbe();
+        return true;
+      })()`,
+      5000,
+    );
+    interactivePrelude = await driveInteractivePrelude(win);
+  }
   const browsing = await scenario(() => browseMeasured(win));
   const scrollSettle = await evalIn(
     win,
     "window.__pondBenchInput.settleGridScroll()",
     5000,
   );
+  const interactionProbe = interactiveMode
+    ? await evalIn(
+        win,
+        `(() => {
+          const probe = window.__pondBenchInteractionProbe;
+          delete window.__pondBenchInteractionProbe;
+          return probe ? probe.stop() : null;
+        })()`,
+        5000,
+      )
+    : null;
   scenarios.browsing = {
     memoryMB: browsing.peakMB,
     cpuPercent: browsing.cpuPercent,
@@ -885,6 +1106,9 @@ async function measure(ctx, win) {
     paginationWarmup: browsingWarmup,
     geometry: browsingGeometry,
   };
+  if (interactivePrelude)
+    scenarios.browsing.interactivePrelude = interactivePrelude;
+  if (interactionProbe) scenarios.browsing.interaction = interactionProbe;
   if (!BROWSING_ONLY) {
     onStep("previews");
     await ctx.navigate("/");
@@ -909,6 +1133,7 @@ async function measure(ctx, win) {
   const validityWarnings = browsingInputWarnings(scenarios.browsing, {
     windowMs: WINDOW_MS,
     expectedTrusted: input.trusted,
+    interactive: interactiveMode,
   });
   return { scenarios, firstCard, validityWarnings };
 }
@@ -956,6 +1181,7 @@ async function main() {
     memory: process.platform === "darwin" ? "footprint" : "working set",
     input,
     browse,
+    interaction,
     windowPlacement: keepWindowsOnscreen ? "onscreen" : "offscreen",
     firstCard,
     scenarios,

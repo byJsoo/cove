@@ -869,6 +869,161 @@
     };
   }
 
+  const selectedInteractionCard = () =>
+    document.querySelector(`${CARD_SELECTOR}[data-selected="true"]`);
+  const cursorInteractionCard = () =>
+    document.querySelector(`${CARD_SELECTOR}[data-cursor]`);
+  function startInteractionProbe() {
+    const started = performance.now();
+    let selectionId = selectedInteractionCard()?.dataset.saveId ?? null;
+    let cursorId = cursorInteractionCard()?.dataset.saveId ?? null;
+    let detailsOpen = Boolean(document.querySelector("[data-save-details]"));
+    let detailsLabel =
+      document
+        .querySelector("[data-save-details]")
+        ?.getAttribute("aria-label") ?? null;
+    let stopped = false;
+    let finalReport = null;
+    const pendingNavigationKeys = [];
+    const report = {
+      selectionEvents: 0,
+      selectionChanges: 0,
+      cursorEvents: 0,
+      keyboardSelectionEvents: 0,
+      detailsOpened: 0,
+      detailsClosed: 0,
+      resizeEvents: 0,
+      log: [],
+    };
+
+    const log = (action, detail = {}) => {
+      if (report.log.length >= 200) return;
+      report.log.push({
+        action,
+        atMs: roundMs(performance.now() - started),
+        ...detail,
+      });
+    };
+
+    const consumePendingNavigationKey = () => {
+      const now = performance.now() - started;
+      const pending = pendingNavigationKeys.find(
+        (entry) => !entry.counted && now - entry.atMs <= 1500,
+      );
+      if (!pending) return null;
+      pending.counted = true;
+      return pending.key;
+    };
+
+    const scan = () => {
+      if (stopped) return;
+      let keyboardEffect = null;
+      const nextSelectionId = selectedInteractionCard()?.dataset.saveId ?? null;
+      if (nextSelectionId && nextSelectionId !== selectionId) {
+        selectionId = nextSelectionId;
+        report.selectionChanges += 1;
+        log("selection", { id: selectionId });
+      }
+
+      const nextCursorId = cursorInteractionCard()?.dataset.saveId ?? null;
+      if (nextCursorId && nextCursorId !== cursorId) {
+        cursorId = nextCursorId;
+        report.cursorEvents += 1;
+        keyboardEffect = consumePendingNavigationKey();
+        if (keyboardEffect) {
+          log("keyboardSelection", { id: cursorId, key: keyboardEffect });
+        } else {
+          log("cursor", { id: cursorId });
+        }
+      }
+
+      const page = document.querySelector("[data-save-details]");
+      const nextDetailsLabel = page?.getAttribute("aria-label") ?? null;
+      if (nextDetailsLabel && nextDetailsLabel !== detailsLabel) {
+        detailsLabel = nextDetailsLabel;
+        keyboardEffect ??= consumePendingNavigationKey();
+        log(keyboardEffect ? "keyboardDetailsNavigation" : "detailsTarget", {
+          label: detailsLabel,
+          key: keyboardEffect,
+        });
+      }
+
+      const nextDetailsOpen = Boolean(page);
+      if (nextDetailsOpen !== detailsOpen) {
+        detailsOpen = nextDetailsOpen;
+        if (detailsOpen) report.detailsOpened += 1;
+        else report.detailsClosed += 1;
+        log(detailsOpen ? "detailsOpen" : "detailsClose");
+      }
+      if (keyboardEffect) report.keyboardSelectionEvents += 1;
+    };
+
+    const keyListener = (event) => {
+      if (
+        !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)
+      ) {
+        return;
+      }
+      pendingNavigationKeys.push({
+        key: event.key,
+        atMs: performance.now() - started,
+        counted: false,
+      });
+    };
+    const clickListener = (event) => {
+      const card = event.target?.closest?.(CARD_SELECTOR);
+      if (!card) return;
+      report.selectionEvents += 1;
+      log("clickSelection", {
+        id: card.dataset.saveId,
+        clickCount: event.detail,
+      });
+    };
+    const resizeListener = () => {
+      report.resizeEvents += 1;
+      log("windowResize", {
+        width: window.innerWidth,
+        height: window.innerHeight,
+      });
+    };
+    const interval = setInterval(scan, 25);
+    window.addEventListener("keydown", keyListener, {
+      capture: true,
+      passive: true,
+    });
+    window.addEventListener("resize", resizeListener, { passive: true });
+    window.addEventListener("click", clickListener, {
+      capture: true,
+      passive: true,
+    });
+
+    return {
+      stop() {
+        if (finalReport) return finalReport;
+        scan();
+        stopped = true;
+        clearInterval(interval);
+        window.removeEventListener("keydown", keyListener, true);
+        window.removeEventListener("resize", resizeListener);
+        window.removeEventListener("click", clickListener, true);
+        finalReport = {
+          ...report,
+          log: [...report.log],
+          selectionIdAtEnd: selectionId,
+          cursorIdAtEnd: cursorId,
+          detailsOpenAtEnd: Boolean(
+            document.querySelector("[data-save-details]"),
+          ),
+          unmatchedNavigationKeys: pendingNavigationKeys.flatMap(
+            ({ key, atMs, counted }) =>
+              counted ? [] : [{ key, atMs: roundMs(atMs) }],
+          ),
+        };
+        return finalReport;
+      },
+    };
+  }
+
   function configureInputMode(mode, method) {
     const api = window.__pondBenchInput;
     if (!api) return;
@@ -954,6 +1109,7 @@
       previewCards,
       startInputProbe,
       startFrameStats,
+      startInteractionProbe,
       thumbnailReport,
       settleGridGeometry,
       settleGridScroll,

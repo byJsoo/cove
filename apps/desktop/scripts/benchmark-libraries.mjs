@@ -22,8 +22,10 @@ const { formatTable } = require("./benchmark/report.cjs");
 const { AgentScreenControl } = require("./agent-screen-control.cjs");
 const {
   browsePatternMetadata,
+  interactionMetadata,
   parseBenchmarkInput,
   parseBrowsePattern,
+  parseInteractive,
 } = require("./benchmark-input.cjs");
 const electron = require("electron");
 
@@ -37,14 +39,30 @@ const measureRuns = Number(option("measure-runs") ?? "1");
 const json = option("json");
 let inputMode;
 let browsePattern;
+let interactiveMode;
 try {
   inputMode = parseBenchmarkInput(process.argv.slice(2), process.env);
   browsePattern = parseBrowsePattern(process.argv.slice(2), process.env);
+  interactiveMode = parseInteractive(process.argv.slice(2), process.env);
 } catch (error) {
   console.error(`bench:libraries: ${error?.message ?? error}`);
   process.exit(2);
 }
 const browse = browsePatternMetadata(browsePattern);
+const interaction = interactionMetadata(interactiveMode);
+
+if (interactiveMode && inputMode !== "trusted") {
+  console.error(
+    "bench:libraries: --interactive currently supports --input=trusted only.",
+  );
+  process.exit(2);
+}
+if (interactiveMode && browsePattern !== "realistic") {
+  console.error(
+    "bench:libraries: --interactive requires --browse-pattern=realistic.",
+  );
+  process.exit(2);
+}
 
 if (!existsSync(path.join(here, "../out/main/index.js"))) {
   console.error(
@@ -81,6 +99,7 @@ function benchmarkEnvironment(phase, saves, sandbox, output, status, display) {
     POND_BENCH_OUTPUT: output,
     POND_BENCH_INPUT: inputMode,
     POND_BENCH_BROWSE_PATTERN: browsePattern,
+    POND_BENCH_INTERACTIVE: interactiveMode ? "1" : "0",
     POND_BENCH_STATUS: status,
     POND_BENCH_AGENT_DISPLAY_ID: String(display.displayId),
     POND_BENCH_AGENT_SCALE: String(display.scale),
@@ -272,6 +291,7 @@ function run(phase, saves, sandbox, output) {
         POND_BENCH_OUTPUT: output,
         POND_BENCH_INPUT: inputMode,
         POND_BENCH_BROWSE_PATTERN: browsePattern,
+        POND_BENCH_INTERACTIVE: interactiveMode ? "1" : "0",
       },
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -380,7 +400,7 @@ try {
 
 const [first] = runs;
 console.log(
-  `Pond ${require("../package.json").version} · ${first.platform} ${first.arch} · Electron ${first.electron} · input is ${first.input.mode} · browse is ${browse.pattern} · memory is ${first.memory}, CPU is a share of one core`,
+  `Pond ${require("../package.json").version} · ${first.platform} ${first.arch} · Electron ${first.electron} · input is ${first.input.mode} · browse is ${browse.pattern}${interaction.enabled ? " · interactive" : ""} · memory is ${first.memory}, CPU is a share of one core`,
 );
 console.log("");
 console.log(formatTable(runs));

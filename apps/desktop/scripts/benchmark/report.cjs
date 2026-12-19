@@ -41,7 +41,11 @@ function formatTable(runs) {
   const sorted = [...runs].sort((a, b) => a.saves - b.saves);
   const header = [
     "Scenario",
-    ...sorted.map((run) => `${count(run.saves)} Saves`),
+    ...sorted.map((run) =>
+      run.measureRun
+        ? `${count(run.saves)} Saves · run ${run.measureRun}`
+        : `${count(run.saves)} Saves`,
+    ),
   ];
   const rows = SCENARIOS.map(([key, label]) => [
     label,

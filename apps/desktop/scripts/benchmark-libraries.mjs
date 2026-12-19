@@ -105,7 +105,9 @@ for (const saves of sizes) {
         `bench:libraries: measuring ${saves.toLocaleString("en-US")} Saves, run ${measureRun}/${measureRuns} (built in ${Math.round((Date.now() - started) / 1000)} s)`,
       );
       await run("measure", saves, sandbox, output);
-      runs.push(JSON.parse(readFileSync(output, "utf8")));
+      const measured = JSON.parse(readFileSync(output, "utf8"));
+      measured.measureRun = measureRun;
+      runs.push(measured);
     }
   } finally {
     rmSync(sandbox, { recursive: true, force: true });

@@ -3,6 +3,8 @@
 #include <CoreGraphics/CoreGraphics.h>
 #include <dlfcn.h>
 #include <math.h>
+#include <objc/message.h>
+#include <objc/runtime.h>
 #include <sched.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -17,6 +19,8 @@ typedef struct {
 } BenchPSN;
 
 typedef void (*BenchPostToPidFn)(pid_t, CGEventRef);
+typedef void (*BenchSetAuthMessageFn)(CGEventRef, id);
+typedef id (*BenchAuthFactoryFn)(Class, SEL, void *, int32_t, uint32_t);
 typedef void (*BenchSetWindowLocationFn)(CGEventRef, CGPoint);
 typedef void (*BenchSetIntegerFieldFn)(CGEventRef, uint32_t, int64_t);
 typedef uint32_t (*BenchMainConnectionIDFn)(void);
@@ -28,6 +32,7 @@ typedef int32_t (*BenchGetProcessForPIDFn)(pid_t, BenchPSN *);
 typedef int32_t (*BenchGetProcessPIDFn)(const BenchPSN *, pid_t *);
 
 static BenchPostToPidFn ss_post_to_pid = NULL;
+static BenchSetAuthMessageFn ss_set_auth_message = NULL;
 static BenchSetWindowLocationFn ss_set_window_location = NULL;
 static BenchSetIntegerFieldFn ss_set_integer_field = NULL;
 static BenchMainConnectionIDFn ss_main_connection_id = NULL;
@@ -58,6 +63,7 @@ static int64_t routing_field51 = 0;
 static int64_t routing_field91 = 0;
 static int64_t routing_field92 = 0;
 static double routing_timestamp_delta_ms = 0.0;
+static int auth_message_status = 0;
 
 static double env_double(const char *name, double fallback) {
   const char *value = getenv(name);
@@ -112,6 +118,7 @@ static void resolve_symbols(void) {
     RTLD_LAZY | RTLD_GLOBAL
   );
   ss_post_to_pid = (BenchPostToPidFn)find_symbol(skylight, "SLEventPostToPid");
+  ss_set_auth_message = (BenchSetAuthMessageFn)find_symbol(skylight, "SLEventSetAuthenticationMessage");
   ss_set_window_location = (BenchSetWindowLocationFn)find_symbol(skylight, "CGEventSetWindowLocation");
   ss_set_integer_field = (BenchSetIntegerFieldFn)find_symbol(skylight, "SLEventSetIntegerValueField");
   ss_main_connection_id = (BenchMainConnectionIDFn)find_symbol(skylight, "CGSMainConnectionID");
@@ -202,6 +209,41 @@ static FocusResult focus_without_raise(void) {
   return result;
 }
 
+static void *event_record(CGEventRef event) {
+  const size_t offsets[] = {24, 32, 16};
+  for (size_t index = 0; index < sizeof(offsets) / sizeof(offsets[0]); index++) {
+    void *record = NULL;
+    memcpy(&record, (const uint8_t *)event + offsets[index], sizeof(record));
+    if (record != NULL) return record;
+  }
+  return NULL;
+}
+
+static void attach_auth_message(CGEventRef event) {
+  if (ss_set_auth_message == NULL) {
+    auth_message_status = -1;
+    return;
+  }
+  Class cls = objc_getClass("SLSEventAuthenticationMessage");
+  SEL selector = sel_registerName("messageWithEventRecord:pid:version:");
+  if (cls == Nil || !class_respondsToSelector(object_getClass(cls), selector)) {
+    auth_message_status = -2;
+    return;
+  }
+  void *record = event_record(event);
+  if (record == NULL) {
+    auth_message_status = -3;
+    return;
+  }
+  id message = ((BenchAuthFactoryFn)objc_msgSend)(cls, selector, record, (int32_t)target_pid, 0);
+  if (message == nil) {
+    auth_message_status = -4;
+    return;
+  }
+  ss_set_auth_message(event, message);
+  auth_message_status = 1;
+}
+
 static void set_integer(CGEventRef event, uint32_t field, int64_t value) {
   if (ss_set_integer_field != NULL) {
     ss_set_integer_field(event, field, value);
@@ -234,6 +276,9 @@ static void post_created(CGEventRef event, double local_x, double local_y) {
   CGEventSetTimestamp(event, before);
   if (!routing_timestamp_delta_ms) {
     routing_timestamp_delta_ms = ((double)(uptime_ns() - CGEventGetTimestamp(event))) / 1000000.0;
+  }
+  if (CGEventGetType(event) == kCGEventScrollWheel && env_int("POND_BENCH_AGENT_AUTHENTICATE", 0)) {
+    attach_auth_message(event);
   }
   if (ss_post_to_pid != NULL) {
     ss_post_to_pid(target_pid, event);
@@ -457,7 +502,9 @@ static void write_json(
   fprintf(file, "    \"field92\": %lld,\n", (long long)routing_field92);
   fprintf(file, "    \"timestampDeltaMs\": %.6f,\n", routing_timestamp_delta_ms);
   fprintf(file, "    \"windowLocationWriter\": %s,\n", ss_set_window_location != NULL ? "true" : "false");
-  fprintf(file, "    \"integerFieldWriter\": true\n");
+  fprintf(file, "    \"integerFieldWriter\": true,\n");
+  fprintf(file, "    \"authenticationWriter\": %s,\n", ss_set_auth_message != NULL ? "true" : "false");
+  fprintf(file, "    \"authenticationStatus\": %d\n", auth_message_status);
   fprintf(file, "  },\n");
   fprintf(file, "  \"inputEvents\": [\n");
   for (size_t index = 0; index < step_count; index++) {

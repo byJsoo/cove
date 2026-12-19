@@ -10,6 +10,7 @@ const {
   parseBenchmarkInput,
   parseBrowsePattern,
   parseInteractive,
+  realisticDose,
   trustedKeyCode,
 } = require("./benchmark-input.cjs");
 
@@ -257,6 +258,66 @@ void test("browsingInputWarnings reports loose Agent Screen dispatch and acknowl
       windowMs: 3000,
       expectedTrusted: true,
     }).some((warning) => /Agent Screen input timing/.test(warning)),
+  );
+});
+
+void test("realisticDose calculates the signed wheel dose", () => {
+  assert.deepEqual(realisticDose(15_000, 1200, 900, 32), {
+    steps: 276,
+    positive: 24_000,
+    negative: -9120,
+    total: 14_880,
+    absTotal: 33_120,
+  });
+});
+
+void test("browsingInputWarnings validates the realistic signed wheel dose", () => {
+  const detail = browsingDetail({ trustedWheel: 67, untrustedWheel: 0 });
+  detail.steps = 67;
+  detail.events = 67;
+  detail.expectedSteps = 67;
+  detail.inputProbe.events.wheel = 67;
+  detail.inputProbe.deltaY = {
+    count: 67,
+    trustedCount: 67,
+    total: 8040,
+    absTotal: 8040,
+    positive: 8040,
+    negative: 0,
+  };
+  const options = {
+    windowMs: 3000,
+    expectedTrusted: true,
+    browsePattern: "realistic",
+    burstMs: 1200,
+    pauseMs: 900,
+    eventIntervalMs: 32,
+  };
+  assert.deepEqual(browsingInputWarnings(detail, options), []);
+  detail.inputProbe.deltaY.total -= 120;
+  assert.ok(
+    browsingInputWarnings(detail, options).some((warning) =>
+      /realistic browsing input dose/.test(warning),
+    ),
+  );
+});
+
+void test("browsingInputWarnings reports loose XTest dispatch timing", () => {
+  const detail = {
+    ...browsingDetail({ trustedWheel: 188, untrustedWheel: 0 }),
+    xtest: {
+      input: {
+        meanLatenessMs: 6,
+        p95LatenessMs: 8,
+        maxLatenessMs: 9,
+      },
+    },
+  };
+  assert.ok(
+    browsingInputWarnings(detail, {
+      windowMs: 3000,
+      expectedTrusted: true,
+    }).some((warning) => /XTest input timing/.test(warning)),
   );
 });
 

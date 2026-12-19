@@ -236,7 +236,7 @@ The evidence still does **not** justify abandoning the Electron product path or 
 - resize still produced transient visible thumbnail placeholders in the Linux interactive slice, and the Mac Electron cutoff image reports need an image-decode-settled follow-up before any thumbnail-quality conclusion;
 - exact production card chrome, text layout, image-filtering quality, mixed media, notes/editor surfaces, video/audio/document representations, context menus, drag/drop, accessibility, search/filter UI, animations, platform integration, and Pond query/write/sync integration remain unproven;
 - product/framework maturity remains a major blocker: the prior GPUI spike already found no shippable accessibility path and no practical path for the editor/canvas/media/chat surfaces, while iced/egui/Slint maturity and long-term maintenance cost remain unevaluated;
-- there is still no matching interactive Electron measurement on the same host, so the interactive native numbers should not be treated as a direct head-to-head interaction benchmark.
+- the Linux Electron harness now has a matching externally driven XTest interactive slice, but no interactive Electron measurement has run on the Mac host, so the interactive native numbers should not be treated as a direct hardware head-to-head interaction benchmark.
 
 ## Recommendation
 

@@ -51,9 +51,9 @@ try {
 const browse = browsePatternMetadata(browsePattern);
 const interaction = interactionMetadata(interactiveMode);
 
-if (interactiveMode && inputMode !== "trusted") {
+if (interactiveMode && !["trusted", "xtest"].includes(inputMode)) {
   console.error(
-    "bench:libraries: --interactive currently supports --input=trusted only.",
+    "bench:libraries: --interactive currently supports --input=trusted or --input=xtest only.",
   );
   process.exit(2);
 }

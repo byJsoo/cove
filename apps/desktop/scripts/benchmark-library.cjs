@@ -88,9 +88,9 @@ const IMAGE_SIZES = [
   [1600, 900],
 ];
 
-if (interactiveMode && inputMode !== "trusted") {
+if (interactiveMode && !["trusted", "xtest"].includes(inputMode)) {
   console.error(
-    "benchmark-library: --interactive currently supports --input=trusted only.",
+    "benchmark-library: --interactive currently supports --input=trusted or --input=xtest only.",
   );
   process.exit(2);
 }
@@ -424,6 +424,7 @@ async function firstCardPoint(win) {
 }
 
 async function driveInteractivePrelude(win) {
+  if (inputMode === "xtest") return runXtestInput("prelude");
   const started = Date.now();
   const events = [];
   const record = (action, extra = {}) => {
@@ -713,12 +714,179 @@ async function runXtest(args) {
   });
 }
 
-async function browseXtest(win) {
+function xtestInputPoint() {
+  return {
+    x: Number(process.env.POND_BENCH_XTEST_INPUT_X ?? 500),
+    y: Number(process.env.POND_BENCH_XTEST_INPUT_Y ?? 500),
+  };
+}
+
+function xtestWindowGeometry(id) {
+  const result = spawnSync(
+    "xdotool",
+    ["getwindowgeometry", "--shell", String(id)],
+    {
+      encoding: "utf8",
+    },
+  );
+  if (result.status !== 0) return null;
+  const fields = Object.fromEntries(
+    result.stdout
+      .trim()
+      .split("\n")
+      .map((line) => line.split("="))
+      .filter((parts) => parts.length === 2),
+  );
+  return {
+    id,
+    x: Number(fields.X),
+    y: Number(fields.Y),
+    width: Number(fields.WIDTH),
+    height: Number(fields.HEIGHT),
+  };
+}
+
+function xtestWindowId() {
+  const result = spawnSync(
+    "xdotool",
+    ["search", "--pid", String(process.pid)],
+    {
+      encoding: "utf8",
+    },
+  );
+  if (result.status !== 0) {
+    throw new Error(
+      `xdotool could not find benchmark windows for pid ${process.pid}: ${result.stderr}`,
+    );
+  }
+  const candidates = result.stdout
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((id) => xtestWindowGeometry(id))
+    .filter((geometry) => geometry?.width >= 400 && geometry?.height >= 400);
+  candidates.sort((a, b) => b.width * b.height - a.width * a.height);
+  if (!candidates[0]) {
+    throw new Error(
+      `xdotool found no large benchmark window for pid ${process.pid}`,
+    );
+  }
+  return candidates[0].id;
+}
+
+async function prepareXtestWindow(win) {
   win.setPosition(0, 0);
   win.show();
   win.moveTop();
   win.focus();
-  await sleep(500);
+  await sleep(250);
+  const windowId = xtestWindowId();
+  spawnSync("xdotool", ["windowactivate", String(windowId)], {
+    encoding: "utf8",
+  });
+  await sleep(250);
+  return windowId;
+}
+
+async function runXtestInput(mode, environment = {}) {
+  const output = nodePath.join(
+    sandbox,
+    `xtest-input-${mode}-${process.pid}-${Date.now()}.json`,
+  );
+  const point = xtestInputPoint();
+  const childEnvironment = {
+    ...process.env,
+    POND_BENCH_XTEST_MODE: mode,
+    POND_BENCH_XTEST_OUTPUT: output,
+    POND_BENCH_XTEST_INPUT_X: String(point.x),
+    POND_BENCH_XTEST_INPUT_Y: String(point.y),
+  };
+  for (const [name, value] of Object.entries(environment)) {
+    childEnvironment[name] = String(value);
+  }
+  await new Promise((resolve, reject) => {
+    const child = spawn(
+      "python3",
+      [nodePath.join(__dirname, "xtest-input.py")],
+      {
+        env: childEnvironment,
+        stdio: ["ignore", "ignore", "pipe"],
+      },
+    );
+    let stderr = "";
+    child.stderr.on("data", (chunk) => {
+      stderr = `${stderr}${chunk}`.slice(-8000);
+    });
+    child.once("error", reject);
+    child.once("close", (code, signal) => {
+      if (code === 0) resolve();
+      else {
+        reject(
+          new Error(
+            `xtest-input exited with ${code ?? signal}${stderr ? `: ${stderr}` : ""}`,
+          ),
+        );
+      }
+    });
+  });
+  return JSON.parse(readFileSync(output, "utf8"));
+}
+
+async function browseXtestRealistic(win) {
+  const expectedSteps = realisticExpectedSteps(
+    WINDOW_MS,
+    browse.burstMs,
+    browse.pauseMs,
+    browse.eventIntervalMs,
+  );
+  const resizeSchedule = interactiveMode
+    ? interactiveResizeSchedule(WINDOW_SIZE.width, WINDOW_SIZE.height)
+    : [];
+  const browsing = evalIn(
+    win,
+    `window.__pondBenchInput.browseGridExternal(${WINDOW_MS}, { steps: ${expectedSteps}, graceMs: 5000, pattern: ${JSON.stringify(browsePattern)}, burstMs: ${browse.burstMs}, pauseMs: ${browse.pauseMs} })`,
+    WINDOW_MS + 10_000,
+  );
+  const dose = await runXtestInput("measure", {
+    POND_BENCH_WINDOW_MS: WINDOW_MS,
+    POND_BENCH_XTEST_BURST_MS: browse.burstMs,
+    POND_BENCH_XTEST_PAUSE_MS: browse.pauseMs,
+    POND_BENCH_XTEST_STEP_MS: browse.eventIntervalMs,
+    POND_BENCH_XTEST_WINDOW_ID: xtestWindowId(),
+    POND_BENCH_XTEST_KEY_SCHEDULE: JSON.stringify(
+      interactiveMode ? interaction.measuredKeySchedule : [],
+    ),
+    POND_BENCH_XTEST_RESIZE_SCHEDULE: JSON.stringify(resizeSchedule),
+  });
+  const detail = await browsing;
+  const expectedEndTop = realisticExpectedEndTop(
+    detail.startTop,
+    detail.initialMaximum,
+    WINDOW_MS,
+    browse.burstMs,
+    browse.pauseMs,
+    browse.eventIntervalMs,
+  );
+  const result = {
+    ...detail,
+    expectedEndTop,
+    reversals: dose.reversals,
+    xtest: {
+      steps: dose.steps,
+      events: dose.steps,
+      reversals: dose.reversals,
+      input: dose,
+    },
+  };
+  if (interactiveMode) {
+    result.interactiveKeyEvents = dose.interactiveKeyEvents;
+    result.resizeEvents = dose.resizeEvents;
+  }
+  return result;
+}
+
+async function browseXtest(win) {
+  if (browsePattern === "realistic") return browseXtestRealistic(win);
   const dose = xtestDose(WINDOW_MS);
   const browsing = evalIn(
     win,
@@ -1004,11 +1172,6 @@ function browseMeasured(win) {
     return browseAgentScreen(win);
   }
   if (inputMode === "xtest") {
-    if (browsePattern !== "stress") {
-      throw new Error(
-        "--browse-pattern=realistic is not implemented for XTest input",
-      );
-    }
     return browseXtest(win);
   }
   if (inputMode === "untrusted") {
@@ -1068,6 +1231,7 @@ async function measure(ctx, win) {
     "window.__pondBenchInput.settleGridGeometry()",
     35_000,
   );
+  if (inputMode === "xtest") await prepareXtestWindow(win);
   let interactivePrelude = null;
   if (interactiveMode) {
     await evalIn(
@@ -1134,6 +1298,10 @@ async function measure(ctx, win) {
     windowMs: WINDOW_MS,
     expectedTrusted: input.trusted,
     interactive: interactiveMode,
+    browsePattern,
+    burstMs: browse.burstMs,
+    pauseMs: browse.pauseMs,
+    eventIntervalMs: browse.eventIntervalMs,
   });
   return { scenarios, firstCard, validityWarnings };
 }
@@ -1182,7 +1350,8 @@ async function main() {
     input,
     browse,
     interaction,
-    windowPlacement: keepWindowsOnscreen ? "onscreen" : "offscreen",
+    windowPlacement:
+      keepWindowsOnscreen || inputMode === "xtest" ? "onscreen" : "offscreen",
     firstCard,
     scenarios,
     validityWarnings,

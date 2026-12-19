@@ -282,7 +282,20 @@ pnpm --filter @pond/desktop bench:libraries -- \
   --json="$PWD/docs/baselines/electron-linux-x64-interactive.json"
 ```
 
-The interactive slice matches the native spike's schedule: two selection clicks, one pre-measurement details open/close cycle with two keyboard-navigation inputs, then a measured realistic-scroll window containing Enter, two keyboard-navigation inputs, Escape, and four viewport resize/restore steps. It records click selection, cursor or details-target movement, details open/close state, keyboard input delivery, input drain, scroll geometry, frame timing, thumbnail state, and resize settlement. Exact final-scroll-position validation is intentionally disabled in this mode because Pond's full Save viewer covers the grid while open; interactive validation is effect-based instead. The two navigation inputs are `ArrowRight` rather than the native spike's spatial Right/Down pair because plain ArrowDown is not Save-viewer navigation in the Electron product. The result JSON discloses that product adaptation.
+The interactive slice matches the native spike's workload: two selection clicks, one pre-measurement details open/close cycle with two keyboard-navigation inputs, then a measured realistic-scroll window containing Enter, two keyboard-navigation inputs, Escape, and four viewport resize/restore steps. The measured key and resize offsets use the native schedule; the pre-measurement prelude is effect-oriented rather than a timing oracle because Electron viewer focus and data preparation differ. XTest uses a longer fixed pause after the opening double-click so a large Electron viewer can take keyboard focus before the navigation inputs. It records click selection, cursor or details-target movement, details open/close state, keyboard input delivery, input drain where applicable, scroll geometry, frame timing, thumbnail state, and resize settlement. Exact final-scroll-position validation is intentionally disabled in this mode because Pond's full Save viewer covers the grid while open; interactive validation is effect-based instead. The two navigation inputs are `ArrowRight` rather than the native spike's spatial Right/Down pair because plain ArrowDown is not Save-viewer navigation in the Electron product. The result JSON discloses that product adaptation.
+
+For externally driven Linux input, replace `--input=trusted` with `--input=xtest`:
+
+```bash
+pnpm --filter @pond/desktop bench:libraries -- \
+  --sizes=5000 \
+  --input=xtest \
+  --browse-pattern=realistic \
+  --interactive \
+  --json="$PWD/docs/baselines/electron-linux-x64-interactive-xtest.json"
+```
+
+XTest mode shows and activates the benchmark window, injects `ctypes` XTest motion/button/key input at `POND_BENCH_XTEST_INPUT_X` and `POND_BENCH_XTEST_INPUT_Y` (screen coordinates, both defaulting to 500), and performs resize steps through `xdotool windowsize`. The result JSON records posted-input timing, key scheduling, resize settlement, and the signed wheel dose. Renderer wheel-event coalescing is permitted only when the signed dose is preserved.
 
 For the macOS isolated-display measurement, run from `apps/desktop` after building and use the direct Agent Screen backend:
 
@@ -306,7 +319,7 @@ Before production renderer optimization can be called evidence-backed, this base
 - deeper function-level renderer CPU attribution after the paint-window optimization, especially React commit, style/layout, paint, image decoding, ResizeObserver, and compositing costs;
 - controlled macOS CPU/power attribution under defined system load, building on the cold/warm repeatability probe;
 - pagination warm-up validation that proves the loaded-result count, not merely a stable scroll extent;
-- externally driven OS-level interactive input for the macOS Agent Screen comparison; the current interactive slice is validated with trusted Electron `webContents.sendInputEvent` input;
+- externally driven OS-level interactive input for the macOS Agent Screen comparison; the interactive slice is currently validated with trusted Electron `webContents.sendInputEvent` input and Linux XTest input, but not with macOS Agent Screen keyboard/mouse input;
 - image-decode-settled thumbnail completeness after externally driven scrolling;
 - query/filter/search latency at the required sizes;
 - cold and warm start to first usable card, including cold pagination/hydration rather than only the pre-warmed browsing grid;

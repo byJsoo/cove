@@ -21,7 +21,7 @@ const INPUT_METHODS = {
   untrusted:
     "untrusted DOM mouse/keyboard/wheel events plus programmatic scrollTop movement",
   xtest:
-    "OS-level XTest pointer wheel input observed as trusted by the renderer",
+    "OS-level XTest pointer, keyboard, and wheel input observed as trusted by the renderer",
   "agent-screen":
     "process-targeted Agent Screen wheel input on an isolated virtual display",
 };
@@ -116,6 +116,29 @@ function parseInteractive(argv = [], env = {}) {
   return parseBooleanOption(value.toLowerCase(), "POND_BENCH_INTERACTIVE");
 }
 
+function realisticDose(windowMs, burstMs, pauseMs, eventIntervalMs) {
+  const cycleMs = burstMs + pauseMs;
+  let steps = 0;
+  let positive = 0;
+  let negative = 0;
+  for (let burstStart = 0; burstStart < windowMs; burstStart += cycleMs) {
+    const burstIndex = Math.floor(burstStart / cycleMs);
+    const activeMs = Math.min(burstMs, windowMs - burstStart);
+    if (activeMs <= 0) continue;
+    const count = Math.floor(activeMs / eventIntervalMs) + 1;
+    steps += count;
+    if (burstIndex % 3 === 2) negative -= count * 120;
+    else positive += count * 120;
+  }
+  return {
+    steps,
+    positive,
+    negative,
+    total: positive + negative,
+    absTotal: positive - negative,
+  };
+}
+
 function browsePatternMetadata(pattern) {
   if (pattern === "realistic") {
     return {
@@ -144,7 +167,7 @@ function inputMetadata(mode, agentBackend = "control") {
       mode === "trusted"
         ? "Electron main-process webContents.sendInputEvent"
         : mode === "xtest"
-          ? "xdotool XTest OS input with shared renderer telemetry"
+          ? "xdotool or Python ctypes XTest OS input with shared renderer telemetry"
           : mode === "agent-screen"
             ? agentBackend === "direct"
               ? "direct process-targeted CoreGraphics/SkyLight input with shared renderer telemetry"
@@ -296,6 +319,16 @@ function browsingInputWarnings(detail = {}, options = {}) {
       `browsing input delivered ${detail.events ?? "unknown"} wheel events across ${detail.steps} steps`,
     );
   }
+  const xtestInput = detail.xtest?.input;
+  if (xtestInput) {
+    if (
+      (xtestInput.meanLatenessMs ?? 0) > 5 ||
+      (xtestInput.p95LatenessMs ?? 0) > 10 ||
+      (xtestInput.maxLatenessMs ?? 0) > 30
+    ) {
+      warnings.push("XTest input timing distribution was too loose");
+    }
+  }
   const probe = detail.inputProbe;
   if (!probe) {
     warnings.push("browsing input-probe telemetry is missing");
@@ -376,6 +409,27 @@ function browsingInputWarnings(detail = {}, options = {}) {
       `browsing ended at scrollTop ${validationEndTop} instead of the commanded ${detail.expectedEndTop}`,
     );
   }
+  if (options.browsePattern === "realistic" && Number.isInteger(windowMs)) {
+    const expectedDose = realisticDose(
+      windowMs,
+      options.burstMs ?? 1200,
+      options.pauseMs ?? 900,
+      options.eventIntervalMs ?? 32,
+    );
+    const observedDose = detail.inputProbe?.deltaY;
+    if (!observedDose) {
+      warnings.push("realistic browsing input dose telemetry is missing");
+    } else if (
+      observedDose.total !== expectedDose.total ||
+      observedDose.positive !== expectedDose.positive ||
+      observedDose.negative !== expectedDose.negative ||
+      observedDose.absTotal !== expectedDose.absTotal
+    ) {
+      warnings.push(
+        `realistic browsing input dose was net ${observedDose.total}, positive ${observedDose.positive}, negative ${observedDose.negative}, absolute ${observedDose.absTotal} instead of net ${expectedDose.total}, positive ${expectedDose.positive}, negative ${expectedDose.negative}, absolute ${expectedDose.absTotal}`,
+      );
+    }
+  }
   if ((detail.thumbnails?.cards ?? 0) === 0) {
     warnings.push("thumbnail telemetry observed no rendered Library cards");
   }
@@ -391,6 +445,7 @@ module.exports = {
   benchInputSource,
   browsePatternMetadata,
   browsingInputWarnings,
+  realisticDose,
   inputMetadata,
   interactionMetadata,
   interactiveResizeSchedule,

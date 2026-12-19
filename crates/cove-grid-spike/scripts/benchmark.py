@@ -31,6 +31,7 @@ STEP_MS = 32
 # (press and release), reproducing the 120 px logical steps in the Electron baseline.
 CLICKS_PER_STEP = 1
 CLICK_GAP_MS = 1
+WHEEL_DELTA = 120
 XK_ESCAPE = 0xFF1B
 XK_RETURN = 0xFF0D
 XK_LEFT = 0xFF51
@@ -75,7 +76,118 @@ def realistic_step_plan(duration_ms: int) -> list[tuple[int, int, int]]:
     return plan
 
 
-class XTest:
+class InputDriver:
+    """Shared high-level benchmark driving for OS-level input implementations."""
+
+    def drive_interactive_prelude(self) -> dict:
+        """Select a card, open details, navigate, and close details before scrolling."""
+        events = []
+
+        def record(action: str, time_ms: float, **extra):
+            events.append({"action": action, "timeMs": time_ms, **extra})
+
+        self.move(INPUT_X, INPUT_Y)
+        at_ms = time.time() * 1000.0
+        self.wheel_click(1)
+        record("click", at_ms, x=INPUT_X, y=INPUT_Y)
+        time.sleep(0.12)
+        at_ms = time.time() * 1000.0
+        self.wheel_click(1)
+        record("doubleClick", at_ms, x=INPUT_X, y=INPUT_Y)
+        time.sleep(0.35)
+        at_ms = time.time() * 1000.0
+        self.key("Right")
+        record("key", at_ms, key="Right")
+        time.sleep(0.12)
+        at_ms = time.time() * 1000.0
+        self.key("Down")
+        record("key", at_ms, key="Down")
+        time.sleep(0.35)
+        at_ms = time.time() * 1000.0
+        self.key("Escape")
+        record("key", at_ms, key="Escape")
+        time.sleep(0.2)
+
+        return {
+            "selectionClicks": 2,
+            "keyboardNavigationEvents": 2,
+            "detailsOpenCloseCycles": 1,
+            "events": events,
+        }
+
+    def drive_realistic(self, duration_ms: int, include_interactive_keys: bool = False) -> dict:
+        plan = realistic_step_plan(duration_ms)
+        started_mono = time.monotonic()
+        started_epoch_ms = time.time() * 1000.0
+        events = []
+        interactive_key_events = []
+        pending_keys = list(INTERACTIVE_KEY_SCHEDULE) if include_interactive_keys else []
+        self.move(INPUT_X, INPUT_Y)
+
+        for index, (offset_ms, burst_index, direction) in enumerate(plan):
+            deadline = started_mono + offset_ms / 1000.0
+            while True:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    break
+                if remaining > 0.003:
+                    time.sleep(remaining - 0.002)
+                else:
+                    time.sleep(0)
+
+            # Preserve the X11 button-number convention across platform drivers.
+            # Button 5 is the downward direction and button 4 is upward.
+            button = 5 if direction < 0 else 4
+            first_at_ms = time.time() * 1000.0
+            for click in range(CLICKS_PER_STEP):
+                self.wheel_click(button)
+                if click + 1 < CLICKS_PER_STEP:
+                    time.sleep(CLICK_GAP_MS / 1000.0)
+            events.append(
+                {
+                    "index": index,
+                    "burstIndex": burst_index,
+                    "direction": direction,
+                    "scheduledOffsetMs": offset_ms,
+                    "timeMs": first_at_ms,
+                    "latenessMs": (time.monotonic() - started_mono) * 1000.0 - offset_ms,
+                }
+            )
+
+            while pending_keys and offset_ms >= pending_keys[0][0]:
+                _, key_name = pending_keys.pop(0)
+                key_injected_at_ms = time.time() * 1000.0
+                self.key(key_name)
+                interactive_key_events.append(
+                    {
+                        "action": "key",
+                        "key": key_name,
+                        "timeMs": key_injected_at_ms,
+                        "scheduledOffsetMs": offset_ms,
+                    }
+                )
+
+        finished_mono = time.monotonic()
+        return {
+            "pattern": self.PATTERN,
+            "steps": len(plan),
+            "physicalClicks": len(plan) * CLICKS_PER_STEP,
+            "macScrollSign": getattr(self, "scroll_sign", None),
+            "logicalPixelsPerStep": WHEEL_DELTA,
+            "startedEpochMs": started_epoch_ms,
+            "elapsedMs": (finished_mono - started_mono) * 1000.0,
+            "events": events,
+            "interactiveKeyEvents": interactive_key_events,
+            "maxLatenessMs": max((event["latenessMs"] for event in events), default=0.0),
+            "p95LatenessMs": percentile([event["latenessMs"] for event in events], 95.0),
+            "meanLatenessMs": statistics.mean(event["latenessMs"] for event in events)
+            if events
+            else 0.0,
+        }
+
+
+
+class XTest(InputDriver):
     PATTERN = "realistic-xtest"
 
     def __init__(self, display: str):
@@ -142,110 +254,6 @@ class XTest:
                 raise RuntimeError("XTestFakeKeyEvent failed")
         self.flush()
 
-    def drive_interactive_prelude(self) -> dict:
-        """Select a card, open details, navigate, and close details before scrolling."""
-        events = []
-
-        def record(action: str, time_ms: float, **extra):
-            events.append({"action": action, "timeMs": time_ms, **extra})
-
-        self.move(INPUT_X, INPUT_Y)
-        at_ms = time.time() * 1000.0
-        self.wheel_click(1)
-        record("click", at_ms, x=INPUT_X, y=INPUT_Y)
-        time.sleep(0.12)
-        at_ms = time.time() * 1000.0
-        self.wheel_click(1)
-        record("doubleClick", at_ms, x=INPUT_X, y=INPUT_Y)
-        time.sleep(0.35)
-        at_ms = time.time() * 1000.0
-        self.key("Right")
-        record("key", at_ms, key="Right")
-        time.sleep(0.12)
-        at_ms = time.time() * 1000.0
-        self.key("Down")
-        record("key", at_ms, key="Down")
-        time.sleep(0.35)
-        at_ms = time.time() * 1000.0
-        self.key("Escape")
-        record("key", at_ms, key="Escape")
-        time.sleep(0.2)
-
-        return {
-            "selectionClicks": 2,
-            "keyboardNavigationEvents": 2,
-            "detailsOpenCloseCycles": 1,
-            "events": events,
-        }
-
-    def drive_realistic(self, duration_ms: int, include_interactive_keys: bool = False) -> dict:
-        plan = realistic_step_plan(duration_ms)
-        started_mono = time.monotonic()
-        started_epoch_ms = time.time() * 1000.0
-        events = []
-        interactive_key_events = []
-        pending_keys = list(INTERACTIVE_KEY_SCHEDULE) if include_interactive_keys else []
-        self.move(INPUT_X, INPUT_Y)
-
-        for index, (offset_ms, burst_index, direction) in enumerate(plan):
-            deadline = started_mono + offset_ms / 1000.0
-            while True:
-                remaining = deadline - time.monotonic()
-                if remaining <= 0:
-                    break
-                if remaining > 0.003:
-                    time.sleep(remaining - 0.002)
-                else:
-                    time.sleep(0)
-
-            # X11 button 5 scrolls down and button 4 scrolls up.
-            button = 5 if direction < 0 else 4
-            first_at_ms = time.time() * 1000.0
-            for click in range(CLICKS_PER_STEP):
-                self.wheel_click(button)
-                if click + 1 < CLICKS_PER_STEP:
-                    time.sleep(CLICK_GAP_MS / 1000.0)
-            events.append(
-                {
-                    "index": index,
-                    "burstIndex": burst_index,
-                    "direction": direction,
-                    "scheduledOffsetMs": offset_ms,
-                    "timeMs": first_at_ms,
-                    "latenessMs": (time.monotonic() - started_mono) * 1000.0 - offset_ms,
-                }
-            )
-
-            while pending_keys and offset_ms >= pending_keys[0][0]:
-                _, key_name = pending_keys.pop(0)
-                key_injected_at_ms = time.time() * 1000.0
-                self.key(key_name)
-                interactive_key_events.append(
-                    {
-                        "action": "key",
-                        "key": key_name,
-                        "timeMs": key_injected_at_ms,
-                        "scheduledOffsetMs": offset_ms,
-                    }
-                )
-
-        finished_mono = time.monotonic()
-        return {
-            "pattern": self.PATTERN,
-            "steps": len(plan),
-            "physicalClicks": len(plan) * CLICKS_PER_STEP,
-            "macScrollSign": getattr(self, "scroll_sign", None),
-            "logicalPixelsPerStep": 120,
-            "startedEpochMs": started_epoch_ms,
-            "elapsedMs": (finished_mono - started_mono) * 1000.0,
-            "events": events,
-            "interactiveKeyEvents": interactive_key_events,
-            "maxLatenessMs": max((event["latenessMs"] for event in events), default=0.0),
-            "p95LatenessMs": percentile([event["latenessMs"] for event in events], 95.0),
-            "meanLatenessMs": statistics.mean(event["latenessMs"] for event in events)
-            if events
-            else 0.0,
-        }
 
 
 
@@ -253,7 +261,7 @@ class CGPoint(ctypes.Structure):
     _fields_ = [("x", ctypes.c_double), ("y", ctypes.c_double)]
 
 
-class MacInput:
+class MacInput(InputDriver):
     """CoreGraphics input injection with the same small interface as XTest."""
 
     PATTERN = "realistic-cgevent"

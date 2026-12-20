@@ -21,6 +21,12 @@ pub struct Placement {
     pub media_height: f32,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ScrollAnchor {
+    pub index: usize,
+    pub center_offset: f32,
+}
+
 #[derive(Clone, Debug)]
 pub struct GridLayout {
     pub width: f32,
@@ -107,6 +113,53 @@ impl GridLayout {
             .collect()
     }
 
+    pub fn center_scroll_anchor(
+        &self,
+        scroll_y: f32,
+        viewport_height: f32,
+    ) -> Option<ScrollAnchor> {
+        if viewport_height <= 0.0 {
+            return None;
+        }
+
+        let viewport_center = scroll_y + viewport_height / 2.0;
+        self.visible_indices(scroll_y, viewport_height, 0.0)
+            .into_iter()
+            .min_by(|left, right| {
+                let left_placement = &self.placements[*left];
+                let right_placement = &self.placements[*right];
+                let left_distance =
+                    (left_placement.y + left_placement.height / 2.0 - viewport_center).abs();
+                let right_distance =
+                    (right_placement.y + right_placement.height / 2.0 - viewport_center).abs();
+                left_distance
+                    .total_cmp(&right_distance)
+                    .then_with(|| left_placement.x.total_cmp(&right_placement.x))
+                    .then_with(|| left.cmp(right))
+            })
+            .map(|index| {
+                let placement = &self.placements[index];
+                let center = placement.y + placement.height / 2.0;
+                ScrollAnchor {
+                    index,
+                    center_offset: center - viewport_center,
+                }
+            })
+    }
+
+    pub fn scroll_top_preserving_center_anchor(
+        &self,
+        anchor: ScrollAnchor,
+        viewport_height: f32,
+    ) -> f32 {
+        let Some(placement) = self.placements.get(anchor.index) else {
+            return 0.0;
+        };
+        let center = placement.y + placement.height / 2.0;
+        let target = center - viewport_height / 2.0 - anchor.center_offset;
+        target.clamp(0.0, (self.total_height - viewport_height).max(0.0))
+    }
+
     pub fn nearest_index(&self, current: usize, direction: NavigationDirection) -> Option<usize> {
         let current = self.placements.get(current)?;
         let current_x = current.x + current.width / 2.0;
@@ -184,6 +237,48 @@ mod tests {
                 .placements
                 .iter()
                 .all(|placement| placement.height >= 44.0)
+        );
+    }
+
+    #[test]
+    fn center_scroll_anchor_follows_the_nearest_visible_card_center() {
+        let items = vec![item("wide", 1600, 1000), item("tall", 1000, 1400)];
+        let layout = GridLayout::packed(&items, 302.0);
+
+        let first = layout
+            .center_scroll_anchor(0.0, 180.0)
+            .expect("a center anchor");
+        assert_eq!(first.index, 0);
+        let second = layout
+            .center_scroll_anchor(20.0, 180.0)
+            .expect("a center anchor");
+        assert_eq!(second.index, 1);
+        assert!((layout.scroll_top_preserving_center_anchor(second, 180.0) - 20.0).abs() < 0.001);
+    }
+
+    #[test]
+    fn scroll_top_preserving_center_anchor_clamps_to_the_new_extent() {
+        let items = (0..20)
+            .map(|index| item(&format!("item-{index}"), 1000, 1000))
+            .collect::<Vec<_>>();
+        let layout = GridLayout::packed(&items, 302.0);
+        let below_viewport = ScrollAnchor {
+            index: 0,
+            center_offset: -10_000.0,
+        };
+        let above_viewport = ScrollAnchor {
+            center_offset: 10_000.0,
+            ..below_viewport
+        };
+        let maximum = (layout.total_height - 300.0).max(0.0);
+
+        assert_eq!(
+            layout.scroll_top_preserving_center_anchor(above_viewport, 300.0),
+            0.0
+        );
+        assert_eq!(
+            layout.scroll_top_preserving_center_anchor(below_viewport, 300.0),
+            maximum
         );
     }
 

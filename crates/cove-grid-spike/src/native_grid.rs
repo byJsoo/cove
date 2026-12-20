@@ -30,6 +30,82 @@ pub struct RenderedStateEntry {
     pub viewport_y: Option<f32>,
 }
 
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VisibleMissingLogEntry {
+    pub system_time_ms: f64,
+    pub viewport_y: f32,
+    pub visible: usize,
+    pub missing: usize,
+    pub missing_indices: Vec<usize>,
+    pub columns: usize,
+    pub width: f32,
+    pub decode_generation: u64,
+    pub pending: usize,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct VisibleCompletenessTracker {
+    active: bool,
+    pub samples: usize,
+    pub frames_with_missing: usize,
+    pub missing_total: usize,
+    pub max_missing: usize,
+    pub missing_log: Vec<VisibleMissingLogEntry>,
+}
+
+impl VisibleCompletenessTracker {
+    #[allow(clippy::too_many_arguments)]
+    pub fn observe(
+        &mut self,
+        active: bool,
+        viewport_y: f32,
+        visible: usize,
+        missing_indices: Vec<usize>,
+        columns: usize,
+        width: f32,
+        decode_generation: u64,
+        pending: usize,
+    ) {
+        if active && !self.active {
+            self.samples = 0;
+            self.frames_with_missing = 0;
+            self.missing_total = 0;
+            self.max_missing = 0;
+            self.missing_log.clear();
+        }
+        self.active = active;
+        if !active {
+            return;
+        }
+
+        let missing = missing_indices.len();
+        self.samples += 1;
+        self.missing_total += missing;
+        self.max_missing = self.max_missing.max(missing);
+        if missing == 0 {
+            return;
+        }
+
+        self.frames_with_missing += 1;
+        if self.missing_log.len() < 128 {
+            let mut missing_indices = missing_indices;
+            missing_indices.truncate(16);
+            self.missing_log.push(VisibleMissingLogEntry {
+                system_time_ms: crate::system_time_ms_f64(),
+                viewport_y,
+                visible,
+                missing,
+                missing_indices,
+                columns,
+                width,
+                decode_generation,
+                pending,
+            });
+        }
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct RenderedStateTracker {
     initialized: bool,
@@ -38,6 +114,7 @@ pub struct RenderedStateTracker {
     layout_width: f32,
     viewport_y: f32,
     pub log: Vec<RenderedStateEntry>,
+    pub completeness: VisibleCompletenessTracker,
 }
 
 impl RenderedStateTracker {
@@ -127,14 +204,21 @@ impl RenderedStateTracker {
     }
 }
 
+pub struct NativeGridProbes {
+    pub redraw_draws: Arc<Mutex<Vec<Instant>>>,
+    pub rendered_state: Arc<Mutex<RenderedStateTracker>>,
+    pub benchmark_active: bool,
+    pub decode_generation: u64,
+    pub pending: usize,
+}
+
 pub struct NativeGrid<'a> {
     items: &'a [GridItem],
     layout: &'a GridLayout,
     thumbnails: &'a HashMap<usize, Handle>,
     selected_index: Option<usize>,
     details_open: bool,
-    redraw_draws: Arc<Mutex<Vec<Instant>>>,
-    rendered_state: Arc<Mutex<RenderedStateTracker>>,
+    probes: NativeGridProbes,
 }
 
 impl<'a> NativeGrid<'a> {
@@ -144,8 +228,7 @@ impl<'a> NativeGrid<'a> {
         thumbnails: &'a HashMap<usize, Handle>,
         selected_index: Option<usize>,
         details_open: bool,
-        redraw_draws: Arc<Mutex<Vec<Instant>>>,
-        rendered_state: Arc<Mutex<RenderedStateTracker>>,
+        probes: NativeGridProbes,
     ) -> Self {
         Self {
             items,
@@ -153,8 +236,7 @@ impl<'a> NativeGrid<'a> {
             thumbnails,
             selected_index,
             details_open,
-            redraw_draws,
-            rendered_state,
+            probes,
         }
     }
 
@@ -248,19 +330,12 @@ impl Widget<Message, Theme, iced::Renderer> for NativeGrid<'_> {
         _cursor: mouse::Cursor,
         viewport: &Rectangle,
     ) {
-        if let Ok(mut redraw_draws) = self.redraw_draws.lock() {
+        if let Ok(mut redraw_draws) = self.probes.redraw_draws.lock() {
             redraw_draws.push(Instant::now());
         }
-        if let Ok(mut rendered_state) = self.rendered_state.lock() {
-            rendered_state.observe(
-                self.selected_index,
-                self.details_open,
-                self.layout.width,
-                viewport.y,
-            );
-        }
-
         let origin = layout.bounds();
+        let mut visible = 0;
+        let mut missing_indices = Vec::new();
 
         for (index, placement) in self.layout.placements.iter().enumerate() {
             let card_bounds = Rectangle {
@@ -277,6 +352,11 @@ impl Widget<Message, Theme, iced::Renderer> for NativeGrid<'_> {
             let Some(card_clip) = card_bounds.intersection(viewport) else {
                 continue;
             };
+
+            visible += 1;
+            if !self.thumbnails.contains_key(&index) {
+                missing_indices.push(index);
+            }
 
             let is_selected = self.selected_index == Some(index);
             let card_border = if is_selected {
@@ -354,6 +434,25 @@ impl Widget<Message, Theme, iced::Renderer> for NativeGrid<'_> {
                 Point::new(card_bounds.x, card_bounds.y + placement.media_height + 29.0),
                 Color::from_rgb(0.48, 0.48, 0.54),
                 text_clip,
+            );
+        }
+
+        if let Ok(mut rendered_state) = self.probes.rendered_state.lock() {
+            rendered_state.observe(
+                self.selected_index,
+                self.details_open,
+                self.layout.width,
+                viewport.y,
+            );
+            rendered_state.completeness.observe(
+                self.probes.benchmark_active,
+                viewport.y,
+                visible,
+                missing_indices,
+                self.layout.columns,
+                self.layout.width,
+                self.probes.decode_generation,
+                self.probes.pending,
             );
         }
     }

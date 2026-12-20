@@ -1,0 +1,5458 @@
+{
+  "schemaVersion": 4,
+  "implementation": "iced-0.14 interactive native waterfall grid slice",
+  "benchmarkArmed": true,
+  "window": {
+    "width": 1440.0,
+    "height": 1000.0,
+    "gridViewportWidth": 758.0,
+    "gridViewportHeight": 902.0,
+    "gridContentWidth": 718.0
+  },
+  "corpus": {
+    "scanMs": 23.321284000000002,
+    "foldersSeen": 5000,
+    "imagesUsed": 5000,
+    "skipped": 0
+  },
+  "layout": {
+    "columns": 5,
+    "columnWidth": 130.8,
+    "totalHeight": 177407.6,
+    "chromeHeight": 44.0,
+    "decodeOverscanPx": 180.0,
+    "prefetchLeadingPx": 300.0,
+    "prefetchTrailingPx": 60.0,
+    "allocationCacheOverscanPx": 1800.0,
+    "thumbnailCacheCapacity": 384,
+    "thumbnailScaleFactor": 1.0,
+    "thumbnailWidthQuantumPx": 16.0
+  },
+  "scroll": {
+    "events": 541,
+    "movementPx": 48992.88134765625,
+    "endTop": 6076.112,
+    "maxTop": 16856.656,
+    "prearmEvents": 3,
+    "prearmMovementPx": 808.8749389648438,
+    "prearmEndTop": 0.0,
+    "prearmMaxTop": 404.43747,
+    "maximum": 176505.6,
+    "minVisibleCards": 14,
+    "maxVisibleCards": 55
+  },
+  "frames": {
+    "count": 591,
+    "meanMs": 16.666303866328246,
+    "p50Ms": 16.747290000000003,
+    "p95Ms": 18.396425,
+    "p99Ms": 19.823325999999998,
+    "maxMs": 21.264308,
+    "gapsOver32Ms": 0,
+    "gapsOver50Ms": 0
+  },
+  "redraws": {
+    "count": 1230,
+    "meanMs": 12.444873384552853,
+    "p50Ms": 7.4665230000000005,
+    "p95Ms": 16.35383,
+    "p99Ms": 17.437706000000002,
+    "maxMs": 909.604833,
+    "gapsOver32Ms": 8,
+    "gapsOver50Ms": 8
+  },
+  "images": {
+    "firstImageMs": 81.025893,
+    "decodeStarted": 853,
+    "decodeCompleted": 853,
+    "decodeErrors": 0,
+    "thumbnailsDecoded": 853,
+    "decodeCancelled": 0,
+    "thumbnailCacheHighWater": 325,
+    "thumbnailCacheEvictions": 0,
+    "thumbnailsAtEnd": 325,
+    "pendingAtEnd": 0,
+    "visibleMissingSamples": 1231,
+    "visibleFramesWithMissing": 0,
+    "meanVisibleMissing": 0.0,
+    "maxVisibleMissing": 0,
+    "visibleMissingLog": []
+  },
+  "interaction": {
+    "selectionEvents": 2,
+    "keyboardSelectionEvents": 4,
+    "detailsOpened": 2,
+    "detailsClosed": 2,
+    "selectedIndexAtEnd": 12,
+    "detailsOpenAtEnd": false,
+    "log": [
+      {
+        "systemTimeMs": 1797795281496.471,
+        "action": "resize",
+        "key": null,
+        "index": null
+      },
+      {
+        "systemTimeMs": 1797795281496.4956,
+        "action": "resize",
+        "key": null,
+        "index": null
+      },
+      {
+        "systemTimeMs": 1797795281949.8115,
+        "action": "resize",
+        "key": null,
+        "index": null
+      },
+      {
+        "systemTimeMs": 1797795284107.3396,
+        "action": "click",
+        "key": null,
+        "index": 0
+      },
+      {
+        "systemTimeMs": 1797795284234.942,
+        "action": "click",
+        "key": null,
+        "index": 0
+      },
+      {
+        "systemTimeMs": 1797795284577.6975,
+        "action": "key",
+        "key": "Right",
+        "index": 0
+      },
+      {
+        "systemTimeMs": 1797795284697.9233,
+        "action": "key",
+        "key": "Down",
+        "index": 1
+      },
+      {
+        "systemTimeMs": 1797795285048.2202,
+        "action": "key",
+        "key": "Escape",
+        "index": 6
+      },
+      {
+        "systemTimeMs": 1797795287593.1433,
+        "action": "key",
+        "key": "Return",
+        "index": 6
+      },
+      {
+        "systemTimeMs": 1797795288823.2644,
+        "action": "resize",
+        "key": null,
+        "index": null
+      },
+      {
+        "systemTimeMs": 1797795290356.1396,
+        "action": "key",
+        "key": "Right",
+        "index": 6
+      },
+      {
+        "systemTimeMs": 1797795292321.5403,
+        "action": "resize",
+        "key": null,
+        "index": null
+      },
+      {
+        "systemTimeMs": 1797795293903.3086,
+        "action": "key",
+        "key": "Down",
+        "index": 7
+      },
+      {
+        "systemTimeMs": 1797795295811.934,
+        "action": "resize",
+        "key": null,
+        "index": null
+      },
+      {
+        "systemTimeMs": 1797795298370.302,
+        "action": "key",
+        "key": "Escape",
+        "index": 12
+      },
+      {
+        "systemTimeMs": 1797795298829.3853,
+        "action": "resize",
+        "key": null,
+        "index": null
+      }
+    ],
+    "renderedLog": [
+      {
+        "systemTimeMs": 1797795281496.6157,
+        "kind": "resize",
+        "index": null,
+        "detailsOpen": null,
+        "width": 280.0,
+        "viewportY": null
+      },
+      {
+        "systemTimeMs": 1797795281496.6157,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 502.0
+      },
+      {
+        "systemTimeMs": 1797795281949.972,
+        "kind": "resize",
+        "index": null,
+        "detailsOpen": null,
+        "width": 718.0,
+        "viewportY": null
+      },
+      {
+        "systemTimeMs": 1797795281949.972,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 98.0
+      },
+      {
+        "systemTimeMs": 1797795284107.4216,
+        "kind": "selection",
+        "index": 0,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": null
+      },
+      {
+        "systemTimeMs": 1797795284235.2393,
+        "kind": "details",
+        "index": null,
+        "detailsOpen": true,
+        "width": null,
+        "viewportY": null
+      },
+      {
+        "systemTimeMs": 1797795284577.8618,
+        "kind": "selection",
+        "index": 1,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": null
+      },
+      {
+        "systemTimeMs": 1797795284698.08,
+        "kind": "selection",
+        "index": 6,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": null
+      },
+      {
+        "systemTimeMs": 1797795285048.3223,
+        "kind": "details",
+        "index": null,
+        "detailsOpen": false,
+        "width": null,
+        "viewportY": null
+      },
+      {
+        "systemTimeMs": 1797795285357.0098,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 218.0
+      },
+      {
+        "systemTimeMs": 1797795285387.0981,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 338.0
+      },
+      {
+        "systemTimeMs": 1797795285418.3467,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 458.0
+      },
+      {
+        "systemTimeMs": 1797795285451.0234,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 578.0
+      },
+      {
+        "systemTimeMs": 1797795285482.9387,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 698.0
+      },
+      {
+        "systemTimeMs": 1797795285518.0256,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 818.0
+      },
+      {
+        "systemTimeMs": 1797795285549.3948,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 938.0
+      },
+      {
+        "systemTimeMs": 1797795285581.169,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 1058.0
+      },
+      {
+        "systemTimeMs": 1797795285611.6638,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 1178.0
+      },
+      {
+        "systemTimeMs": 1797795285642.4568,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 1298.0
+      },
+      {
+        "systemTimeMs": 1797795285670.804,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 1418.0
+      },
+      {
+        "systemTimeMs": 1797795285709.5757,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 1538.0
+      },
+      {
+        "systemTimeMs": 1797795285739.319,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 1658.0
+      },
+      {
+        "systemTimeMs": 1797795285771.4006,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 1778.0
+      },
+      {
+        "systemTimeMs": 1797795285802.2842,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 1898.0
+      },
+      {
+        "systemTimeMs": 1797795285834.3418,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 2018.0
+      },
+      {
+        "systemTimeMs": 1797795285866.616,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 2138.0
+      },
+      {
+        "systemTimeMs": 1797795285895.756,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 2258.0
+      },
+      {
+        "systemTimeMs": 1797795285933.4617,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 2378.0
+      },
+      {
+        "systemTimeMs": 1797795285961.978,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 2498.0
+      },
+      {
+        "systemTimeMs": 1797795285989.5579,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 2618.0
+      },
+      {
+        "systemTimeMs": 1797795286035.0784,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 2738.0
+      },
+      {
+        "systemTimeMs": 1797795286058.1538,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 2858.0
+      },
+      {
+        "systemTimeMs": 1797795286088.7395,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 2978.0
+      },
+      {
+        "systemTimeMs": 1797795286119.6992,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 3098.0
+      },
+      {
+        "systemTimeMs": 1797795286158.088,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 3218.0
+      },
+      {
+        "systemTimeMs": 1797795286187.3835,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 3338.0
+      },
+      {
+        "systemTimeMs": 1797795286216.3608,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 3458.0
+      },
+      {
+        "systemTimeMs": 1797795286246.4297,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 3578.0
+      },
+      {
+        "systemTimeMs": 1797795286281.638,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 3698.0
+      },
+      {
+        "systemTimeMs": 1797795286314.4111,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 3818.0
+      },
+      {
+        "systemTimeMs": 1797795286341.5854,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 3938.0
+      },
+      {
+        "systemTimeMs": 1797795286380.1829,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 3998.0
+      },
+      {
+        "systemTimeMs": 1797795286388.0344,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 4058.0
+      },
+      {
+        "systemTimeMs": 1797795286411.2705,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 4178.0
+      },
+      {
+        "systemTimeMs": 1797795286443.3376,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 4298.0
+      },
+      {
+        "systemTimeMs": 1797795286478.737,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 4418.0
+      },
+      {
+        "systemTimeMs": 1797795286511.499,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 4538.0
+      },
+      {
+        "systemTimeMs": 1797795286543.6062,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 4658.0
+      },
+      {
+        "systemTimeMs": 1797795287460.295,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 4778.0
+      },
+      {
+        "systemTimeMs": 1797795287490.8757,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 4898.0
+      },
+      {
+        "systemTimeMs": 1797795287524.0725,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 5018.0
+      },
+      {
+        "systemTimeMs": 1797795287551.892,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 5138.0
+      },
+      {
+        "systemTimeMs": 1797795287584.3552,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 5258.0
+      },
+      {
+        "systemTimeMs": 1797795287593.3562,
+        "kind": "details",
+        "index": null,
+        "detailsOpen": true,
+        "width": null,
+        "viewportY": null
+      },
+      {
+        "systemTimeMs": 1797795287615.5623,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 5378.0
+      },
+      {
+        "systemTimeMs": 1797795287641.5393,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 5498.0
+      },
+      {
+        "systemTimeMs": 1797795287674.577,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 5618.0
+      },
+      {
+        "systemTimeMs": 1797795287705.4922,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 5738.0
+      },
+      {
+        "systemTimeMs": 1797795287737.459,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 5798.0
+      },
+      {
+        "systemTimeMs": 1797795287743.9573,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 5858.0
+      },
+      {
+        "systemTimeMs": 1797795287771.5076,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 5978.0
+      },
+      {
+        "systemTimeMs": 1797795287802.2139,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 6098.0
+      },
+      {
+        "systemTimeMs": 1797795287839.8782,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 6218.0
+      },
+      {
+        "systemTimeMs": 1797795287870.583,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 6338.0
+      },
+      {
+        "systemTimeMs": 1797795287900.6062,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 6458.0
+      },
+      {
+        "systemTimeMs": 1797795287931.9204,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 6578.0
+      },
+      {
+        "systemTimeMs": 1797795287974.4678,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 6698.0
+      },
+      {
+        "systemTimeMs": 1797795287997.2393,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 6818.0
+      },
+      {
+        "systemTimeMs": 1797795288026.1724,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 6938.0
+      },
+      {
+        "systemTimeMs": 1797795288057.4321,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 6998.0
+      },
+      {
+        "systemTimeMs": 1797795288066.0046,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 7058.0
+      },
+      {
+        "systemTimeMs": 1797795288094.4368,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 7178.0
+      },
+      {
+        "systemTimeMs": 1797795288134.7944,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 7298.0
+      },
+      {
+        "systemTimeMs": 1797795288153.4734,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 7418.0
+      },
+      {
+        "systemTimeMs": 1797795288186.7117,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 7538.0
+      },
+      {
+        "systemTimeMs": 1797795288219.2322,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 7658.0
+      },
+      {
+        "systemTimeMs": 1797795288252.4783,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 7718.0
+      },
+      {
+        "systemTimeMs": 1797795288271.0735,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 7778.0
+      },
+      {
+        "systemTimeMs": 1797795288293.458,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 7898.0
+      },
+      {
+        "systemTimeMs": 1797795288317.5303,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 8018.0
+      },
+      {
+        "systemTimeMs": 1797795288349.492,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 8138.0
+      },
+      {
+        "systemTimeMs": 1797795288383.4602,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 8258.0
+      },
+      {
+        "systemTimeMs": 1797795288413.7534,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 8378.0
+      },
+      {
+        "systemTimeMs": 1797795288446.0261,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 8498.0
+      },
+      {
+        "systemTimeMs": 1797795288474.8965,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 8618.0
+      },
+      {
+        "systemTimeMs": 1797795288507.43,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 8678.0
+      },
+      {
+        "systemTimeMs": 1797795288516.7346,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 8738.0
+      },
+      {
+        "systemTimeMs": 1797795288541.6216,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 8858.0
+      },
+      {
+        "systemTimeMs": 1797795288575.431,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 8978.0
+      },
+      {
+        "systemTimeMs": 1797795288605.5627,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 9098.0
+      },
+      {
+        "systemTimeMs": 1797795288634.8804,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 9218.0
+      },
+      {
+        "systemTimeMs": 1797795288823.5166,
+        "kind": "resize",
+        "index": null,
+        "detailsOpen": null,
+        "width": 478.0,
+        "viewportY": null
+      },
+      {
+        "systemTimeMs": 1797795288823.5166,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 16955.0
+      },
+      {
+        "systemTimeMs": 1797795289555.205,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 16835.0
+      },
+      {
+        "systemTimeMs": 1797795289586.8306,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 16715.0
+      },
+      {
+        "systemTimeMs": 1797795289613.8628,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 16595.0
+      },
+      {
+        "systemTimeMs": 1797795289651.332,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 16475.0
+      },
+      {
+        "systemTimeMs": 1797795289677.6836,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 16355.0
+      },
+      {
+        "systemTimeMs": 1797795289713.651,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 16235.0
+      },
+      {
+        "systemTimeMs": 1797795289745.238,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 16115.0
+      },
+      {
+        "systemTimeMs": 1797795289777.8079,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 15995.0
+      },
+      {
+        "systemTimeMs": 1797795289805.452,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 15875.0
+      },
+      {
+        "systemTimeMs": 1797795289837.5166,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 15755.0
+      },
+      {
+        "systemTimeMs": 1797795289875.1082,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 15635.0
+      },
+      {
+        "systemTimeMs": 1797795289906.6372,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 15575.0
+      },
+      {
+        "systemTimeMs": 1797795289911.8354,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 15515.0
+      },
+      {
+        "systemTimeMs": 1797795289934.7915,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 15395.0
+      },
+      {
+        "systemTimeMs": 1797795289970.0,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 15275.0
+      },
+      {
+        "systemTimeMs": 1797795290001.7625,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 15155.0
+      },
+      {
+        "systemTimeMs": 1797795290035.9268,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 15035.0
+      },
+      {
+        "systemTimeMs": 1797795290062.4717,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 14915.0
+      },
+      {
+        "systemTimeMs": 1797795290097.9023,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 14795.0
+      },
+      {
+        "systemTimeMs": 1797795290128.185,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 14675.0
+      },
+      {
+        "systemTimeMs": 1797795290163.5427,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 14555.0
+      },
+      {
+        "systemTimeMs": 1797795290190.3025,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 14435.0
+      },
+      {
+        "systemTimeMs": 1797795290221.7112,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 14315.0
+      },
+      {
+        "systemTimeMs": 1797795290260.2668,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 14195.0
+      },
+      {
+        "systemTimeMs": 1797795290287.694,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 14075.0
+      },
+      {
+        "systemTimeMs": 1797795290317.577,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 13955.0
+      },
+      {
+        "systemTimeMs": 1797795290349.5002,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 13835.0
+      },
+      {
+        "systemTimeMs": 1797795290356.3525,
+        "kind": "selection",
+        "index": 7,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": null
+      },
+      {
+        "systemTimeMs": 1797795290356.3525,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 377.0
+      },
+      {
+        "systemTimeMs": 1797795290383.6367,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 257.0
+      },
+      {
+        "systemTimeMs": 1797795290413.6082,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 137.0
+      },
+      {
+        "systemTimeMs": 1797795290448.424,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 98.0
+      },
+      {
+        "systemTimeMs": 1797795291649.6184,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 218.0
+      },
+      {
+        "systemTimeMs": 1797795291687.2888,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 338.0
+      },
+      {
+        "systemTimeMs": 1797795291713.4294,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 398.0
+      },
+      {
+        "systemTimeMs": 1797795291718.4365,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 458.0
+      },
+      {
+        "systemTimeMs": 1797795291745.3765,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 518.0
+      },
+      {
+        "systemTimeMs": 1797795291750.0334,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 578.0
+      },
+      {
+        "systemTimeMs": 1797795291781.9995,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 698.0
+      },
+      {
+        "systemTimeMs": 1797795291815.6985,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 818.0
+      },
+      {
+        "systemTimeMs": 1797795291845.9026,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 938.0
+      },
+      {
+        "systemTimeMs": 1797795291873.7932,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 1058.0
+      },
+      {
+        "systemTimeMs": 1797795291905.6494,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 1118.0
+      },
+      {
+        "systemTimeMs": 1797795291910.7644,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 1178.0
+      },
+      {
+        "systemTimeMs": 1797795291941.0532,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 1298.0
+      },
+      {
+        "systemTimeMs": 1797795291972.764,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 1418.0
+      },
+      {
+        "systemTimeMs": 1797795292006.4138,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 1538.0
+      },
+      {
+        "systemTimeMs": 1797795292033.414,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 1598.0
+      },
+      {
+        "systemTimeMs": 1797795292039.5813,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 1658.0
+      },
+      {
+        "systemTimeMs": 1797795292065.4905,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 1718.0
+      },
+      {
+        "systemTimeMs": 1797795292070.271,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 1778.0
+      },
+      {
+        "systemTimeMs": 1797795292097.4543,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 1838.0
+      },
+      {
+        "systemTimeMs": 1797795292102.5916,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 1898.0
+      },
+      {
+        "systemTimeMs": 1797795292129.4858,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 2018.0
+      },
+      {
+        "systemTimeMs": 1797795292161.3982,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 2078.0
+      },
+      {
+        "systemTimeMs": 1797795292166.349,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 2138.0
+      },
+      {
+        "systemTimeMs": 1797795292201.3835,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 2258.0
+      },
+      {
+        "systemTimeMs": 1797795292229.8735,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 2378.0
+      },
+      {
+        "systemTimeMs": 1797795292257.448,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 2498.0
+      },
+      {
+        "systemTimeMs": 1797795292307.655,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 2618.0
+      },
+      {
+        "systemTimeMs": 1797795292323.0706,
+        "kind": "resize",
+        "index": null,
+        "detailsOpen": null,
+        "width": 718.0,
+        "viewportY": null
+      },
+      {
+        "systemTimeMs": 1797795292323.0706,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 1293.0
+      },
+      {
+        "systemTimeMs": 1797795292334.6875,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 1413.0
+      },
+      {
+        "systemTimeMs": 1797795292368.813,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 1533.0
+      },
+      {
+        "systemTimeMs": 1797795292390.7532,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 1653.0
+      },
+      {
+        "systemTimeMs": 1797795292424.1223,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 1773.0
+      },
+      {
+        "systemTimeMs": 1797795292449.6555,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 1893.0
+      },
+      {
+        "systemTimeMs": 1797795292488.036,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 2013.0
+      },
+      {
+        "systemTimeMs": 1797795292519.5957,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 2133.0
+      },
+      {
+        "systemTimeMs": 1797795292546.645,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 2253.0
+      },
+      {
+        "systemTimeMs": 1797795292589.6453,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 2373.0
+      },
+      {
+        "systemTimeMs": 1797795292616.9524,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 2493.0
+      },
+      {
+        "systemTimeMs": 1797795292648.939,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 2613.0
+      },
+      {
+        "systemTimeMs": 1797795292678.2195,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 2733.0
+      },
+      {
+        "systemTimeMs": 1797795292706.6118,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 2853.0
+      },
+      {
+        "systemTimeMs": 1797795292745.2139,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 2973.0
+      },
+      {
+        "systemTimeMs": 1797795292773.6572,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 3093.0
+      },
+      {
+        "systemTimeMs": 1797795292808.7935,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 3213.0
+      },
+      {
+        "systemTimeMs": 1797795292836.4666,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 3333.0
+      },
+      {
+        "systemTimeMs": 1797795293750.8086,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 3453.0
+      },
+      {
+        "systemTimeMs": 1797795293784.3687,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 3573.0
+      },
+      {
+        "systemTimeMs": 1797795293818.993,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 3693.0
+      },
+      {
+        "systemTimeMs": 1797795293845.4958,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 3813.0
+      },
+      {
+        "systemTimeMs": 1797795293894.1418,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 3933.0
+      },
+      {
+        "systemTimeMs": 1797795293903.5593,
+        "kind": "selection",
+        "index": 12,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": null
+      },
+      {
+        "systemTimeMs": 1797795293903.5593,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 357.0
+      },
+      {
+        "systemTimeMs": 1797795293916.166,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 477.0
+      },
+      {
+        "systemTimeMs": 1797795293948.2551,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 597.0
+      },
+      {
+        "systemTimeMs": 1797795293980.34,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 717.0
+      },
+      {
+        "systemTimeMs": 1797795294010.762,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 837.0
+      },
+      {
+        "systemTimeMs": 1797795294043.5388,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 957.0
+      },
+      {
+        "systemTimeMs": 1797795294075.07,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 1077.0
+      },
+      {
+        "systemTimeMs": 1797795294107.9,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 1197.0
+      },
+      {
+        "systemTimeMs": 1797795294141.8784,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 1317.0
+      },
+      {
+        "systemTimeMs": 1797795294167.129,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 1437.0
+      },
+      {
+        "systemTimeMs": 1797795294198.3103,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 1557.0
+      },
+      {
+        "systemTimeMs": 1797795294229.5134,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 1617.0
+      },
+      {
+        "systemTimeMs": 1797795294238.2258,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 1677.0
+      },
+      {
+        "systemTimeMs": 1797795294272.6501,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 1797.0
+      },
+      {
+        "systemTimeMs": 1797795294297.1055,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 1917.0
+      },
+      {
+        "systemTimeMs": 1797795294329.219,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 2037.0
+      },
+      {
+        "systemTimeMs": 1797795294362.9465,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 2157.0
+      },
+      {
+        "systemTimeMs": 1797795294394.4424,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 2277.0
+      },
+      {
+        "systemTimeMs": 1797795294425.2053,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 2397.0
+      },
+      {
+        "systemTimeMs": 1797795294458.2317,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 2517.0
+      },
+      {
+        "systemTimeMs": 1797795294491.4563,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 2637.0
+      },
+      {
+        "systemTimeMs": 1797795294517.474,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 2697.0
+      },
+      {
+        "systemTimeMs": 1797795294526.0337,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 2757.0
+      },
+      {
+        "systemTimeMs": 1797795294551.9824,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 2877.0
+      },
+      {
+        "systemTimeMs": 1797795294581.5293,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 2937.0
+      },
+      {
+        "systemTimeMs": 1797795294590.8164,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 2997.0
+      },
+      {
+        "systemTimeMs": 1797795294618.0027,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 3117.0
+      },
+      {
+        "systemTimeMs": 1797795294654.6514,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 3237.0
+      },
+      {
+        "systemTimeMs": 1797795294679.6277,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 3357.0
+      },
+      {
+        "systemTimeMs": 1797795294711.5217,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 3477.0
+      },
+      {
+        "systemTimeMs": 1797795294745.3245,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 3597.0
+      },
+      {
+        "systemTimeMs": 1797795294776.2942,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 3717.0
+      },
+      {
+        "systemTimeMs": 1797795294809.3335,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 3837.0
+      },
+      {
+        "systemTimeMs": 1797795294848.8154,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 3957.0
+      },
+      {
+        "systemTimeMs": 1797795294873.4336,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 4077.0
+      },
+      {
+        "systemTimeMs": 1797795294908.7065,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 4197.0
+      },
+      {
+        "systemTimeMs": 1797795294937.5894,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 4317.0
+      },
+      {
+        "systemTimeMs": 1797795295812.1428,
+        "kind": "resize",
+        "index": null,
+        "detailsOpen": null,
+        "width": 378.0,
+        "viewportY": null
+      },
+      {
+        "systemTimeMs": 1797795295812.1428,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 13544.0
+      },
+      {
+        "systemTimeMs": 1797795295849.5667,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 13424.0
+      },
+      {
+        "systemTimeMs": 1797795295881.7158,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 13304.0
+      },
+      {
+        "systemTimeMs": 1797795295919.6763,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 13184.0
+      },
+      {
+        "systemTimeMs": 1797795295945.4744,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 13124.0
+      },
+      {
+        "systemTimeMs": 1797795295951.4036,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 13064.0
+      },
+      {
+        "systemTimeMs": 1797795295982.3872,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 12944.0
+      },
+      {
+        "systemTimeMs": 1797795296009.7349,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 12824.0
+      },
+      {
+        "systemTimeMs": 1797795296045.7034,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 12704.0
+      },
+      {
+        "systemTimeMs": 1797795296073.4592,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 12644.0
+      },
+      {
+        "systemTimeMs": 1797795296080.2476,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 12584.0
+      },
+      {
+        "systemTimeMs": 1797795296110.9136,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 12464.0
+      },
+      {
+        "systemTimeMs": 1797795296137.5989,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 12344.0
+      },
+      {
+        "systemTimeMs": 1797795296172.3638,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 12224.0
+      },
+      {
+        "systemTimeMs": 1797795296206.6567,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 12104.0
+      },
+      {
+        "systemTimeMs": 1797795296244.6052,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 11984.0
+      },
+      {
+        "systemTimeMs": 1797795296267.377,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 11864.0
+      },
+      {
+        "systemTimeMs": 1797795296302.5732,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 11744.0
+      },
+      {
+        "systemTimeMs": 1797795296329.688,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 11624.0
+      },
+      {
+        "systemTimeMs": 1797795296366.7117,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 11504.0
+      },
+      {
+        "systemTimeMs": 1797795296399.1943,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 11384.0
+      },
+      {
+        "systemTimeMs": 1797795296425.5327,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 11264.0
+      },
+      {
+        "systemTimeMs": 1797795296457.6157,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 11144.0
+      },
+      {
+        "systemTimeMs": 1797795296496.131,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 11024.0
+      },
+      {
+        "systemTimeMs": 1797795296523.4377,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 10904.0
+      },
+      {
+        "systemTimeMs": 1797795296557.17,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 10784.0
+      },
+      {
+        "systemTimeMs": 1797795296590.055,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 10664.0
+      },
+      {
+        "systemTimeMs": 1797795296623.2346,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 10544.0
+      },
+      {
+        "systemTimeMs": 1797795296655.2854,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 10484.0
+      },
+      {
+        "systemTimeMs": 1797795296661.82,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 10424.0
+      },
+      {
+        "systemTimeMs": 1797795296681.4558,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 10364.0
+      },
+      {
+        "systemTimeMs": 1797795296687.6025,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 10304.0
+      },
+      {
+        "systemTimeMs": 1797795296717.8606,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 10184.0
+      },
+      {
+        "systemTimeMs": 1797795296745.4863,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 10064.0
+      },
+      {
+        "systemTimeMs": 1797795296781.7114,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 9944.0
+      },
+      {
+        "systemTimeMs": 1797795296809.5068,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 9824.0
+      },
+      {
+        "systemTimeMs": 1797795296841.452,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 9764.0
+      },
+      {
+        "systemTimeMs": 1797795296846.989,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 9704.0
+      },
+      {
+        "systemTimeMs": 1797795296873.4712,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 9584.0
+      },
+      {
+        "systemTimeMs": 1797795296909.895,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 9464.0
+      },
+      {
+        "systemTimeMs": 1797795296939.5718,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 9344.0
+      },
+      {
+        "systemTimeMs": 1797795296973.4055,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 9224.0
+      },
+      {
+        "systemTimeMs": 1797795297005.555,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 9104.0
+      },
+      {
+        "systemTimeMs": 1797795297037.4739,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 8984.0
+      },
+      {
+        "systemTimeMs": 1797795297949.6687,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 9104.0
+      },
+      {
+        "systemTimeMs": 1797795297985.7195,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 9224.0
+      },
+      {
+        "systemTimeMs": 1797795298018.8594,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 9344.0
+      },
+      {
+        "systemTimeMs": 1797795298045.4634,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 9464.0
+      },
+      {
+        "systemTimeMs": 1797795298077.5298,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 9584.0
+      },
+      {
+        "systemTimeMs": 1797795298114.7551,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 9704.0
+      },
+      {
+        "systemTimeMs": 1797795298141.4492,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 9824.0
+      },
+      {
+        "systemTimeMs": 1797795298173.874,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 9944.0
+      },
+      {
+        "systemTimeMs": 1797795298206.8977,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 10004.0
+      },
+      {
+        "systemTimeMs": 1797795298211.311,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 10064.0
+      },
+      {
+        "systemTimeMs": 1797795298239.58,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 10184.0
+      },
+      {
+        "systemTimeMs": 1797795298273.957,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 10304.0
+      },
+      {
+        "systemTimeMs": 1797795298305.954,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 10424.0
+      },
+      {
+        "systemTimeMs": 1797795298338.7107,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 10544.0
+      },
+      {
+        "systemTimeMs": 1797795298365.505,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 10664.0
+      },
+      {
+        "systemTimeMs": 1797795298370.4111,
+        "kind": "details",
+        "index": null,
+        "detailsOpen": false,
+        "width": null,
+        "viewportY": null
+      },
+      {
+        "systemTimeMs": 1797795298401.1833,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 10784.0
+      },
+      {
+        "systemTimeMs": 1797795298429.4326,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 10844.0
+      },
+      {
+        "systemTimeMs": 1797795298433.4268,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 10904.0
+      },
+      {
+        "systemTimeMs": 1797795298470.785,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 11024.0
+      },
+      {
+        "systemTimeMs": 1797795298497.605,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 11144.0
+      },
+      {
+        "systemTimeMs": 1797795298525.5369,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 11204.0
+      },
+      {
+        "systemTimeMs": 1797795298530.2312,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 11264.0
+      },
+      {
+        "systemTimeMs": 1797795298557.614,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 11384.0
+      },
+      {
+        "systemTimeMs": 1797795298589.747,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 11504.0
+      },
+      {
+        "systemTimeMs": 1797795298623.3408,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 11624.0
+      },
+      {
+        "systemTimeMs": 1797795298656.3435,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 11744.0
+      },
+      {
+        "systemTimeMs": 1797795298688.9836,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 11864.0
+      },
+      {
+        "systemTimeMs": 1797795298717.571,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 11984.0
+      },
+      {
+        "systemTimeMs": 1797795298755.3564,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 12104.0
+      },
+      {
+        "systemTimeMs": 1797795298781.5056,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 12224.0
+      },
+      {
+        "systemTimeMs": 1797795298822.8176,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 12344.0
+      },
+      {
+        "systemTimeMs": 1797795298829.577,
+        "kind": "resize",
+        "index": null,
+        "detailsOpen": null,
+        "width": 718.0,
+        "viewportY": null
+      },
+      {
+        "systemTimeMs": 1797795298829.577,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 3774.0
+      },
+      {
+        "systemTimeMs": 1797795298852.422,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 3894.0
+      },
+      {
+        "systemTimeMs": 1797795298885.7888,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 4014.0
+      },
+      {
+        "systemTimeMs": 1797795298915.1216,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 4134.0
+      },
+      {
+        "systemTimeMs": 1797795298946.2664,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 4254.0
+      },
+      {
+        "systemTimeMs": 1797795298976.9873,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 4374.0
+      },
+      {
+        "systemTimeMs": 1797795299008.1243,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 4494.0
+      },
+      {
+        "systemTimeMs": 1797795299041.8794,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 4614.0
+      },
+      {
+        "systemTimeMs": 1797795299075.5737,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 4734.0
+      },
+      {
+        "systemTimeMs": 1797795299108.0466,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 4854.0
+      },
+      {
+        "systemTimeMs": 1797795299133.505,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 4914.0
+      },
+      {
+        "systemTimeMs": 1797795299148.056,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 4974.0
+      },
+      {
+        "systemTimeMs": 1797795300056.2285,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 5094.0
+      },
+      {
+        "systemTimeMs": 1797795300084.2715,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 5214.0
+      },
+      {
+        "systemTimeMs": 1797795300115.936,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 5334.0
+      },
+      {
+        "systemTimeMs": 1797795300147.1504,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 5454.0
+      },
+      {
+        "systemTimeMs": 1797795300182.5542,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 5574.0
+      },
+      {
+        "systemTimeMs": 1797795300213.8782,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 5694.0
+      },
+      {
+        "systemTimeMs": 1797795300247.1787,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 5814.0
+      },
+      {
+        "systemTimeMs": 1797795300274.7236,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 5934.0
+      },
+      {
+        "systemTimeMs": 1797795300312.7441,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 6054.0
+      },
+      {
+        "systemTimeMs": 1797795300343.0242,
+        "kind": "scroll",
+        "index": null,
+        "detailsOpen": null,
+        "width": null,
+        "viewportY": 6174.0
+      }
+    ]
+  },
+  "resize": {
+    "events": 4,
+    "relayouts": 4,
+    "thumbnailDecodeInvalidations": 4,
+    "scrollAnchorAdjustments": 4,
+    "scrollAnchorLog": [
+      {
+        "systemTimeMs": 1797795288823.3093,
+        "index": 303,
+        "centerOffset": 11.520508,
+        "previousScrollY": 9120.0,
+        "targetScrollY": 16856.656,
+        "previousColumns": 5,
+        "columns": 3,
+        "previousWidth": 718.0,
+        "width": 478.0
+      },
+      {
+        "systemTimeMs": 1797795292321.5835,
+        "index": 60,
+        "centerOffset": 15.3125,
+        "previousScrollY": 2520.0,
+        "targetScrollY": 1195.3749,
+        "previousColumns": 3,
+        "columns": 5,
+        "previousWidth": 478.0,
+        "width": 718.0
+      },
+      {
+        "systemTimeMs": 1797795295811.9822,
+        "index": 170,
+        "centerOffset": 5.1875,
+        "previousScrollY": 4219.15,
+        "targetScrollY": 13445.781,
+        "previousColumns": 5,
+        "columns": 2,
+        "previousWidth": 718.0,
+        "width": 378.0
+      },
+      {
+        "systemTimeMs": 1797795298829.4404,
+        "index": 156,
+        "centerOffset": 72.5,
+        "previousScrollY": 12245.781,
+        "targetScrollY": 3676.1118,
+        "previousColumns": 2,
+        "columns": 5,
+        "previousWidth": 378.0,
+        "width": 718.0
+      }
+    ]
+  },
+  "preview": {
+    "decodeStarted": 6,
+    "decodeCompleted": 6,
+    "decodeErrors": 0,
+    "decodeCancelled": 0,
+    "readyAtEnd": false
+  },
+  "scrollLog": [
+    {
+      "systemTimeMs": 1797795285356,
+      "top": 60.0
+    },
+    {
+      "systemTimeMs": 1797795285356,
+      "top": 120.0
+    },
+    {
+      "systemTimeMs": 1797795285386,
+      "top": 180.0
+    },
+    {
+      "systemTimeMs": 1797795285387,
+      "top": 240.0
+    },
+    {
+      "systemTimeMs": 1797795285418,
+      "top": 300.0
+    },
+    {
+      "systemTimeMs": 1797795285418,
+      "top": 360.0
+    },
+    {
+      "systemTimeMs": 1797795285450,
+      "top": 420.0
+    },
+    {
+      "systemTimeMs": 1797795285450,
+      "top": 480.0
+    },
+    {
+      "systemTimeMs": 1797795285482,
+      "top": 540.0
+    },
+    {
+      "systemTimeMs": 1797795285482,
+      "top": 600.0
+    },
+    {
+      "systemTimeMs": 1797795285516,
+      "top": 660.0
+    },
+    {
+      "systemTimeMs": 1797795285516,
+      "top": 720.0
+    },
+    {
+      "systemTimeMs": 1797795285549,
+      "top": 780.0
+    },
+    {
+      "systemTimeMs": 1797795285549,
+      "top": 840.0
+    },
+    {
+      "systemTimeMs": 1797795285581,
+      "top": 900.0
+    },
+    {
+      "systemTimeMs": 1797795285581,
+      "top": 960.0
+    },
+    {
+      "systemTimeMs": 1797795285611,
+      "top": 1020.0
+    },
+    {
+      "systemTimeMs": 1797795285611,
+      "top": 1080.0
+    },
+    {
+      "systemTimeMs": 1797795285642,
+      "top": 1140.0
+    },
+    {
+      "systemTimeMs": 1797795285642,
+      "top": 1200.0
+    },
+    {
+      "systemTimeMs": 1797795285669,
+      "top": 1260.0
+    },
+    {
+      "systemTimeMs": 1797795285669,
+      "top": 1320.0
+    },
+    {
+      "systemTimeMs": 1797795285708,
+      "top": 1380.0
+    },
+    {
+      "systemTimeMs": 1797795285709,
+      "top": 1440.0
+    },
+    {
+      "systemTimeMs": 1797795285739,
+      "top": 1500.0
+    },
+    {
+      "systemTimeMs": 1797795285739,
+      "top": 1560.0
+    },
+    {
+      "systemTimeMs": 1797795285770,
+      "top": 1620.0
+    },
+    {
+      "systemTimeMs": 1797795285770,
+      "top": 1680.0
+    },
+    {
+      "systemTimeMs": 1797795285802,
+      "top": 1740.0
+    },
+    {
+      "systemTimeMs": 1797795285802,
+      "top": 1800.0
+    },
+    {
+      "systemTimeMs": 1797795285834,
+      "top": 1860.0
+    },
+    {
+      "systemTimeMs": 1797795285834,
+      "top": 1920.0
+    },
+    {
+      "systemTimeMs": 1797795285865,
+      "top": 1980.0
+    },
+    {
+      "systemTimeMs": 1797795285865,
+      "top": 2040.0
+    },
+    {
+      "systemTimeMs": 1797795285895,
+      "top": 2100.0
+    },
+    {
+      "systemTimeMs": 1797795285895,
+      "top": 2160.0
+    },
+    {
+      "systemTimeMs": 1797795285933,
+      "top": 2220.0
+    },
+    {
+      "systemTimeMs": 1797795285933,
+      "top": 2280.0
+    },
+    {
+      "systemTimeMs": 1797795285961,
+      "top": 2340.0
+    },
+    {
+      "systemTimeMs": 1797795285961,
+      "top": 2400.0
+    },
+    {
+      "systemTimeMs": 1797795285989,
+      "top": 2460.0
+    },
+    {
+      "systemTimeMs": 1797795285989,
+      "top": 2520.0
+    },
+    {
+      "systemTimeMs": 1797795286034,
+      "top": 2580.0
+    },
+    {
+      "systemTimeMs": 1797795286034,
+      "top": 2640.0
+    },
+    {
+      "systemTimeMs": 1797795286058,
+      "top": 2700.0
+    },
+    {
+      "systemTimeMs": 1797795286058,
+      "top": 2760.0
+    },
+    {
+      "systemTimeMs": 1797795286088,
+      "top": 2820.0
+    },
+    {
+      "systemTimeMs": 1797795286088,
+      "top": 2880.0
+    },
+    {
+      "systemTimeMs": 1797795286119,
+      "top": 2940.0
+    },
+    {
+      "systemTimeMs": 1797795286119,
+      "top": 3000.0
+    },
+    {
+      "systemTimeMs": 1797795286157,
+      "top": 3060.0
+    },
+    {
+      "systemTimeMs": 1797795286158,
+      "top": 3120.0
+    },
+    {
+      "systemTimeMs": 1797795286187,
+      "top": 3180.0
+    },
+    {
+      "systemTimeMs": 1797795286187,
+      "top": 3240.0
+    },
+    {
+      "systemTimeMs": 1797795286216,
+      "top": 3300.0
+    },
+    {
+      "systemTimeMs": 1797795286216,
+      "top": 3360.0
+    },
+    {
+      "systemTimeMs": 1797795286246,
+      "top": 3420.0
+    },
+    {
+      "systemTimeMs": 1797795286246,
+      "top": 3480.0
+    },
+    {
+      "systemTimeMs": 1797795286281,
+      "top": 3540.0
+    },
+    {
+      "systemTimeMs": 1797795286281,
+      "top": 3600.0
+    },
+    {
+      "systemTimeMs": 1797795286314,
+      "top": 3660.0
+    },
+    {
+      "systemTimeMs": 1797795286314,
+      "top": 3720.0
+    },
+    {
+      "systemTimeMs": 1797795286341,
+      "top": 3780.0
+    },
+    {
+      "systemTimeMs": 1797795286341,
+      "top": 3840.0
+    },
+    {
+      "systemTimeMs": 1797795286380,
+      "top": 3900.0
+    },
+    {
+      "systemTimeMs": 1797795286387,
+      "top": 3960.0
+    },
+    {
+      "systemTimeMs": 1797795286411,
+      "top": 4020.0
+    },
+    {
+      "systemTimeMs": 1797795286411,
+      "top": 4080.0
+    },
+    {
+      "systemTimeMs": 1797795286443,
+      "top": 4140.0
+    },
+    {
+      "systemTimeMs": 1797795286443,
+      "top": 4200.0
+    },
+    {
+      "systemTimeMs": 1797795286476,
+      "top": 4260.0
+    },
+    {
+      "systemTimeMs": 1797795286476,
+      "top": 4320.0
+    },
+    {
+      "systemTimeMs": 1797795286511,
+      "top": 4380.0
+    },
+    {
+      "systemTimeMs": 1797795286511,
+      "top": 4440.0
+    },
+    {
+      "systemTimeMs": 1797795286543,
+      "top": 4500.0
+    },
+    {
+      "systemTimeMs": 1797795286543,
+      "top": 4560.0
+    },
+    {
+      "systemTimeMs": 1797795287457,
+      "top": 4620.0
+    },
+    {
+      "systemTimeMs": 1797795287457,
+      "top": 4680.0
+    },
+    {
+      "systemTimeMs": 1797795287490,
+      "top": 4740.0
+    },
+    {
+      "systemTimeMs": 1797795287490,
+      "top": 4800.0
+    },
+    {
+      "systemTimeMs": 1797795287523,
+      "top": 4860.0
+    },
+    {
+      "systemTimeMs": 1797795287523,
+      "top": 4920.0
+    },
+    {
+      "systemTimeMs": 1797795287549,
+      "top": 4980.0
+    },
+    {
+      "systemTimeMs": 1797795287549,
+      "top": 5040.0
+    },
+    {
+      "systemTimeMs": 1797795287584,
+      "top": 5100.0
+    },
+    {
+      "systemTimeMs": 1797795287584,
+      "top": 5160.0
+    },
+    {
+      "systemTimeMs": 1797795287615,
+      "top": 5220.0
+    },
+    {
+      "systemTimeMs": 1797795287615,
+      "top": 5280.0
+    },
+    {
+      "systemTimeMs": 1797795287641,
+      "top": 5340.0
+    },
+    {
+      "systemTimeMs": 1797795287641,
+      "top": 5400.0
+    },
+    {
+      "systemTimeMs": 1797795287674,
+      "top": 5460.0
+    },
+    {
+      "systemTimeMs": 1797795287674,
+      "top": 5520.0
+    },
+    {
+      "systemTimeMs": 1797795287705,
+      "top": 5580.0
+    },
+    {
+      "systemTimeMs": 1797795287705,
+      "top": 5640.0
+    },
+    {
+      "systemTimeMs": 1797795287737,
+      "top": 5700.0
+    },
+    {
+      "systemTimeMs": 1797795287743,
+      "top": 5760.0
+    },
+    {
+      "systemTimeMs": 1797795287771,
+      "top": 5820.0
+    },
+    {
+      "systemTimeMs": 1797795287771,
+      "top": 5880.0
+    },
+    {
+      "systemTimeMs": 1797795287802,
+      "top": 5940.0
+    },
+    {
+      "systemTimeMs": 1797795287802,
+      "top": 6000.0
+    },
+    {
+      "systemTimeMs": 1797795287839,
+      "top": 6060.0
+    },
+    {
+      "systemTimeMs": 1797795287839,
+      "top": 6120.0
+    },
+    {
+      "systemTimeMs": 1797795287870,
+      "top": 6180.0
+    },
+    {
+      "systemTimeMs": 1797795287870,
+      "top": 6240.0
+    },
+    {
+      "systemTimeMs": 1797795287898,
+      "top": 6300.0
+    },
+    {
+      "systemTimeMs": 1797795287898,
+      "top": 6360.0
+    },
+    {
+      "systemTimeMs": 1797795287931,
+      "top": 6420.0
+    },
+    {
+      "systemTimeMs": 1797795287931,
+      "top": 6480.0
+    },
+    {
+      "systemTimeMs": 1797795287974,
+      "top": 6540.0
+    },
+    {
+      "systemTimeMs": 1797795287974,
+      "top": 6600.0
+    },
+    {
+      "systemTimeMs": 1797795287997,
+      "top": 6660.0
+    },
+    {
+      "systemTimeMs": 1797795287997,
+      "top": 6720.0
+    },
+    {
+      "systemTimeMs": 1797795288026,
+      "top": 6780.0
+    },
+    {
+      "systemTimeMs": 1797795288026,
+      "top": 6840.0
+    },
+    {
+      "systemTimeMs": 1797795288057,
+      "top": 6900.0
+    },
+    {
+      "systemTimeMs": 1797795288065,
+      "top": 6960.0
+    },
+    {
+      "systemTimeMs": 1797795288094,
+      "top": 7020.0
+    },
+    {
+      "systemTimeMs": 1797795288094,
+      "top": 7080.0
+    },
+    {
+      "systemTimeMs": 1797795288134,
+      "top": 7140.0
+    },
+    {
+      "systemTimeMs": 1797795288134,
+      "top": 7200.0
+    },
+    {
+      "systemTimeMs": 1797795288153,
+      "top": 7260.0
+    },
+    {
+      "systemTimeMs": 1797795288153,
+      "top": 7320.0
+    },
+    {
+      "systemTimeMs": 1797795288186,
+      "top": 7380.0
+    },
+    {
+      "systemTimeMs": 1797795288186,
+      "top": 7440.0
+    },
+    {
+      "systemTimeMs": 1797795288219,
+      "top": 7500.0
+    },
+    {
+      "systemTimeMs": 1797795288219,
+      "top": 7560.0
+    },
+    {
+      "systemTimeMs": 1797795288252,
+      "top": 7620.0
+    },
+    {
+      "systemTimeMs": 1797795288270,
+      "top": 7680.0
+    },
+    {
+      "systemTimeMs": 1797795288293,
+      "top": 7740.0
+    },
+    {
+      "systemTimeMs": 1797795288293,
+      "top": 7800.0
+    },
+    {
+      "systemTimeMs": 1797795288317,
+      "top": 7860.0
+    },
+    {
+      "systemTimeMs": 1797795288317,
+      "top": 7920.0
+    },
+    {
+      "systemTimeMs": 1797795288349,
+      "top": 7980.0
+    },
+    {
+      "systemTimeMs": 1797795288349,
+      "top": 8040.0
+    },
+    {
+      "systemTimeMs": 1797795288383,
+      "top": 8100.0
+    },
+    {
+      "systemTimeMs": 1797795288383,
+      "top": 8160.0
+    },
+    {
+      "systemTimeMs": 1797795288413,
+      "top": 8220.0
+    },
+    {
+      "systemTimeMs": 1797795288413,
+      "top": 8280.0
+    },
+    {
+      "systemTimeMs": 1797795288445,
+      "top": 8340.0
+    },
+    {
+      "systemTimeMs": 1797795288445,
+      "top": 8400.0
+    },
+    {
+      "systemTimeMs": 1797795288474,
+      "top": 8460.0
+    },
+    {
+      "systemTimeMs": 1797795288474,
+      "top": 8520.0
+    },
+    {
+      "systemTimeMs": 1797795288507,
+      "top": 8580.0
+    },
+    {
+      "systemTimeMs": 1797795288516,
+      "top": 8640.0
+    },
+    {
+      "systemTimeMs": 1797795288541,
+      "top": 8700.0
+    },
+    {
+      "systemTimeMs": 1797795288541,
+      "top": 8760.0
+    },
+    {
+      "systemTimeMs": 1797795288575,
+      "top": 8820.0
+    },
+    {
+      "systemTimeMs": 1797795288575,
+      "top": 8880.0
+    },
+    {
+      "systemTimeMs": 1797795288605,
+      "top": 8940.0
+    },
+    {
+      "systemTimeMs": 1797795288605,
+      "top": 9000.0
+    },
+    {
+      "systemTimeMs": 1797795288634,
+      "top": 9060.0
+    },
+    {
+      "systemTimeMs": 1797795288634,
+      "top": 9120.0
+    },
+    {
+      "systemTimeMs": 1797795288810,
+      "top": 9120.0
+    },
+    {
+      "systemTimeMs": 1797795288823,
+      "top": 16856.656
+    },
+    {
+      "systemTimeMs": 1797795289555,
+      "top": 16796.656
+    },
+    {
+      "systemTimeMs": 1797795289555,
+      "top": 16736.656
+    },
+    {
+      "systemTimeMs": 1797795289586,
+      "top": 16676.656
+    },
+    {
+      "systemTimeMs": 1797795289586,
+      "top": 16616.656
+    },
+    {
+      "systemTimeMs": 1797795289613,
+      "top": 16556.656
+    },
+    {
+      "systemTimeMs": 1797795289613,
+      "top": 16496.656
+    },
+    {
+      "systemTimeMs": 1797795289651,
+      "top": 16436.656
+    },
+    {
+      "systemTimeMs": 1797795289651,
+      "top": 16376.656
+    },
+    {
+      "systemTimeMs": 1797795289677,
+      "top": 16316.656
+    },
+    {
+      "systemTimeMs": 1797795289677,
+      "top": 16256.656
+    },
+    {
+      "systemTimeMs": 1797795289713,
+      "top": 16196.656
+    },
+    {
+      "systemTimeMs": 1797795289713,
+      "top": 16136.656
+    },
+    {
+      "systemTimeMs": 1797795289745,
+      "top": 16076.656
+    },
+    {
+      "systemTimeMs": 1797795289745,
+      "top": 16016.656
+    },
+    {
+      "systemTimeMs": 1797795289777,
+      "top": 15956.656
+    },
+    {
+      "systemTimeMs": 1797795289777,
+      "top": 15896.656
+    },
+    {
+      "systemTimeMs": 1797795289805,
+      "top": 15836.656
+    },
+    {
+      "systemTimeMs": 1797795289805,
+      "top": 15776.656
+    },
+    {
+      "systemTimeMs": 1797795289837,
+      "top": 15716.656
+    },
+    {
+      "systemTimeMs": 1797795289837,
+      "top": 15656.656
+    },
+    {
+      "systemTimeMs": 1797795289875,
+      "top": 15596.656
+    },
+    {
+      "systemTimeMs": 1797795289875,
+      "top": 15536.656
+    },
+    {
+      "systemTimeMs": 1797795289906,
+      "top": 15476.656
+    },
+    {
+      "systemTimeMs": 1797795289911,
+      "top": 15416.656
+    },
+    {
+      "systemTimeMs": 1797795289934,
+      "top": 15356.656
+    },
+    {
+      "systemTimeMs": 1797795289934,
+      "top": 15296.656
+    },
+    {
+      "systemTimeMs": 1797795289969,
+      "top": 15236.656
+    },
+    {
+      "systemTimeMs": 1797795289969,
+      "top": 15176.656
+    },
+    {
+      "systemTimeMs": 1797795290001,
+      "top": 15116.656
+    },
+    {
+      "systemTimeMs": 1797795290001,
+      "top": 15056.656
+    },
+    {
+      "systemTimeMs": 1797795290033,
+      "top": 14996.656
+    },
+    {
+      "systemTimeMs": 1797795290033,
+      "top": 14936.656
+    },
+    {
+      "systemTimeMs": 1797795290062,
+      "top": 14876.656
+    },
+    {
+      "systemTimeMs": 1797795290062,
+      "top": 14816.656
+    },
+    {
+      "systemTimeMs": 1797795290095,
+      "top": 14756.656
+    },
+    {
+      "systemTimeMs": 1797795290095,
+      "top": 14696.656
+    },
+    {
+      "systemTimeMs": 1797795290128,
+      "top": 14636.656
+    },
+    {
+      "systemTimeMs": 1797795290128,
+      "top": 14576.656
+    },
+    {
+      "systemTimeMs": 1797795290163,
+      "top": 14516.656
+    },
+    {
+      "systemTimeMs": 1797795290163,
+      "top": 14456.656
+    },
+    {
+      "systemTimeMs": 1797795290190,
+      "top": 14396.656
+    },
+    {
+      "systemTimeMs": 1797795290190,
+      "top": 14336.656
+    },
+    {
+      "systemTimeMs": 1797795290221,
+      "top": 14276.656
+    },
+    {
+      "systemTimeMs": 1797795290221,
+      "top": 14216.656
+    },
+    {
+      "systemTimeMs": 1797795290260,
+      "top": 14156.656
+    },
+    {
+      "systemTimeMs": 1797795290260,
+      "top": 14096.656
+    },
+    {
+      "systemTimeMs": 1797795290287,
+      "top": 14036.656
+    },
+    {
+      "systemTimeMs": 1797795290287,
+      "top": 13976.656
+    },
+    {
+      "systemTimeMs": 1797795290317,
+      "top": 13916.656
+    },
+    {
+      "systemTimeMs": 1797795290317,
+      "top": 13856.656
+    },
+    {
+      "systemTimeMs": 1797795290349,
+      "top": 13796.656
+    },
+    {
+      "systemTimeMs": 1797795290349,
+      "top": 13736.656
+    },
+    {
+      "systemTimeMs": 1797795290356,
+      "top": 279.25
+    },
+    {
+      "systemTimeMs": 1797795290383,
+      "top": 219.25
+    },
+    {
+      "systemTimeMs": 1797795290383,
+      "top": 159.25
+    },
+    {
+      "systemTimeMs": 1797795290413,
+      "top": 99.25
+    },
+    {
+      "systemTimeMs": 1797795290413,
+      "top": 39.25
+    },
+    {
+      "systemTimeMs": 1797795290448,
+      "top": 0.0
+    },
+    {
+      "systemTimeMs": 1797795291649,
+      "top": 60.0
+    },
+    {
+      "systemTimeMs": 1797795291649,
+      "top": 120.0
+    },
+    {
+      "systemTimeMs": 1797795291685,
+      "top": 180.0
+    },
+    {
+      "systemTimeMs": 1797795291685,
+      "top": 240.0
+    },
+    {
+      "systemTimeMs": 1797795291713,
+      "top": 300.0
+    },
+    {
+      "systemTimeMs": 1797795291718,
+      "top": 360.0
+    },
+    {
+      "systemTimeMs": 1797795291745,
+      "top": 420.0
+    },
+    {
+      "systemTimeMs": 1797795291749,
+      "top": 480.0
+    },
+    {
+      "systemTimeMs": 1797795291781,
+      "top": 540.0
+    },
+    {
+      "systemTimeMs": 1797795291781,
+      "top": 600.0
+    },
+    {
+      "systemTimeMs": 1797795291814,
+      "top": 660.0
+    },
+    {
+      "systemTimeMs": 1797795291814,
+      "top": 720.0
+    },
+    {
+      "systemTimeMs": 1797795291845,
+      "top": 780.0
+    },
+    {
+      "systemTimeMs": 1797795291845,
+      "top": 840.0
+    },
+    {
+      "systemTimeMs": 1797795291873,
+      "top": 900.0
+    },
+    {
+      "systemTimeMs": 1797795291873,
+      "top": 960.0
+    },
+    {
+      "systemTimeMs": 1797795291905,
+      "top": 1020.0
+    },
+    {
+      "systemTimeMs": 1797795291910,
+      "top": 1080.0
+    },
+    {
+      "systemTimeMs": 1797795291940,
+      "top": 1140.0
+    },
+    {
+      "systemTimeMs": 1797795291940,
+      "top": 1200.0
+    },
+    {
+      "systemTimeMs": 1797795291972,
+      "top": 1260.0
+    },
+    {
+      "systemTimeMs": 1797795291972,
+      "top": 1320.0
+    },
+    {
+      "systemTimeMs": 1797795292006,
+      "top": 1380.0
+    },
+    {
+      "systemTimeMs": 1797795292006,
+      "top": 1440.0
+    },
+    {
+      "systemTimeMs": 1797795292033,
+      "top": 1500.0
+    },
+    {
+      "systemTimeMs": 1797795292039,
+      "top": 1560.0
+    },
+    {
+      "systemTimeMs": 1797795292065,
+      "top": 1620.0
+    },
+    {
+      "systemTimeMs": 1797795292070,
+      "top": 1680.0
+    },
+    {
+      "systemTimeMs": 1797795292097,
+      "top": 1740.0
+    },
+    {
+      "systemTimeMs": 1797795292102,
+      "top": 1800.0
+    },
+    {
+      "systemTimeMs": 1797795292129,
+      "top": 1860.0
+    },
+    {
+      "systemTimeMs": 1797795292129,
+      "top": 1920.0
+    },
+    {
+      "systemTimeMs": 1797795292161,
+      "top": 1980.0
+    },
+    {
+      "systemTimeMs": 1797795292166,
+      "top": 2040.0
+    },
+    {
+      "systemTimeMs": 1797795292199,
+      "top": 2100.0
+    },
+    {
+      "systemTimeMs": 1797795292200,
+      "top": 2160.0
+    },
+    {
+      "systemTimeMs": 1797795292229,
+      "top": 2220.0
+    },
+    {
+      "systemTimeMs": 1797795292229,
+      "top": 2280.0
+    },
+    {
+      "systemTimeMs": 1797795292257,
+      "top": 2340.0
+    },
+    {
+      "systemTimeMs": 1797795292257,
+      "top": 2400.0
+    },
+    {
+      "systemTimeMs": 1797795292306,
+      "top": 2460.0
+    },
+    {
+      "systemTimeMs": 1797795292306,
+      "top": 2520.0
+    },
+    {
+      "systemTimeMs": 1797795292323,
+      "top": 1195.3749
+    },
+    {
+      "systemTimeMs": 1797795292334,
+      "top": 1255.3749
+    },
+    {
+      "systemTimeMs": 1797795292334,
+      "top": 1315.3749
+    },
+    {
+      "systemTimeMs": 1797795292368,
+      "top": 1375.3749
+    },
+    {
+      "systemTimeMs": 1797795292368,
+      "top": 1435.3749
+    },
+    {
+      "systemTimeMs": 1797795292390,
+      "top": 1495.3749
+    },
+    {
+      "systemTimeMs": 1797795292390,
+      "top": 1555.3749
+    },
+    {
+      "systemTimeMs": 1797795292424,
+      "top": 1615.3749
+    },
+    {
+      "systemTimeMs": 1797795292424,
+      "top": 1675.3749
+    },
+    {
+      "systemTimeMs": 1797795292449,
+      "top": 1735.3749
+    },
+    {
+      "systemTimeMs": 1797795292449,
+      "top": 1795.3749
+    },
+    {
+      "systemTimeMs": 1797795292486,
+      "top": 1855.3749
+    },
+    {
+      "systemTimeMs": 1797795292486,
+      "top": 1915.3749
+    },
+    {
+      "systemTimeMs": 1797795292519,
+      "top": 1975.3749
+    },
+    {
+      "systemTimeMs": 1797795292519,
+      "top": 2035.3749
+    },
+    {
+      "systemTimeMs": 1797795292546,
+      "top": 2095.375
+    },
+    {
+      "systemTimeMs": 1797795292546,
+      "top": 2155.375
+    },
+    {
+      "systemTimeMs": 1797795292589,
+      "top": 2215.375
+    },
+    {
+      "systemTimeMs": 1797795292589,
+      "top": 2275.375
+    },
+    {
+      "systemTimeMs": 1797795292616,
+      "top": 2335.375
+    },
+    {
+      "systemTimeMs": 1797795292616,
+      "top": 2395.375
+    },
+    {
+      "systemTimeMs": 1797795292648,
+      "top": 2455.375
+    },
+    {
+      "systemTimeMs": 1797795292648,
+      "top": 2515.375
+    },
+    {
+      "systemTimeMs": 1797795292678,
+      "top": 2575.375
+    },
+    {
+      "systemTimeMs": 1797795292678,
+      "top": 2635.375
+    },
+    {
+      "systemTimeMs": 1797795292706,
+      "top": 2695.375
+    },
+    {
+      "systemTimeMs": 1797795292706,
+      "top": 2755.375
+    },
+    {
+      "systemTimeMs": 1797795292743,
+      "top": 2815.375
+    },
+    {
+      "systemTimeMs": 1797795292743,
+      "top": 2875.375
+    },
+    {
+      "systemTimeMs": 1797795292773,
+      "top": 2935.375
+    },
+    {
+      "systemTimeMs": 1797795292773,
+      "top": 2995.375
+    },
+    {
+      "systemTimeMs": 1797795292806,
+      "top": 3055.375
+    },
+    {
+      "systemTimeMs": 1797795292806,
+      "top": 3115.375
+    },
+    {
+      "systemTimeMs": 1797795292836,
+      "top": 3175.375
+    },
+    {
+      "systemTimeMs": 1797795292836,
+      "top": 3235.375
+    },
+    {
+      "systemTimeMs": 1797795293749,
+      "top": 3295.375
+    },
+    {
+      "systemTimeMs": 1797795293749,
+      "top": 3355.375
+    },
+    {
+      "systemTimeMs": 1797795293784,
+      "top": 3415.375
+    },
+    {
+      "systemTimeMs": 1797795293784,
+      "top": 3475.375
+    },
+    {
+      "systemTimeMs": 1797795293818,
+      "top": 3535.375
+    },
+    {
+      "systemTimeMs": 1797795293818,
+      "top": 3595.375
+    },
+    {
+      "systemTimeMs": 1797795293845,
+      "top": 3655.375
+    },
+    {
+      "systemTimeMs": 1797795293845,
+      "top": 3715.375
+    },
+    {
+      "systemTimeMs": 1797795293893,
+      "top": 3775.375
+    },
+    {
+      "systemTimeMs": 1797795293894,
+      "top": 3835.375
+    },
+    {
+      "systemTimeMs": 1797795293903,
+      "top": 259.15002
+    },
+    {
+      "systemTimeMs": 1797795293916,
+      "top": 319.15002
+    },
+    {
+      "systemTimeMs": 1797795293916,
+      "top": 379.15002
+    },
+    {
+      "systemTimeMs": 1797795293948,
+      "top": 439.15002
+    },
+    {
+      "systemTimeMs": 1797795293948,
+      "top": 499.15002
+    },
+    {
+      "systemTimeMs": 1797795293980,
+      "top": 559.15
+    },
+    {
+      "systemTimeMs": 1797795293980,
+      "top": 619.15
+    },
+    {
+      "systemTimeMs": 1797795294010,
+      "top": 679.15
+    },
+    {
+      "systemTimeMs": 1797795294010,
+      "top": 739.15
+    },
+    {
+      "systemTimeMs": 1797795294043,
+      "top": 799.15
+    },
+    {
+      "systemTimeMs": 1797795294043,
+      "top": 859.15
+    },
+    {
+      "systemTimeMs": 1797795294074,
+      "top": 919.15
+    },
+    {
+      "systemTimeMs": 1797795294074,
+      "top": 979.15
+    },
+    {
+      "systemTimeMs": 1797795294107,
+      "top": 1039.15
+    },
+    {
+      "systemTimeMs": 1797795294107,
+      "top": 1099.15
+    },
+    {
+      "systemTimeMs": 1797795294141,
+      "top": 1159.15
+    },
+    {
+      "systemTimeMs": 1797795294141,
+      "top": 1219.15
+    },
+    {
+      "systemTimeMs": 1797795294167,
+      "top": 1279.15
+    },
+    {
+      "systemTimeMs": 1797795294167,
+      "top": 1339.15
+    },
+    {
+      "systemTimeMs": 1797795294198,
+      "top": 1399.15
+    },
+    {
+      "systemTimeMs": 1797795294198,
+      "top": 1459.15
+    },
+    {
+      "systemTimeMs": 1797795294229,
+      "top": 1519.15
+    },
+    {
+      "systemTimeMs": 1797795294238,
+      "top": 1579.15
+    },
+    {
+      "systemTimeMs": 1797795294272,
+      "top": 1639.15
+    },
+    {
+      "systemTimeMs": 1797795294272,
+      "top": 1699.15
+    },
+    {
+      "systemTimeMs": 1797795294296,
+      "top": 1759.15
+    },
+    {
+      "systemTimeMs": 1797795294297,
+      "top": 1819.15
+    },
+    {
+      "systemTimeMs": 1797795294329,
+      "top": 1879.15
+    },
+    {
+      "systemTimeMs": 1797795294329,
+      "top": 1939.15
+    },
+    {
+      "systemTimeMs": 1797795294362,
+      "top": 1999.15
+    },
+    {
+      "systemTimeMs": 1797795294362,
+      "top": 2059.15
+    },
+    {
+      "systemTimeMs": 1797795294394,
+      "top": 2119.15
+    },
+    {
+      "systemTimeMs": 1797795294394,
+      "top": 2179.15
+    },
+    {
+      "systemTimeMs": 1797795294425,
+      "top": 2239.15
+    },
+    {
+      "systemTimeMs": 1797795294425,
+      "top": 2299.15
+    },
+    {
+      "systemTimeMs": 1797795294458,
+      "top": 2359.15
+    },
+    {
+      "systemTimeMs": 1797795294458,
+      "top": 2419.15
+    },
+    {
+      "systemTimeMs": 1797795294491,
+      "top": 2479.15
+    },
+    {
+      "systemTimeMs": 1797795294491,
+      "top": 2539.15
+    },
+    {
+      "systemTimeMs": 1797795294517,
+      "top": 2599.15
+    },
+    {
+      "systemTimeMs": 1797795294525,
+      "top": 2659.15
+    },
+    {
+      "systemTimeMs": 1797795294551,
+      "top": 2719.15
+    },
+    {
+      "systemTimeMs": 1797795294551,
+      "top": 2779.15
+    },
+    {
+      "systemTimeMs": 1797795294581,
+      "top": 2839.15
+    },
+    {
+      "systemTimeMs": 1797795294590,
+      "top": 2899.15
+    },
+    {
+      "systemTimeMs": 1797795294617,
+      "top": 2959.15
+    },
+    {
+      "systemTimeMs": 1797795294617,
+      "top": 3019.15
+    },
+    {
+      "systemTimeMs": 1797795294654,
+      "top": 3079.15
+    },
+    {
+      "systemTimeMs": 1797795294654,
+      "top": 3139.15
+    },
+    {
+      "systemTimeMs": 1797795294679,
+      "top": 3199.15
+    },
+    {
+      "systemTimeMs": 1797795294679,
+      "top": 3259.15
+    },
+    {
+      "systemTimeMs": 1797795294711,
+      "top": 3319.15
+    },
+    {
+      "systemTimeMs": 1797795294711,
+      "top": 3379.15
+    },
+    {
+      "systemTimeMs": 1797795294745,
+      "top": 3439.15
+    },
+    {
+      "systemTimeMs": 1797795294745,
+      "top": 3499.15
+    },
+    {
+      "systemTimeMs": 1797795294776,
+      "top": 3559.15
+    },
+    {
+      "systemTimeMs": 1797795294776,
+      "top": 3619.15
+    },
+    {
+      "systemTimeMs": 1797795294809,
+      "top": 3679.15
+    },
+    {
+      "systemTimeMs": 1797795294809,
+      "top": 3739.15
+    },
+    {
+      "systemTimeMs": 1797795294846,
+      "top": 3799.15
+    },
+    {
+      "systemTimeMs": 1797795294846,
+      "top": 3859.15
+    },
+    {
+      "systemTimeMs": 1797795294873,
+      "top": 3919.15
+    },
+    {
+      "systemTimeMs": 1797795294873,
+      "top": 3979.15
+    },
+    {
+      "systemTimeMs": 1797795294908,
+      "top": 4039.15
+    },
+    {
+      "systemTimeMs": 1797795294908,
+      "top": 4099.15
+    },
+    {
+      "systemTimeMs": 1797795294936,
+      "top": 4159.15
+    },
+    {
+      "systemTimeMs": 1797795294936,
+      "top": 4219.15
+    },
+    {
+      "systemTimeMs": 1797795295804,
+      "top": 4219.15
+    },
+    {
+      "systemTimeMs": 1797795295812,
+      "top": 13445.781
+    },
+    {
+      "systemTimeMs": 1797795295849,
+      "top": 13385.781
+    },
+    {
+      "systemTimeMs": 1797795295849,
+      "top": 13325.781
+    },
+    {
+      "systemTimeMs": 1797795295881,
+      "top": 13265.781
+    },
+    {
+      "systemTimeMs": 1797795295881,
+      "top": 13205.781
+    },
+    {
+      "systemTimeMs": 1797795295919,
+      "top": 13145.781
+    },
+    {
+      "systemTimeMs": 1797795295919,
+      "top": 13085.781
+    },
+    {
+      "systemTimeMs": 1797795295945,
+      "top": 13025.781
+    },
+    {
+      "systemTimeMs": 1797795295951,
+      "top": 12965.781
+    },
+    {
+      "systemTimeMs": 1797795295982,
+      "top": 12905.781
+    },
+    {
+      "systemTimeMs": 1797795295982,
+      "top": 12845.781
+    },
+    {
+      "systemTimeMs": 1797795296009,
+      "top": 12785.781
+    },
+    {
+      "systemTimeMs": 1797795296009,
+      "top": 12725.781
+    },
+    {
+      "systemTimeMs": 1797795296045,
+      "top": 12665.781
+    },
+    {
+      "systemTimeMs": 1797795296045,
+      "top": 12605.781
+    },
+    {
+      "systemTimeMs": 1797795296073,
+      "top": 12545.781
+    },
+    {
+      "systemTimeMs": 1797795296080,
+      "top": 12485.781
+    },
+    {
+      "systemTimeMs": 1797795296110,
+      "top": 12425.781
+    },
+    {
+      "systemTimeMs": 1797795296110,
+      "top": 12365.781
+    },
+    {
+      "systemTimeMs": 1797795296137,
+      "top": 12305.781
+    },
+    {
+      "systemTimeMs": 1797795296137,
+      "top": 12245.781
+    },
+    {
+      "systemTimeMs": 1797795296172,
+      "top": 12185.781
+    },
+    {
+      "systemTimeMs": 1797795296172,
+      "top": 12125.781
+    },
+    {
+      "systemTimeMs": 1797795296206,
+      "top": 12065.781
+    },
+    {
+      "systemTimeMs": 1797795296206,
+      "top": 12005.781
+    },
+    {
+      "systemTimeMs": 1797795296244,
+      "top": 11945.781
+    },
+    {
+      "systemTimeMs": 1797795296244,
+      "top": 11885.781
+    },
+    {
+      "systemTimeMs": 1797795296267,
+      "top": 11825.781
+    },
+    {
+      "systemTimeMs": 1797795296267,
+      "top": 11765.781
+    },
+    {
+      "systemTimeMs": 1797795296302,
+      "top": 11705.781
+    },
+    {
+      "systemTimeMs": 1797795296302,
+      "top": 11645.781
+    },
+    {
+      "systemTimeMs": 1797795296329,
+      "top": 11585.781
+    },
+    {
+      "systemTimeMs": 1797795296329,
+      "top": 11525.781
+    },
+    {
+      "systemTimeMs": 1797795296366,
+      "top": 11465.781
+    },
+    {
+      "systemTimeMs": 1797795296366,
+      "top": 11405.781
+    },
+    {
+      "systemTimeMs": 1797795296399,
+      "top": 11345.781
+    },
+    {
+      "systemTimeMs": 1797795296399,
+      "top": 11285.781
+    },
+    {
+      "systemTimeMs": 1797795296425,
+      "top": 11225.781
+    },
+    {
+      "systemTimeMs": 1797795296425,
+      "top": 11165.781
+    },
+    {
+      "systemTimeMs": 1797795296457,
+      "top": 11105.781
+    },
+    {
+      "systemTimeMs": 1797795296457,
+      "top": 11045.781
+    },
+    {
+      "systemTimeMs": 1797795296496,
+      "top": 10985.781
+    },
+    {
+      "systemTimeMs": 1797795296496,
+      "top": 10925.781
+    },
+    {
+      "systemTimeMs": 1797795296523,
+      "top": 10865.781
+    },
+    {
+      "systemTimeMs": 1797795296523,
+      "top": 10805.781
+    },
+    {
+      "systemTimeMs": 1797795296557,
+      "top": 10745.781
+    },
+    {
+      "systemTimeMs": 1797795296557,
+      "top": 10685.781
+    },
+    {
+      "systemTimeMs": 1797795296589,
+      "top": 10625.781
+    },
+    {
+      "systemTimeMs": 1797795296589,
+      "top": 10565.781
+    },
+    {
+      "systemTimeMs": 1797795296623,
+      "top": 10505.781
+    },
+    {
+      "systemTimeMs": 1797795296623,
+      "top": 10445.781
+    },
+    {
+      "systemTimeMs": 1797795296655,
+      "top": 10385.781
+    },
+    {
+      "systemTimeMs": 1797795296661,
+      "top": 10325.781
+    },
+    {
+      "systemTimeMs": 1797795296681,
+      "top": 10265.781
+    },
+    {
+      "systemTimeMs": 1797795296687,
+      "top": 10205.781
+    },
+    {
+      "systemTimeMs": 1797795296717,
+      "top": 10145.781
+    },
+    {
+      "systemTimeMs": 1797795296717,
+      "top": 10085.781
+    },
+    {
+      "systemTimeMs": 1797795296745,
+      "top": 10025.781
+    },
+    {
+      "systemTimeMs": 1797795296745,
+      "top": 9965.781
+    },
+    {
+      "systemTimeMs": 1797795296781,
+      "top": 9905.781
+    },
+    {
+      "systemTimeMs": 1797795296781,
+      "top": 9845.781
+    },
+    {
+      "systemTimeMs": 1797795296809,
+      "top": 9785.781
+    },
+    {
+      "systemTimeMs": 1797795296809,
+      "top": 9725.781
+    },
+    {
+      "systemTimeMs": 1797795296841,
+      "top": 9665.781
+    },
+    {
+      "systemTimeMs": 1797795296846,
+      "top": 9605.781
+    },
+    {
+      "systemTimeMs": 1797795296873,
+      "top": 9545.781
+    },
+    {
+      "systemTimeMs": 1797795296873,
+      "top": 9485.781
+    },
+    {
+      "systemTimeMs": 1797795296909,
+      "top": 9425.781
+    },
+    {
+      "systemTimeMs": 1797795296909,
+      "top": 9365.781
+    },
+    {
+      "systemTimeMs": 1797795296939,
+      "top": 9305.781
+    },
+    {
+      "systemTimeMs": 1797795296939,
+      "top": 9245.781
+    },
+    {
+      "systemTimeMs": 1797795296973,
+      "top": 9185.781
+    },
+    {
+      "systemTimeMs": 1797795296973,
+      "top": 9125.781
+    },
+    {
+      "systemTimeMs": 1797795297005,
+      "top": 9065.781
+    },
+    {
+      "systemTimeMs": 1797795297005,
+      "top": 9005.781
+    },
+    {
+      "systemTimeMs": 1797795297037,
+      "top": 8945.781
+    },
+    {
+      "systemTimeMs": 1797795297037,
+      "top": 8885.781
+    },
+    {
+      "systemTimeMs": 1797795297949,
+      "top": 8945.781
+    },
+    {
+      "systemTimeMs": 1797795297949,
+      "top": 9005.781
+    },
+    {
+      "systemTimeMs": 1797795297985,
+      "top": 9065.781
+    },
+    {
+      "systemTimeMs": 1797795297985,
+      "top": 9125.781
+    },
+    {
+      "systemTimeMs": 1797795298018,
+      "top": 9185.781
+    },
+    {
+      "systemTimeMs": 1797795298018,
+      "top": 9245.781
+    },
+    {
+      "systemTimeMs": 1797795298045,
+      "top": 9305.781
+    },
+    {
+      "systemTimeMs": 1797795298045,
+      "top": 9365.781
+    },
+    {
+      "systemTimeMs": 1797795298077,
+      "top": 9425.781
+    },
+    {
+      "systemTimeMs": 1797795298077,
+      "top": 9485.781
+    },
+    {
+      "systemTimeMs": 1797795298114,
+      "top": 9545.781
+    },
+    {
+      "systemTimeMs": 1797795298114,
+      "top": 9605.781
+    },
+    {
+      "systemTimeMs": 1797795298141,
+      "top": 9665.781
+    },
+    {
+      "systemTimeMs": 1797795298141,
+      "top": 9725.781
+    },
+    {
+      "systemTimeMs": 1797795298173,
+      "top": 9785.781
+    },
+    {
+      "systemTimeMs": 1797795298173,
+      "top": 9845.781
+    },
+    {
+      "systemTimeMs": 1797795298206,
+      "top": 9905.781
+    },
+    {
+      "systemTimeMs": 1797795298211,
+      "top": 9965.781
+    },
+    {
+      "systemTimeMs": 1797795298239,
+      "top": 10025.781
+    },
+    {
+      "systemTimeMs": 1797795298239,
+      "top": 10085.781
+    },
+    {
+      "systemTimeMs": 1797795298273,
+      "top": 10145.781
+    },
+    {
+      "systemTimeMs": 1797795298273,
+      "top": 10205.781
+    },
+    {
+      "systemTimeMs": 1797795298305,
+      "top": 10265.781
+    },
+    {
+      "systemTimeMs": 1797795298305,
+      "top": 10325.781
+    },
+    {
+      "systemTimeMs": 1797795298338,
+      "top": 10385.781
+    },
+    {
+      "systemTimeMs": 1797795298338,
+      "top": 10445.781
+    },
+    {
+      "systemTimeMs": 1797795298365,
+      "top": 10505.781
+    },
+    {
+      "systemTimeMs": 1797795298365,
+      "top": 10565.781
+    },
+    {
+      "systemTimeMs": 1797795298401,
+      "top": 10625.781
+    },
+    {
+      "systemTimeMs": 1797795298401,
+      "top": 10685.781
+    },
+    {
+      "systemTimeMs": 1797795298429,
+      "top": 10745.781
+    },
+    {
+      "systemTimeMs": 1797795298433,
+      "top": 10805.781
+    },
+    {
+      "systemTimeMs": 1797795298470,
+      "top": 10865.781
+    },
+    {
+      "systemTimeMs": 1797795298470,
+      "top": 10925.781
+    },
+    {
+      "systemTimeMs": 1797795298497,
+      "top": 10985.781
+    },
+    {
+      "systemTimeMs": 1797795298497,
+      "top": 11045.781
+    },
+    {
+      "systemTimeMs": 1797795298525,
+      "top": 11105.781
+    },
+    {
+      "systemTimeMs": 1797795298530,
+      "top": 11165.781
+    },
+    {
+      "systemTimeMs": 1797795298557,
+      "top": 11225.781
+    },
+    {
+      "systemTimeMs": 1797795298557,
+      "top": 11285.781
+    },
+    {
+      "systemTimeMs": 1797795298589,
+      "top": 11345.781
+    },
+    {
+      "systemTimeMs": 1797795298589,
+      "top": 11405.781
+    },
+    {
+      "systemTimeMs": 1797795298623,
+      "top": 11465.781
+    },
+    {
+      "systemTimeMs": 1797795298623,
+      "top": 11525.781
+    },
+    {
+      "systemTimeMs": 1797795298656,
+      "top": 11585.781
+    },
+    {
+      "systemTimeMs": 1797795298656,
+      "top": 11645.781
+    },
+    {
+      "systemTimeMs": 1797795298688,
+      "top": 11705.781
+    },
+    {
+      "systemTimeMs": 1797795298688,
+      "top": 11765.781
+    },
+    {
+      "systemTimeMs": 1797795298717,
+      "top": 11825.781
+    },
+    {
+      "systemTimeMs": 1797795298717,
+      "top": 11885.781
+    },
+    {
+      "systemTimeMs": 1797795298755,
+      "top": 11945.781
+    },
+    {
+      "systemTimeMs": 1797795298755,
+      "top": 12005.781
+    },
+    {
+      "systemTimeMs": 1797795298781,
+      "top": 12065.781
+    },
+    {
+      "systemTimeMs": 1797795298781,
+      "top": 12125.781
+    },
+    {
+      "systemTimeMs": 1797795298822,
+      "top": 12185.781
+    },
+    {
+      "systemTimeMs": 1797795298822,
+      "top": 12245.781
+    },
+    {
+      "systemTimeMs": 1797795298829,
+      "top": 3676.1118
+    },
+    {
+      "systemTimeMs": 1797795298852,
+      "top": 3736.1118
+    },
+    {
+      "systemTimeMs": 1797795298852,
+      "top": 3796.1118
+    },
+    {
+      "systemTimeMs": 1797795298885,
+      "top": 3856.1118
+    },
+    {
+      "systemTimeMs": 1797795298885,
+      "top": 3916.1118
+    },
+    {
+      "systemTimeMs": 1797795298914,
+      "top": 3976.1118
+    },
+    {
+      "systemTimeMs": 1797795298915,
+      "top": 4036.1118
+    },
+    {
+      "systemTimeMs": 1797795298946,
+      "top": 4096.112
+    },
+    {
+      "systemTimeMs": 1797795298946,
+      "top": 4156.112
+    },
+    {
+      "systemTimeMs": 1797795298976,
+      "top": 4216.112
+    },
+    {
+      "systemTimeMs": 1797795298976,
+      "top": 4276.112
+    },
+    {
+      "systemTimeMs": 1797795299007,
+      "top": 4336.112
+    },
+    {
+      "systemTimeMs": 1797795299008,
+      "top": 4396.112
+    },
+    {
+      "systemTimeMs": 1797795299041,
+      "top": 4456.112
+    },
+    {
+      "systemTimeMs": 1797795299041,
+      "top": 4516.112
+    },
+    {
+      "systemTimeMs": 1797795299075,
+      "top": 4576.112
+    },
+    {
+      "systemTimeMs": 1797795299075,
+      "top": 4636.112
+    },
+    {
+      "systemTimeMs": 1797795299107,
+      "top": 4696.112
+    },
+    {
+      "systemTimeMs": 1797795299108,
+      "top": 4756.112
+    },
+    {
+      "systemTimeMs": 1797795299133,
+      "top": 4816.112
+    },
+    {
+      "systemTimeMs": 1797795299147,
+      "top": 4876.112
+    },
+    {
+      "systemTimeMs": 1797795300056,
+      "top": 4936.112
+    },
+    {
+      "systemTimeMs": 1797795300056,
+      "top": 4996.112
+    },
+    {
+      "systemTimeMs": 1797795300084,
+      "top": 5056.112
+    },
+    {
+      "systemTimeMs": 1797795300084,
+      "top": 5116.112
+    },
+    {
+      "systemTimeMs": 1797795300115,
+      "top": 5176.112
+    },
+    {
+      "systemTimeMs": 1797795300115,
+      "top": 5236.112
+    },
+    {
+      "systemTimeMs": 1797795300147,
+      "top": 5296.112
+    },
+    {
+      "systemTimeMs": 1797795300147,
+      "top": 5356.112
+    },
+    {
+      "systemTimeMs": 1797795300181,
+      "top": 5416.112
+    },
+    {
+      "systemTimeMs": 1797795300181,
+      "top": 5476.112
+    },
+    {
+      "systemTimeMs": 1797795300213,
+      "top": 5536.112
+    },
+    {
+      "systemTimeMs": 1797795300213,
+      "top": 5596.112
+    },
+    {
+      "systemTimeMs": 1797795300247,
+      "top": 5656.112
+    },
+    {
+      "systemTimeMs": 1797795300247,
+      "top": 5716.112
+    },
+    {
+      "systemTimeMs": 1797795300274,
+      "top": 5776.112
+    },
+    {
+      "systemTimeMs": 1797795300274,
+      "top": 5836.112
+    },
+    {
+      "systemTimeMs": 1797795300312,
+      "top": 5896.112
+    },
+    {
+      "systemTimeMs": 1797795300312,
+      "top": 5956.112
+    },
+    {
+      "systemTimeMs": 1797795300342,
+      "top": 6016.112
+    },
+    {
+      "systemTimeMs": 1797795300342,
+      "top": 6076.112
+    }
+  ],
+  "frameClockEnabled": true,
+  "process": {
+    "samples": 296,
+    "memoryMB": 208.13671875,
+    "endMemoryMB": 208.13671875,
+    "cpuPercent": 152.33008286349502,
+    "elapsedMs": 14921.543776988983,
+    "threads": [
+      {
+        "tid": 1723748,
+        "name": "llvmpipe-0",
+        "cpuPercent": 34.557308027160566
+      },
+      {
+        "tid": 1723749,
+        "name": "llvmpipe-1",
+        "cpuPercent": 32.27812728383625
+      },
+      {
+        "tid": 1723751,
+        "name": "llvmpipe-3",
+        "cpuPercent": 30.676540815554297
+      },
+      {
+        "tid": 1723750,
+        "name": "llvmpipe-2",
+        "cpuPercent": 30.368543417807764
+      },
+      {
+        "tid": 1723735,
+        "name": "cove-grid-spike",
+        "cpuPercent": 6.77594275042364
+      },
+      {
+        "tid": 1723760,
+        "name": "tokio-rt-worker",
+        "cpuPercent": 1.1087906318875045
+      },
+      {
+        "tid": 1723762,
+        "name": "tokio-rt-worker",
+        "cpuPercent": 1.1087906318875045
+      },
+      {
+        "tid": 1723763,
+        "name": "tokio-rt-worker",
+        "cpuPercent": 1.1087906318875045
+      },
+      {
+        "tid": 1723764,
+        "name": "tokio-rt-worker",
+        "cpuPercent": 1.1087906318875045
+      },
+      {
+        "tid": 1723766,
+        "name": "tokio-rt-worker",
+        "cpuPercent": 1.1087906318875045
+      },
+      {
+        "tid": 1723765,
+        "name": "tokio-rt-worker",
+        "cpuPercent": 1.047191152338199
+      },
+      {
+        "tid": 1723761,
+        "name": "tokio-rt-worker",
+        "cpuPercent": 0.985591672788893
+      },
+      {
+        "tid": 1723739,
+        "name": "tokio-rt-worker",
+        "cpuPercent": 0.12319895909861163
+      }
+    ],
+    "fullRunCpuPercent": 142.9107925543895,
+    "fullRunMemoryMB": 208.13671875,
+    "measurementWindow": {
+      "startEpochMs": 1797795285349.0498,
+      "endEpochMs": 1797795300337.822,
+      "basis": "measured wheel-input window"
+    },
+    "cpuMeasurement": "inputWindow",
+    "samplesPath": "run3-process-samples.json"
+  },
+  "input": {
+    "pattern": "realistic-xtest",
+    "postingRoute": null,
+    "steps": 276,
+    "physicalClicks": 276,
+    "macScrollSign": null,
+    "macScrollMode": null,
+    "macScrollWheelCount": null,
+    "macScrollSource": null,
+    "macScrollLocation": null,
+    "macScrollTap": null,
+    "macScrollUserData": null,
+    "logicalPixelsPerStep": 120,
+    "startedEpochMs": 1797795285349.0498,
+    "elapsedMs": 14988.772096985485,
+    "interactiveKeyEvents": [
+      {
+        "action": "key",
+        "key": "Return",
+        "timeMs": 1797795287577.4766,
+        "scheduledOffsetMs": 2228
+      },
+      {
+        "action": "key",
+        "key": "Right",
+        "timeMs": 1797795290349.1638,
+        "scheduledOffsetMs": 5000
+      },
+      {
+        "action": "key",
+        "key": "Down",
+        "timeMs": 1797795293878.1677,
+        "scheduledOffsetMs": 8528
+      },
+      {
+        "action": "key",
+        "key": "Escape",
+        "timeMs": 1797795298365.1233,
+        "scheduledOffsetMs": 13016
+      }
+    ],
+    "maxLatenessMs": 4.607866988051683,
+    "p95LatenessMs": 2.2038139910437167,
+    "meanLatenessMs": 0.5715855037054532,
+    "maxAckLatenessMs": 0.0,
+    "p95AckLatenessMs": 0.0,
+    "meanAckLatenessMs": 0.0,
+    "benchmarkArm": {
+      "file": "/tmp/native-anchor-validation-final/run3.arm",
+      "timeMs": 1797795285248.825
+    },
+    "interactivePrelude": {
+      "selectionClicks": 2,
+      "keyboardNavigationEvents": 2,
+      "detailsOpenCloseCycles": 1,
+      "events": [
+        {
+          "action": "click",
+          "timeMs": 1797795284106.9592,
+          "x": 325,
+          "y": 170
+        },
+        {
+          "action": "doubleClick",
+          "timeMs": 1797795284227.0518,
+          "x": 325,
+          "y": 170
+        },
+        {
+          "action": "key",
+          "timeMs": 1797795284577.2263,
+          "key": "Right"
+        },
+        {
+          "action": "key",
+          "timeMs": 1797795284697.535,
+          "key": "Down"
+        },
+        {
+          "action": "key",
+          "timeMs": 1797795285047.768,
+          "key": "Escape"
+        }
+      ]
+    },
+    "resizeEvents": [
+      {
+        "width": 1200,
+        "height": 900,
+        "actualWidth": 1200,
+        "actualHeight": 900,
+        "settled": true,
+        "scheduledOffsetMs": 3500,
+        "timeMs": 1797795288797.3074,
+        "settledTimeMs": 1797795288809.9595
+      },
+      {
+        "width": 1440,
+        "height": 1000,
+        "actualWidth": 1440,
+        "actualHeight": 1000,
+        "settled": true,
+        "scheduledOffsetMs": 7000,
+        "timeMs": 1797795292295.3765,
+        "settledTimeMs": 1797795292309.1235
+      },
+      {
+        "width": 1100,
+        "height": 850,
+        "actualWidth": 1100,
+        "actualHeight": 850,
+        "settled": true,
+        "scheduledOffsetMs": 10500,
+        "timeMs": 1797795295795.4458,
+        "settledTimeMs": 1797795295805.3667
+      },
+      {
+        "width": 1440,
+        "height": 1000,
+        "actualWidth": 1440,
+        "actualHeight": 1000,
+        "settled": true,
+        "scheduledOffsetMs": 13500,
+        "timeMs": 1797795298795.3933,
+        "settledTimeMs": 1797795298809.8079
+      }
+    ],
+    "interactionMessageLatency": {
+      "count": 9,
+      "meanMs": 6.949381510416667,
+      "maxMs": 25.140869140625,
+      "p95Ms": 25.140869140625,
+      "events": [
+        {
+          "action": "click",
+          "key": null,
+          "ms": 0.38037109375
+        },
+        {
+          "action": "doubleClick",
+          "key": null,
+          "ms": 7.89013671875
+        },
+        {
+          "action": "key",
+          "key": "Right",
+          "ms": 0.47119140625
+        },
+        {
+          "action": "key",
+          "key": "Down",
+          "ms": 0.388427734375
+        },
+        {
+          "action": "key",
+          "key": "Escape",
+          "ms": 0.4521484375
+        },
+        {
+          "action": "key",
+          "key": "Return",
+          "ms": 15.666748046875
+        },
+        {
+          "action": "key",
+          "key": "Right",
+          "ms": 6.975830078125
+        },
+        {
+          "action": "key",
+          "key": "Down",
+          "ms": 25.140869140625
+        },
+        {
+          "action": "key",
+          "key": "Escape",
+          "ms": 5.1787109375
+        }
+      ]
+    },
+    "interactionRenderedLatency": {
+      "implementation": "application input messages plus state-specific custom grid redraw observation; redraw timing is a pre-present native rendering proxy, not compositor input-to-photon latency",
+      "totalInputs": 13,
+      "count": 13,
+      "messageCount": 13,
+      "unmatchedInputs": [],
+      "inputToMessageMs": {
+        "count": 13,
+        "meanMs": 12.703500600961538,
+        "p95Ms": 26.163818359375,
+        "maxMs": 33.991943359375,
+        "minMs": 0.38037109375
+      },
+      "inputToRedrawMs": {
+        "count": 13,
+        "meanMs": 12.993577223557692,
+        "p95Ms": 27.694091796875,
+        "maxMs": 34.18359375,
+        "minMs": 0.46240234375
+      },
+      "messageToRedrawMs": {
+        "count": 13,
+        "meanMs": 0.29007662259615385,
+        "p95Ms": 0.29736328125,
+        "maxMs": 1.5302734375,
+        "minMs": 0.08203125
+      },
+      "byEffect": {
+        "click->selection": {
+          "count": 1,
+          "meanMs": 0.46240234375,
+          "p95Ms": 0.46240234375,
+          "maxMs": 0.46240234375,
+          "minMs": 0.46240234375
+        },
+        "doubleClick->details": {
+          "count": 1,
+          "meanMs": 8.1875,
+          "p95Ms": 8.1875,
+          "maxMs": 8.1875,
+          "minMs": 8.1875
+        },
+        "key:Right->selection": {
+          "count": 2,
+          "meanMs": 3.912109375,
+          "p95Ms": 7.188720703125,
+          "maxMs": 7.188720703125,
+          "minMs": 0.635498046875
+        },
+        "key:Down->selection": {
+          "count": 2,
+          "meanMs": 12.9683837890625,
+          "p95Ms": 25.3916015625,
+          "maxMs": 25.3916015625,
+          "minMs": 0.545166015625
+        },
+        "key:Escape->details": {
+          "count": 2,
+          "meanMs": 2.9210205078125,
+          "p95Ms": 5.287841796875,
+          "maxMs": 5.287841796875,
+          "minMs": 0.55419921875
+        },
+        "key:Return->details": {
+          "count": 1,
+          "meanMs": 15.879638671875,
+          "p95Ms": 15.879638671875,
+          "maxMs": 15.879638671875,
+          "minMs": 15.879638671875
+        },
+        "resize->resize": {
+          "count": 4,
+          "meanMs": 26.19598388671875,
+          "p95Ms": 34.18359375,
+          "maxMs": 34.18359375,
+          "minMs": 16.697021484375
+        }
+      },
+      "scroll": {
+        "firstInputEpochMs": 1797795285349.149,
+        "scrollMessageEpochMs": 1797795285356.0,
+        "scrollRedrawEpochMs": 1797795285357.0098,
+        "inputToScrollMessageMs": 6.85107421875,
+        "inputToScrollRedrawMs": 7.86083984375,
+        "scrollMessageToRedrawMs": 1.009765625,
+        "complete": true
+      },
+      "events": [
+        {
+          "action": "click",
+          "key": null,
+          "inputEpochMs": 1797795284106.9592,
+          "effectKind": "selection",
+          "effectDetailsOpen": null,
+          "messageEpochMs": 1797795284107.3396,
+          "redrawEpochMs": 1797795284107.4216,
+          "inputToMessageMs": 0.38037109375,
+          "inputToRedrawMs": 0.46240234375,
+          "messageToRedrawMs": 0.08203125
+        },
+        {
+          "action": "doubleClick",
+          "key": null,
+          "inputEpochMs": 1797795284227.0518,
+          "effectKind": "details",
+          "effectDetailsOpen": true,
+          "messageEpochMs": 1797795284234.942,
+          "redrawEpochMs": 1797795284235.2393,
+          "inputToMessageMs": 7.89013671875,
+          "inputToRedrawMs": 8.1875,
+          "messageToRedrawMs": 0.29736328125
+        },
+        {
+          "action": "key",
+          "key": "Right",
+          "inputEpochMs": 1797795284577.2263,
+          "effectKind": "selection",
+          "effectDetailsOpen": null,
+          "messageEpochMs": 1797795284577.6975,
+          "redrawEpochMs": 1797795284577.8618,
+          "inputToMessageMs": 0.47119140625,
+          "inputToRedrawMs": 0.635498046875,
+          "messageToRedrawMs": 0.164306640625
+        },
+        {
+          "action": "key",
+          "key": "Down",
+          "inputEpochMs": 1797795284697.535,
+          "effectKind": "selection",
+          "effectDetailsOpen": null,
+          "messageEpochMs": 1797795284697.9233,
+          "redrawEpochMs": 1797795284698.08,
+          "inputToMessageMs": 0.388427734375,
+          "inputToRedrawMs": 0.545166015625,
+          "messageToRedrawMs": 0.15673828125
+        },
+        {
+          "action": "key",
+          "key": "Escape",
+          "inputEpochMs": 1797795285047.768,
+          "effectKind": "details",
+          "effectDetailsOpen": false,
+          "messageEpochMs": 1797795285048.2202,
+          "redrawEpochMs": 1797795285048.3223,
+          "inputToMessageMs": 0.4521484375,
+          "inputToRedrawMs": 0.55419921875,
+          "messageToRedrawMs": 0.10205078125
+        },
+        {
+          "action": "key",
+          "key": "Return",
+          "inputEpochMs": 1797795287577.4766,
+          "effectKind": "details",
+          "effectDetailsOpen": true,
+          "messageEpochMs": 1797795287593.1433,
+          "redrawEpochMs": 1797795287593.3562,
+          "inputToMessageMs": 15.666748046875,
+          "inputToRedrawMs": 15.879638671875,
+          "messageToRedrawMs": 0.212890625
+        },
+        {
+          "action": "resize",
+          "key": null,
+          "inputEpochMs": 1797795288797.3074,
+          "effectKind": "resize",
+          "effectDetailsOpen": null,
+          "messageEpochMs": 1797795288823.2644,
+          "redrawEpochMs": 1797795288823.5166,
+          "inputToMessageMs": 25.95703125,
+          "inputToRedrawMs": 26.209228515625,
+          "messageToRedrawMs": 0.252197265625
+        },
+        {
+          "action": "key",
+          "key": "Right",
+          "inputEpochMs": 1797795290349.1638,
+          "effectKind": "selection",
+          "effectDetailsOpen": null,
+          "messageEpochMs": 1797795290356.1396,
+          "redrawEpochMs": 1797795290356.3525,
+          "inputToMessageMs": 6.975830078125,
+          "inputToRedrawMs": 7.188720703125,
+          "messageToRedrawMs": 0.212890625
+        },
+        {
+          "action": "resize",
+          "key": null,
+          "inputEpochMs": 1797795292295.3765,
+          "effectKind": "resize",
+          "effectDetailsOpen": null,
+          "messageEpochMs": 1797795292321.5403,
+          "redrawEpochMs": 1797795292323.0706,
+          "inputToMessageMs": 26.163818359375,
+          "inputToRedrawMs": 27.694091796875,
+          "messageToRedrawMs": 1.5302734375
+        },
+        {
+          "action": "key",
+          "key": "Down",
+          "inputEpochMs": 1797795293878.1677,
+          "effectKind": "selection",
+          "effectDetailsOpen": null,
+          "messageEpochMs": 1797795293903.3086,
+          "redrawEpochMs": 1797795293903.5593,
+          "inputToMessageMs": 25.140869140625,
+          "inputToRedrawMs": 25.3916015625,
+          "messageToRedrawMs": 0.250732421875
+        },
+        {
+          "action": "resize",
+          "key": null,
+          "inputEpochMs": 1797795295795.4458,
+          "effectKind": "resize",
+          "effectDetailsOpen": null,
+          "messageEpochMs": 1797795295811.934,
+          "redrawEpochMs": 1797795295812.1428,
+          "inputToMessageMs": 16.48828125,
+          "inputToRedrawMs": 16.697021484375,
+          "messageToRedrawMs": 0.208740234375
+        },
+        {
+          "action": "key",
+          "key": "Escape",
+          "inputEpochMs": 1797795298365.1233,
+          "effectKind": "details",
+          "effectDetailsOpen": false,
+          "messageEpochMs": 1797795298370.302,
+          "redrawEpochMs": 1797795298370.4111,
+          "inputToMessageMs": 5.1787109375,
+          "inputToRedrawMs": 5.287841796875,
+          "messageToRedrawMs": 0.109130859375
+        },
+        {
+          "action": "resize",
+          "key": null,
+          "inputEpochMs": 1797795298795.3933,
+          "effectKind": "resize",
+          "effectDetailsOpen": null,
+          "messageEpochMs": 1797795298829.3853,
+          "redrawEpochMs": 1797795298829.577,
+          "inputToMessageMs": 33.991943359375,
+          "inputToRedrawMs": 34.18359375,
+          "messageToRedrawMs": 0.191650390625
+        }
+      ]
+    }
+  },
+  "windowPreparation": {
+    "windowId": 20971522,
+    "initialState": "_NET_WM_STATE(ATOM) = _NET_WM_STATE_MAXIMIZED_HORZ, _NET_WM_STATE_MAXIMIZED_VERT, _NET_WM_STATE_FOCUSED",
+    "targetWidth": 1440,
+    "targetHeight": 1000,
+    "width": 1440,
+    "height": 1000,
+    "sizeMatches": true
+  },
+  "validity": {
+    "warnings": [],
+    "valid": true
+  }
+}

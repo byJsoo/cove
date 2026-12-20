@@ -1,6 +1,6 @@
 # Native Rust grid spike
 
-**Status date:** 2026-12-19<br>
+**Status date:** 2026-12-20<br>
 **Evidence scope:** Linux x64 instabox interactive evidence plus a matched macOS arm64 browsing measurement on a MacBook Air M2, using the iced 0.14/wgpu prototype and a 5,000-Save synthetic image Library. The prototype progressed from a read-only scrolling grid to an interactive slice with selection, keyboard navigation, resize handling, and details preview, but the Mac measurement exercised browsing only.<br>
 **Decision scope:** whether a pure native Rust UI deserves a larger product-evidence slice. This is not production parity evidence, not a Windows measurement, and not yet a complete hardware interaction/input-to-present measurement.
 
@@ -20,12 +20,12 @@ The implementation lives in [`crates/cove-grid-spike`](../crates/cove-grid-spike
 - a custom virtualized waterfall-grid widget matching Pond's column minimum, gap, card chrome, aspect-ratio packing, width, and total scroll height;
 - read-only scanning of Pond `items/*.info/info.json` files through Cove's Rust domain types;
 - libwebp decode-time width scaling through `libwebp-sys`, with at most four concurrent decode workers;
-- a small decoded-thumbnail cache tied to the visible window plus limited overscan;
+- a bounded decoded-thumbnail cache that protects the nearby geometric window while retaining up to 384 recently used thumbnails independently of waterfall relayout;
 - mouse selection and double-click details opening in the custom grid widget;
 - spatial arrow-key navigation, Home/End selection, Enter to open details, and Escape or a Close button to close details;
 - programmatic ensure-visible scrolling for keyboard selection;
 - a details side panel that decodes a larger preview representation;
-- resize relayout with quantized thumbnail decode widths, decode generations, and old-generation thumbnails retained as placeholders while replacements decode;
+- resize relayout with center-scroll anchoring, quantized thumbnail decode widths, decode generations, and old-generation thumbnails retained as placeholders while replacements decode;
 - OS-level XTest mouse, wheel, and keyboard input on Linux, and process/window-targeted SkyLight input in the macOS harness, so input injection is not coupled to the application's renderer event loop.
 
 The grid still has no context menus, drag and drop, editing, search, folders, settings, accessibility implementation, mixed-media representations, video/audio/document previews, synchronization, or write path. Keyboard handling is application-level evidence, not a complete focus/accessibility model.
@@ -49,9 +49,9 @@ The December 19 interactive measurement keeps that scrolling dose but adds produ
 3. resize the window during the scrolling run through 1200×900, 1440×1000, 1100×850, and back to 1440×1000;
 4. record interaction message latency by matching injected XTest events with application message-processing timestamps;
 5. record input-to-rendered-state latency by matching the same injection epochs with selection, details-open, layout-width, and scroll-offset changes observed in the custom grid draw call;
-6. record resize counts, relayouts, thumbnail decode-generation invalidations, preview decode behavior, and interaction counts.
+6. record resize counts, relayouts, center-scroll anchor restoration, thumbnail decode-generation invalidations, preview decode behavior, and interaction counts.
 
-Keyboard ensure-visible behavior intentionally adds programmatic scroll movement beyond the 276-step wheel dose. Consequently, interactive scroll end position and total movement are workload evidence, not dose-exact comparisons with the earlier read-only or Electron scrolling rows.
+Keyboard ensure-visible behavior intentionally adds programmatic scroll movement beyond the 276-step wheel dose. Resize anchoring also programmatically restores the content position after relayout; those restoration jumps are recorded in `scrollAnchorLog` but excluded from scroll-movement totals. Consequently, interactive scroll end position and total movement are workload evidence, not dose-exact comparisons with the earlier read-only or Electron scrolling rows.
 
 ### Mac GPU browsing measurement
 
@@ -81,31 +81,31 @@ Three read-only runs delivered the full 276 logical wheel steps and 33,120 px of
 
 That first result showed an approximately **8.5× memory advantage** and justified the interactive evidence slice. CPU was unresolved because this instabox has no GPU and native wgpu rendering fell back to Mesa llvmpipe software rasterization.
 
-## Interactive result, 2026-12-19
+## Interactive result, updated 2026-12-20
 
 Three interactive release-mode runs were all valid, with no benchmark warnings. Median values:
 
 | Measurement | Optimized Electron scroll baseline | Native interactive slice |
 | --- | ---: | ---: |
-| Memory | 1,519.8 MB | **171.8 MB** |
-| CPU | 75.6% | **149.9%** |
-| Scan 5,000 Save folders | — | **24.6 ms** |
-| First decoded image | 539.1 ms full-shell first card | **83.0 ms prototype first image** |
-| Repaint-clock mean | 17.2 ms | 16.66 ms |
-| Repaint-clock p50 | 16.7 ms | 16.65 ms |
-| Repaint-clock p95 | 16.8 ms | 18.58 ms |
-| Repaint-clock p99 | 33.4 ms | **20.01 ms** |
-| Repaint-clock maximum | 33.5 ms | 21.76 ms |
+| Memory | 1,519.8 MB | **210.2 MB** |
+| CPU | 75.6% | **152.3%** |
+| Scan 5,000 Save folders | — | **23.3 ms** |
+| First decoded image | 539.1 ms full-shell first card | **79.0 ms prototype first image** |
+| Repaint-clock mean | 17.2 ms | 16.67 ms |
+| Repaint-clock p50 | 16.7 ms | 16.69 ms |
+| Repaint-clock p95 | 16.8 ms | 18.68 ms |
+| Repaint-clock p99 | 33.4 ms | **19.82 ms** |
+| Repaint-clock maximum | 33.5 ms | 21.55 ms |
 | Intervals over 32 ms | 25 | **0** |
 | Intervals over 50 ms | 0 | **0** |
-| Decode operations started/completed | — | 1,019 / 1,016 |
+| Decode operations started/completed | — | 885 / 885 |
 | Decode errors | — | **0** |
-| Decode operations cancelled | — | 3 |
-| Decoded-thumbnail cache high water | — | 120 |
+| Decode operations cancelled | — | 0 |
+| Decoded-thumbnail cache high water / capacity | — | 354 / 384 |
 
-The native memory result became slightly better rather than worse in this run, despite the added selection/details/resize work: Electron used about **8.8× as much memory** as the native process. Run-to-run memory differences of a few megabytes are not meaningful; the important point is that the large memory advantage survived interaction and resize stress.
+Electron used about **7.2× as much memory** as the native process in this updated interactive measurement. The larger bounded LRU cache increased native memory from the prior 171.8 MB median, but eliminated the measured visible placeholders and reduced repeated decode work; the large memory advantage still survived interaction and resize stress. Run-to-run memory differences of a few megabytes are not meaningful.
 
-The interactive workload was intentionally heavier than the original wheel-only dose: it caused 1,019 decode starts rather than 759 in the read-only measurement, repeatedly relaid out the waterfall, decoded replacement widths, opened previews, and added programmatic scrolling. Frame comparisons therefore remain directional rather than dose-exact.
+The interactive workload was intentionally heavier than the original wheel-only dose: it caused 885 decode starts rather than 759 in the read-only measurement, repeatedly relaid out the waterfall, decoded replacement widths, opened previews, and added programmatic scrolling. Frame comparisons therefore remain directional rather than dose-exact.
 
 ### Interactive behavior
 
@@ -116,15 +116,16 @@ Median observed interaction behavior:
 | Click selection events | 2 |
 | Keyboard selection events | 4 |
 | Details open/close cycles | 2 / 2 |
-| Preview decode started/completed | 5 / 5 |
+| Preview decode started/completed | 6 / 6 |
 | Preview decode errors/cancelled | 0 / 0 |
-| Resize events observed | 7 |
-| Relayouts | 6 |
+| Resize events observed | 4 |
+| Relayouts | 4 |
 | Thumbnail decode-generation invalidations | 4 |
+| Center-scroll anchor restorations | 4 |
 | Interaction message-latency samples | 9 |
-| Interaction message-latency mean | 6.55 ms |
-| Interaction message-latency maximum | 22.73 ms |
-| Input injection mean / p95 / maximum lateness | 0.61 / 2.71 / 3.91 ms |
+| Interaction message-latency mean | 6.30 ms |
+| Interaction message-latency maximum | 15.11 ms |
+| Input injection mean / p95 / maximum lateness | 0.57 / 2.34 / 4.93 ms |
 
 Interaction message latency is XTest injection to application message processing. The newer `interactionRenderedLatency` report extends that measurement to the first custom-grid draw that observes the expected selection, details, resize, or scroll state. This is a pre-present native rendering proxy, not compositor input-to-photon latency: it proves that the input was processed and the correct state reached the draw path, but not when the frame was presented on the display.
 
@@ -132,36 +133,47 @@ A single-run 5,000-Save Linux validation of that instrumentation was warning-fre
 
 ### Resize and visible-thumbnail completeness
 
-The resize path now behaves correctly in the important structural sense: when the target thumbnail-width bucket changes, in-flight decodes are generation-invalidated, old thumbnails remain visible as temporary placeholders, and current-width replacements decode without blanking cards that already have an image. Width quantization prevents one-pixel/intermediate resize events from causing a decode storm.
+The original interactive measurement exposed a real product-quality issue: preserving the same numeric scroll offset across a waterfall relayout did not preserve content identity. For example, the first 5→3-column resize moved the viewport from approximately indices 290–319 to indices 186–198, entirely outside the prior allocation window. Separately, the cache was tied to current masonry geometry, so thumbnails decoded during the initial downward pass could be evicted before a later column-count change remapped those same indices back into view.
 
-However, the interactive measurement exposed a real remaining product-quality issue:
+The updated prototype addresses both halves of that root cause:
+
+1. relayout captures the visible card nearest the viewport center and restores that card's center-relative position in the new layout through a programmatic scroll adjustment;
+2. thumbnail retention protects the nearby geometric window but otherwise uses a bounded 384-entry least-recently-used cache, so already-decoded thumbnails can survive large masonry remapping independently of their new pixel positions;
+3. visible-thumbnail completeness is now sampled in the custom grid draw call against the actual clipped viewport, rather than approximated from the last processed scroll message.
+
+Three final warning-free release runs produced these medians:
 
 | Visible-thumbnail completeness | Median |
 | --- | ---: |
-| Samples | 603 |
-| Samples with any geometrically visible thumbnail missing | 10 |
-| Mean missing thumbnails per sample | 0.302 |
-| Maximum missing thumbnails in one sample | 37 |
+| Draw samples | 1,229 |
+| Samples with any geometrically visible thumbnail missing | **0** |
+| Mean missing thumbnails per sample | **0** |
+| Maximum missing thumbnails in one sample | **0** |
+| Center-scroll anchor restorations | 4 |
+| Decode operations started/completed | 885 / 885 |
+| Decode errors / generation-cancelled operations | 0 / 0 |
+| Cache high water / capacity | 354 / 384 |
+| Cache evictions | 0 |
 
-These misses are concentrated around large waterfall relayouts: a column-count change can make previously uncached indices visible, so the first few frames after a resize can contain placeholders while decode catches up. This is transient rather than a decode failure—there were zero decode errors—but it is not yet product-quality resize behavior. It needs either scroll anchoring across relayout, more predictive resize prefetching, or a deliberate low-resolution fallback policy. It also cannot be compared with the Electron zero-missing result because the Electron baseline did not run the same resize stress.
+This is strong evidence for the benchmarked interactive path, not a universal guarantee: a resize that exposes never-decoded cold content can still require transient decode work, the prototype cache bound is count-based rather than byte-aware, and image scaling/filtering quality is not perceptually evaluated. It also cannot be compared with the Electron zero-missing result because the Electron baseline did not run the same resize stress.
 
 ### CPU attribution
 
-Median per-thread CPU attribution within the native process remained dominated by software rasterization:
+Median per-thread CPU attribution within the native process remained dominated by software rasterization. These thread percentages use the full-process attribution window; the table's 152.3% headline CPU is measured over the slightly narrower input window:
 
 | Thread group | CPU |
 | --- | ---: |
-| llvmpipe rasterizer threads | about 132.8% |
-| tokio runtime/decode workers | about 8.9% |
-| other application/runtime threads | about 7.6% |
-| **Total** | **about 149.9%** |
+| llvmpipe rasterizer threads | about 127.9% |
+| tokio runtime/decode workers | about 7.6% |
+| other application/runtime threads | about 6.8% |
+| **Full-window total** | **about 142.9%** |
 
 As before, this has two opposed implications:
 
 - **Measured reality on this box:** the native prototype uses about twice the optimized Electron baseline's CPU.
-- **Native application work is small:** scanning, input, layout, decode orchestration, and other application/runtime work outside software rasterization cost roughly 16.5% of one core in this measurement.
+- **Native application work is small:** scanning, input, layout, decode orchestration, and other application/runtime work outside software rasterization cost roughly 14.4% of one core in this measurement.
 
-The second point is not proof that production native rendering would cost only 16.5% CPU. Hardware systems still need direct measurement of wgpu/iced presentation, texture upload, driver, compositor, GPU-memory, power, and high-DPI behavior.
+The second point is not proof that production native rendering would cost only 14.4% CPU. Hardware systems still need direct measurement of wgpu/iced presentation, texture upload, driver, compositor, GPU-memory, power, and high-DPI behavior.
 
 ## Mac GPU browsing result, 2026-12-19
 
@@ -214,7 +226,7 @@ The prototype reproduces the packed-grid geometry closely:
 - 5,000 image Saves scanned with zero skipped folders;
 - zero decode errors in all native measurement rounds;
 - mouse hit-testing, selection highlighting, keyboard spatial navigation, ensure-visible scrolling, details open/close, and larger-preview decoding all observed in valid benchmark runs;
-- resize relayout and decode-generation behavior observed across repeated width/column-count changes.
+- resize relayout, center-scroll anchor restoration, and decode-generation behavior observed across repeated width/column-count changes; all three final Linux interactive runs had zero missing visible thumbnails across 1,211–1,231 draw samples.
 
 ## Interpretation
 
@@ -236,7 +248,7 @@ The evidence still does **not** justify abandoning the Electron product path or 
 - GPU power, texture memory, WindowServer/compositor cost, high-DPI scaling, and driver behavior remain unmeasured;
 - the Mac comparison was browsing-only and only traversed the near-top portion of the full scroll extent, so interaction correctness, keyboard navigation, details preview, resize behavior, and deep-scroll/full-library memory behavior have not been hardware-matched;
 - the native prototype does not implement Pond's main-process services, synchronization, indexing/write paths, or non-grid UI, so whole-process Electron comparisons overstate what a pure native UI-layer replacement alone would save;
-- resize still produced transient visible thumbnail placeholders in the Linux interactive slice, and although the Electron harness now has Linux-validated decode-settled measurement, the historical Mac cutoff reports still need that follow-up on macOS before any hardware thumbnail-quality conclusion;
+- the Linux native resize-placeholder defect is fixed for the measured path, but cold-content resize behavior, byte-aware cache eviction, perceptual scaling quality, and the historical Mac cutoff reports still need follow-up before any hardware thumbnail-quality conclusion;
 - exact production card chrome, text layout, image-filtering quality, mixed media, notes/editor surfaces, video/audio/document representations, context menus, drag/drop, accessibility, search/filter UI, animations, platform integration, and Pond query/write/sync integration remain unproven;
 - product/framework maturity remains a major blocker: the prior GPUI spike already found no shippable accessibility path and no practical path for the editor/canvas/media/chat surfaces, while iced/egui/Slint maturity and long-term maintenance cost remain unevaluated;
 - the Linux Electron harness now has a matching externally driven XTest interactive slice, but no interactive Electron measurement has run on the Mac host, so the interactive native numbers should not be treated as a direct hardware head-to-head interaction benchmark.
@@ -253,7 +265,7 @@ The browsing portion of the hardware gate now looks like this:
 | Native frame pacing no worse | **Directional pass, not definitive:** native had zero over-32 ms repaint-clock intervals; Electron was usually frame-paced, with isolated over-32 ms rAF gaps in the initial series but none in active repeat runs |
 | Native input latency no worse | **Proxy instrumentation ready, hardware comparison unproven:** Linux XTest validation now matches inputs to renderer/native draw-path state changes, but there is no matched Mac measurement and no display-verified input-to-present latency |
 | Interaction correctness under scroll/resize/details | **Unproven on hardware:** the Mac comparison was browsing-only |
-| Visible-thumbnail behavior | **Incomplete:** native browsing and Linux Electron decode-settled validation were clean; native resize behavior and macOS/high-DPI Electron measurement still need measurement |
+| Visible-thumbnail behavior | **Linux native resize pass, hardware incomplete:** final native Linux interactive runs had zero missing visible thumbnails and Linux Electron decode-settled validation was clean; cold-content edge cases and macOS/high-DPI Electron measurement still need measurement |
 | CPU/GPU/driver/compositor/power path | **Directional CPU pass, otherwise unproven:** native CPU was lower in every full-extent run, but power and compositor cost were not measured |
 
 The next measurement should run the optimized Electron implementation and the native interactive slice on the same Mac with the same corpus and interaction script: selection, keyboard navigation, details open/close, scrolling, resize, high-DPI behavior, image-decode settling, present/frame pacing, display-verified input-to-present latency, and CPU/GPU power where available, plus per-process-type Electron memory attribution. If that interactive gate passes, the next native milestone can be a narrow product vertical slice. If it fails, the native rewrite hypothesis can be closed with much stronger evidence and the optimized Electron path should remain the product direction.
@@ -273,6 +285,13 @@ Interactive Linux slice, 2026-12-19:
 - [Run 3 raw output](baselines/native-grid-interactive-linux-x64-2026-12-19-run3.json)
 - [Aggregate](baselines/native-grid-interactive-linux-x64-2026-12-19-aggregate.json)
 - [Latency-instrumentation validation run](baselines/native-grid-interactive-latency-linux-x64-2026-12-19-run1.json) and [aggregate](baselines/native-grid-interactive-latency-linux-x64-2026-12-19-aggregate.json)
+
+Resize-anchor/LRU-cache validation, 2026-12-20:
+
+- [Run 1 raw output](baselines/native-grid-interactive-anchor-linux-x64-2026-12-20-run1.json)
+- [Run 2 raw output](baselines/native-grid-interactive-anchor-linux-x64-2026-12-20-run2.json)
+- [Run 3 raw output](baselines/native-grid-interactive-anchor-linux-x64-2026-12-20-run3.json)
+- [Aggregate](baselines/native-grid-interactive-anchor-linux-x64-2026-12-20-aggregate.json)
 
 Read-only scrolling spike, 2026-12-18:
 

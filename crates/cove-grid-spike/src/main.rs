@@ -22,8 +22,10 @@ use iced::{Color, Element, Fill, Padding, Size, Subscription, Task, Theme};
 use serde::Serialize;
 use tokio::sync::Semaphore;
 
-use crate::layout::{GridLayout, NavigationDirection};
-use crate::native_grid::{NativeGrid, RenderedStateEntry, RenderedStateTracker};
+use crate::layout::{GridLayout, NavigationDirection, ScrollAnchor};
+use crate::native_grid::{
+    NativeGrid, NativeGridProbes, RenderedStateEntry, RenderedStateTracker, VisibleMissingLogEntry,
+};
 use crate::scan::{GridItem, ScanReport, scan_library};
 
 const WINDOW_WIDTH: f32 = 1440.0;
@@ -34,6 +36,7 @@ const GRID_HORIZONTAL_PADDING: f32 = 40.0;
 const PREFETCH_LEADING_PX: f32 = 300.0;
 const PREFETCH_TRAILING_PX: f32 = 60.0;
 const ALLOCATION_CACHE_OVERSCAN_PX: f32 = 1_800.0;
+const THUMBNAIL_CACHE_CAPACITY: usize = 384;
 const THUMBNAIL_SCALE_FACTOR: f32 = 1.0;
 const THUMBNAIL_WIDTH_QUANTUM: f32 = 16.0;
 const GRID_SCROLLABLE_ID: &str = "grid-scrollable";
@@ -87,10 +90,14 @@ struct Spike {
     grid_layout: GridLayout,
     window_size: Size,
     scroll_y: f32,
+    decode_scroll_y: f32,
+    pending_anchor_scroll: Option<f32>,
     prefetch_direction: f32,
     viewport_height: f32,
     thumbnails: HashMap<usize, Handle>,
     thumbnail_generations: HashMap<usize, u64>,
+    thumbnail_recency: HashMap<usize, u64>,
+    thumbnail_clock: u64,
     pending: HashSet<usize>,
     visible: HashSet<usize>,
     allocation_window: HashSet<usize>,
@@ -118,10 +125,7 @@ struct Spike {
     thumbnails_decoded: usize,
     decode_cancelled: usize,
     allocation_high_water: usize,
-    visible_missing_samples: usize,
-    visible_frames_with_missing: usize,
-    visible_missing_total: usize,
-    max_visible_missing: usize,
+    thumbnail_evictions: usize,
     selected_index: Option<usize>,
     details_open: bool,
     interaction_log: Vec<InteractionLogEntry>,
@@ -141,6 +145,8 @@ struct Spike {
     resize_events: usize,
     relayouts: usize,
     thumbnail_decode_invalidations: usize,
+    scroll_anchor_adjustments: usize,
+    scroll_anchor_log: Vec<ResizeAnchorLogEntry>,
     redraw_draws: Arc<Mutex<Vec<Instant>>>,
     rendered_state: Arc<Mutex<RenderedStateTracker>>,
 }
@@ -195,10 +201,14 @@ impl Spike {
             grid_layout,
             window_size,
             scroll_y: 0.0,
+            decode_scroll_y: 0.0,
+            pending_anchor_scroll: None,
             prefetch_direction: 1.0,
             viewport_height,
             thumbnails: HashMap::new(),
             thumbnail_generations: HashMap::new(),
+            thumbnail_recency: HashMap::new(),
+            thumbnail_clock: 0,
             pending: HashSet::new(),
             visible: HashSet::new(),
             allocation_window: HashSet::new(),
@@ -226,10 +236,7 @@ impl Spike {
             thumbnails_decoded: 0,
             decode_cancelled: 0,
             allocation_high_water: 0,
-            visible_missing_samples: 0,
-            visible_frames_with_missing: 0,
-            visible_missing_total: 0,
-            max_visible_missing: 0,
+            thumbnail_evictions: 0,
             selected_index: None,
             details_open: false,
             interaction_log: Vec::new(),
@@ -249,6 +256,8 @@ impl Spike {
             resize_events: 0,
             relayouts: 0,
             thumbnail_decode_invalidations: 0,
+            scroll_anchor_adjustments: 0,
+            scroll_anchor_log: Vec::new(),
             redraw_draws: Arc::new(Mutex::new(Vec::new())),
             rendered_state: Arc::new(Mutex::new(RenderedStateTracker::new())),
         };
@@ -293,8 +302,16 @@ impl Spike {
                 let movement = (next_y - self.scroll_y).abs();
                 let direction = (next_y - self.scroll_y).signum();
 
+                let anchor_movement = self
+                    .pending_anchor_scroll
+                    .is_some_and(|target| (next_y - target).abs() <= 1.0);
+                if anchor_movement {
+                    self.pending_anchor_scroll = None;
+                }
                 self.scroll_y = next_y;
+                self.decode_scroll_y = next_y;
                 self.viewport_height = viewport.bounds().height;
+                let counted_movement = if anchor_movement { 0.0 } else { movement };
 
                 if self.benchmark_reset_pending {
                     if next_y <= 0.5 {
@@ -313,7 +330,7 @@ impl Spike {
                 }
 
                 self.scroll_events += 1;
-                self.scroll_movement_px += f64::from(movement);
+                self.scroll_movement_px += f64::from(counted_movement);
                 self.max_scroll_y = self.max_scroll_y.max(next_y);
 
                 self.scroll_log.push(ScrollLogEntry {
@@ -321,7 +338,7 @@ impl Spike {
                     top: next_y,
                 });
 
-                if movement > 0.5 {
+                if counted_movement > 0.5 {
                     self.last_movement_at = Some(now);
                     self.prefetch_direction = direction;
                     if self.config.benchmark_output.is_some() && self.config.frame_clock {
@@ -343,15 +360,20 @@ impl Spike {
                     index: None,
                 });
 
-                if (size.width - self.window_size.width).abs() > 0.5
+                let relayout = if (size.width - self.window_size.width).abs() > 0.5
                     || (size.height - self.window_size.height).abs() > 0.5
                 {
+                    let anchor = self
+                        .grid_layout
+                        .center_scroll_anchor(self.scroll_y, self.viewport_height);
                     self.window_size = size;
                     self.viewport_height = grid_viewport_height(size);
-                    self.relayout();
-                }
+                    self.relayout(anchor)
+                } else {
+                    Task::none()
+                };
 
-                self.reconcile_visible()
+                Task::batch([relayout, self.reconcile_visible()])
             }
             Message::GridItemPressed(index) => {
                 if index >= self.items.len() {
@@ -423,16 +445,14 @@ impl Spike {
                             );
                         }
 
-                        if self.allocation_window.contains(&index) {
-                            self.thumbnails.insert(index, handle);
-                            self.thumbnail_generations
-                                .insert(index, self.decode_generation);
-                            self.decode_completed += 1;
-                            self.allocation_high_water =
-                                self.allocation_high_water.max(self.thumbnails.len());
-                        } else {
-                            self.decode_cancelled += 1;
-                        }
+                        self.thumbnails.insert(index, handle);
+                        self.thumbnail_generations
+                            .insert(index, self.decode_generation);
+                        self.touch_thumbnail(index);
+                        self.enforce_thumbnail_cache_limit();
+                        self.decode_completed += 1;
+                        self.allocation_high_water =
+                            self.allocation_high_water.max(self.thumbnails.len());
                     }
                     Err(_error) => {
                         self.decode_errors += 1;
@@ -466,8 +486,6 @@ impl Spike {
                 if self.benchmark_finished || self.benchmark_started.is_none() {
                     return Task::none();
                 }
-
-                self.sample_visible_completeness();
 
                 if let Some(last) = self.last_frame.replace(now) {
                     self.frame_intervals_ms
@@ -528,13 +546,12 @@ impl Spike {
         self.scroll_movement_px = 0.0;
         self.max_scroll_y = 0.0;
         self.scroll_log.clear();
-        self.visible_missing_samples = 0;
-        self.visible_frames_with_missing = 0;
-        self.visible_missing_total = 0;
-        self.max_visible_missing = 0;
+        self.pending_anchor_scroll = None;
         self.resize_events = 0;
         self.relayouts = 0;
         self.thumbnail_decode_invalidations = 0;
+        self.scroll_anchor_adjustments = 0;
+        self.scroll_anchor_log.clear();
 
         let reset_scroll = if self.scroll_y > 0.5 {
             self.benchmark_reset_pending = true;
@@ -555,7 +572,9 @@ impl Spike {
         ])
     }
 
-    fn relayout(&mut self) {
+    fn relayout(&mut self, anchor: Option<ScrollAnchor>) -> Task<Message> {
+        let previous_columns = self.grid_layout.columns;
+        let previous_width = self.grid_layout.width;
         let next_layout = GridLayout::packed(&self.items, grid_content_width(self.window_size));
         let next_thumbnail_width = thumbnail_target_width(next_layout.column_width);
 
@@ -568,6 +587,39 @@ impl Spike {
 
         self.grid_layout = next_layout;
         self.relayouts += 1;
+
+        let Some(anchor) = anchor else {
+            return Task::none();
+        };
+        let target = self
+            .grid_layout
+            .scroll_top_preserving_center_anchor(anchor, self.viewport_height);
+        if (target - self.scroll_y).abs() <= 0.5 {
+            return Task::none();
+        }
+
+        self.scroll_anchor_adjustments += 1;
+        self.scroll_anchor_log.push(ResizeAnchorLogEntry {
+            system_time_ms: system_time_ms_f64(),
+            index: anchor.index,
+            center_offset: anchor.center_offset,
+            previous_scroll_y: self.scroll_y,
+            target_scroll_y: target,
+            previous_columns,
+            columns: self.grid_layout.columns,
+            previous_width,
+            width: self.grid_layout.width,
+        });
+        self.pending_anchor_scroll = Some(target);
+        self.decode_scroll_y = target;
+
+        operation::scroll_to(
+            GRID_SCROLLABLE_ID,
+            AbsoluteOffset {
+                x: None,
+                y: Some(target),
+            },
+        )
     }
 
     fn handle_key(&mut self, key: keyboard::Key<&str>) -> Task<Message> {
@@ -713,6 +765,36 @@ impl Spike {
         )
     }
 
+    fn touch_thumbnail(&mut self, index: usize) {
+        self.thumbnail_clock += 1;
+        self.thumbnail_recency.insert(index, self.thumbnail_clock);
+    }
+
+    fn enforce_thumbnail_cache_limit(&mut self) {
+        if self.thumbnails.len() <= THUMBNAIL_CACHE_CAPACITY {
+            return;
+        }
+
+        let excess = self.thumbnails.len() - THUMBNAIL_CACHE_CAPACITY;
+        let entries = self
+            .thumbnails
+            .keys()
+            .map(|index| {
+                (
+                    *index,
+                    self.thumbnail_recency.get(index).copied().unwrap_or(0),
+                )
+            })
+            .collect::<Vec<_>>();
+
+        for index in thumbnail_eviction_candidates(&entries, &self.allocation_window, excess) {
+            self.thumbnails.remove(&index);
+            self.thumbnail_generations.remove(&index);
+            self.thumbnail_recency.remove(&index);
+            self.thumbnail_evictions += 1;
+        }
+    }
+
     fn reconcile_visible(&mut self) -> Task<Message> {
         if self.items.is_empty() {
             return Task::none();
@@ -721,7 +803,7 @@ impl Spike {
         let desired: HashSet<usize> = self
             .grid_layout
             .visible_indices(
-                self.scroll_y + directional_prefetch_offset(self.prefetch_direction),
+                self.decode_scroll_y + directional_prefetch_offset(self.prefetch_direction),
                 self.viewport_height,
                 decode_overscan(),
             )
@@ -737,18 +819,23 @@ impl Spike {
         self.allocation_window = self
             .grid_layout
             .visible_indices(
-                self.scroll_y,
+                self.decode_scroll_y,
                 self.viewport_height,
                 ALLOCATION_CACHE_OVERSCAN_PX,
             )
             .into_iter()
             .collect();
 
-        let allocation_window = &self.allocation_window;
-        self.thumbnails
-            .retain(|index, _allocation| allocation_window.contains(index));
-        self.thumbnail_generations
-            .retain(|index, _generation| allocation_window.contains(index));
+        let cached_visible = self
+            .visible
+            .iter()
+            .copied()
+            .filter(|index| self.thumbnails.contains_key(index))
+            .collect::<Vec<_>>();
+        for index in cached_visible {
+            self.touch_thumbnail(index);
+        }
+        self.enforce_thumbnail_cache_limit();
 
         let mut tasks = Vec::new();
         for &index in &self.visible {
@@ -796,27 +883,6 @@ impl Spike {
         iced::exit()
     }
 
-    fn sample_visible_completeness(&mut self) {
-        if self.config.benchmark_output.is_some() && self.benchmark_started.is_none() {
-            return;
-        }
-
-        let visible_indices =
-            self.grid_layout
-                .visible_indices(self.scroll_y, self.viewport_height, 0.0);
-        let missing = visible_indices
-            .iter()
-            .filter(|index| !self.thumbnails.contains_key(*index))
-            .count();
-
-        self.visible_missing_samples += 1;
-        self.visible_missing_total += missing;
-        self.max_visible_missing = self.max_visible_missing.max(missing);
-        if missing > 0 {
-            self.visible_frames_with_missing += 1;
-        }
-    }
-
     fn view(&self) -> Element<'_, Message> {
         if let Some(error) = &self.scan_error {
             return iced::widget::center(text(format!("Failed to scan Library: {error}"))).into();
@@ -828,8 +894,13 @@ impl Spike {
             &self.thumbnails,
             self.selected_index,
             self.details_open,
-            Arc::clone(&self.redraw_draws),
-            Arc::clone(&self.rendered_state),
+            NativeGridProbes {
+                redraw_draws: Arc::clone(&self.redraw_draws),
+                rendered_state: Arc::clone(&self.rendered_state),
+                benchmark_active: self.benchmark_started.is_some() && !self.benchmark_finished,
+                decode_generation: self.decode_generation,
+                pending: self.pending.len(),
+            },
         );
         let padded_grid = container(grid).padding(Padding {
             top: 0.0,
@@ -1045,6 +1116,24 @@ async fn decode_thumbnail(path: PathBuf, target_width: u32) -> Result<Handle, St
         .map_err(|error| format!("decode worker: {error}"))?
 }
 
+fn thumbnail_eviction_candidates(
+    entries: &[(usize, u64)],
+    protected: &HashSet<usize>,
+    excess: usize,
+) -> Vec<usize> {
+    let mut candidates = entries
+        .iter()
+        .copied()
+        .filter(|(index, _)| !protected.contains(index))
+        .collect::<Vec<_>>();
+    candidates.sort_unstable_by_key(|(index, recency)| (*recency, *index));
+    candidates
+        .into_iter()
+        .take(excess)
+        .map(|(index, _)| index)
+        .collect()
+}
+
 fn grid_viewport_width(window_size: Size) -> f32 {
     (window_size.width - HORIZONTAL_SHELL_CHROME).max(320.0)
 }
@@ -1062,6 +1151,20 @@ fn grid_content_width(window_size: Size) -> f32 {
 struct ScrollLogEntry {
     system_time_ms: u64,
     top: f32,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ResizeAnchorLogEntry {
+    system_time_ms: f64,
+    index: usize,
+    center_offset: f32,
+    previous_scroll_y: f32,
+    target_scroll_y: f32,
+    previous_columns: usize,
+    columns: usize,
+    previous_width: f32,
+    width: f32,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -1136,6 +1239,7 @@ struct LayoutReport {
     prefetch_leading_px: f32,
     prefetch_trailing_px: f32,
     allocation_cache_overscan_px: f32,
+    thumbnail_cache_capacity: usize,
     thumbnail_scale_factor: f32,
     thumbnail_width_quantum_px: f32,
 }
@@ -1188,6 +1292,8 @@ struct ResizeReport {
     events: usize,
     relayouts: usize,
     thumbnail_decode_invalidations: usize,
+    scroll_anchor_adjustments: usize,
+    scroll_anchor_log: Vec<ResizeAnchorLogEntry>,
 }
 
 #[derive(Serialize)]
@@ -1210,12 +1316,14 @@ struct ImageReport {
     thumbnails_decoded: usize,
     decode_cancelled: usize,
     thumbnail_cache_high_water: usize,
+    thumbnail_cache_evictions: usize,
     thumbnails_at_end: usize,
     pending_at_end: usize,
     visible_missing_samples: usize,
     visible_frames_with_missing: usize,
     mean_visible_missing: f64,
     max_visible_missing: usize,
+    visible_missing_log: Vec<VisibleMissingLogEntry>,
 }
 
 impl BenchmarkReport {
@@ -1223,10 +1331,10 @@ impl BenchmarkReport {
         let maximum = (spike.grid_layout.total_height - spike.viewport_height).max(0.0);
         let frame_clock_stats = frame_stats(&spike.frame_intervals_ms);
         let redraw_stats = frame_stats(&redraw_intervals(spike));
-        let rendered_log = spike
+        let (rendered_log, completeness) = spike
             .rendered_state
             .lock()
-            .map(|tracker| tracker.log.clone())
+            .map(|tracker| (tracker.log.clone(), tracker.completeness.clone()))
             .unwrap_or_default();
 
         Self {
@@ -1255,6 +1363,7 @@ impl BenchmarkReport {
                 prefetch_leading_px: PREFETCH_LEADING_PX,
                 prefetch_trailing_px: PREFETCH_TRAILING_PX,
                 allocation_cache_overscan_px: ALLOCATION_CACHE_OVERSCAN_PX,
+                thumbnail_cache_capacity: THUMBNAIL_CACHE_CAPACITY,
                 thumbnail_scale_factor: THUMBNAIL_SCALE_FACTOR,
                 thumbnail_width_quantum_px: THUMBNAIL_WIDTH_QUANTUM,
             },
@@ -1282,16 +1391,18 @@ impl BenchmarkReport {
                 thumbnails_decoded: spike.thumbnails_decoded,
                 decode_cancelled: spike.decode_cancelled,
                 thumbnail_cache_high_water: spike.allocation_high_water,
+                thumbnail_cache_evictions: spike.thumbnail_evictions,
                 thumbnails_at_end: spike.thumbnails.len(),
                 pending_at_end: spike.pending.len(),
-                visible_missing_samples: spike.visible_missing_samples,
-                visible_frames_with_missing: spike.visible_frames_with_missing,
-                mean_visible_missing: if spike.visible_missing_samples == 0 {
+                visible_missing_samples: completeness.samples,
+                visible_frames_with_missing: completeness.frames_with_missing,
+                mean_visible_missing: if completeness.samples == 0 {
                     0.0
                 } else {
-                    spike.visible_missing_total as f64 / spike.visible_missing_samples as f64
+                    completeness.missing_total as f64 / completeness.samples as f64
                 },
-                max_visible_missing: spike.max_visible_missing,
+                max_visible_missing: completeness.max_missing,
+                visible_missing_log: completeness.missing_log.clone(),
             },
             interaction: InteractionReport {
                 selection_events: spike.selection_events,
@@ -1307,6 +1418,8 @@ impl BenchmarkReport {
                 events: spike.resize_events,
                 relayouts: spike.relayouts,
                 thumbnail_decode_invalidations: spike.thumbnail_decode_invalidations,
+                scroll_anchor_adjustments: spike.scroll_anchor_adjustments,
+                scroll_anchor_log: spike.scroll_anchor_log.clone(),
             },
             preview: PreviewReport {
                 decode_started: spike.preview_decode_started,
@@ -1396,4 +1509,33 @@ fn main() -> iced::Result {
     .theme(Spike::theme)
     .window_size(initial_window_size)
     .run()
+}
+
+#[cfg(test)]
+mod cache_tests {
+    use std::collections::HashSet;
+
+    use super::thumbnail_eviction_candidates;
+
+    #[test]
+    fn eviction_prefers_the_oldest_unprotected_thumbnails() {
+        let protected = HashSet::from([1]);
+        let entries = vec![(1, 0), (2, 3), (3, 1), (4, 2)];
+
+        assert_eq!(
+            thumbnail_eviction_candidates(&entries, &protected, 2),
+            vec![3, 4]
+        );
+    }
+
+    #[test]
+    fn eviction_keeps_protected_entries_even_when_they_are_oldest() {
+        let protected = HashSet::from([1, 2]);
+        let entries = vec![(1, 0), (2, 1), (3, 2)];
+
+        assert_eq!(
+            thumbnail_eviction_candidates(&entries, &protected, 2),
+            vec![3]
+        );
+    }
 }

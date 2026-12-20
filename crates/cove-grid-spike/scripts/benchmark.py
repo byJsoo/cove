@@ -1989,6 +1989,7 @@ def median_aggregate(runs: list[dict]) -> dict:
         "decodeStarted": ("images", "decodeStarted"),
         "decodeCompleted": ("images", "decodeCompleted"),
         "thumbnailCacheHighWater": ("images", "thumbnailCacheHighWater"),
+        "thumbnailCacheEvictions": ("images", "thumbnailCacheEvictions"),
         "scrollEvents": ("scroll", "events"),
         "scrollMovementPx": ("scroll", "movementPx"),
         "scrollEndTopPx": ("scroll", "endTop"),
@@ -2036,6 +2037,7 @@ def median_aggregate(runs: list[dict]) -> dict:
         "resizeEventsObserved": ("resize", "events"),
         "relayouts": ("resize", "relayouts"),
         "thumbnailDecodeInvalidations": ("resize", "thumbnailDecodeInvalidations"),
+        "scrollAnchorAdjustments": ("resize", "scrollAnchorAdjustments"),
         "previewDecodeStarted": ("preview", "decodeStarted"),
         "previewDecodeCompleted": ("preview", "decodeCompleted"),
         "previewDecodeErrors": ("preview", "decodeErrors"),
@@ -2294,7 +2296,7 @@ def main() -> None:
             "input": (
                 "120px logical wheel steps every 32ms in 1.2s bursts with 0.9s pauses; every third burst reverses upward; "
                 "interactive mode adds click selection, keyboard navigation, details open/close, keyboard input during scrolling, "
-                "and timed viewport resizes; keyboard ensure-visible behavior can add programmatic scroll movement beyond the wheel dose; "
+                "and timed viewport resizes; keyboard ensure-visible behavior can add programmatic scroll movement beyond the wheel dose; resize-anchor restoration jumps are recorded but excluded from movement totals; "
                 + (
                     "input injection uses Agent Screen process-targeted input on an isolated virtual display"
                     if args.mac_agent_screen
